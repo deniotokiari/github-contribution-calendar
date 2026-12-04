@@ -1,0 +1,48 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+Android app (Kotlin, Jetpack Compose) that shows GitHub contribution calendars as home-screen widgets (Glance). Modules: `:app` and `:core:misc` (just the `Logger` interface).
+
+## Build setup
+
+The build requires two untracked files:
+- `local.properties` — must define `github.token` and `github.url` (GitHub GraphQL endpoint), injected as `BuildConfig.GITHUB_TOKEN` / `BuildConfig.GITHUB_URL`. Also needs `sdk.dir` unless `ANDROID_HOME` is set, or Gradle fails with "SDK location not found".
+- `app/google-services.json` — Firebase config (Analytics, Crashlytics, Remote Config). Gitignored via `app/.gitignore`. The google-services plugin needs it to configure the build.
+
+CI (`.github/workflows/`) writes both from the `CONFIG` and `GOOGLE_SERVICES` repo secrets, using JDK 17.
+
+## Commands
+
+```bash
+./gradlew assembleDebug                 # build debug APK
+./gradlew testDebugUnitTest             # run unit tests (JUnit4 + MockK + Turbine + coroutines-test)
+./gradlew :app:testDebugUnitTest --tests "pl.deniotokiari.githubcontributioncalendar.core.ResultTest"   # single class
+./gradlew :app:testDebugUnitTest --tests "*ResultTest.someMethod"                                       # single test
+```
+
+There's no lint/format task configured beyond the Android defaults.
+
+## Build logic
+
+- Dependencies and SDK versions live in `gradle/libs.versions.toml`.
+- `build-logic/` is an included build with convention plugins. `AndroidApplicationConventionPlugin` applies Android, Kotlin, Compose, serialization, Apollo, google-services and Crashlytics, and sets namespace/applicationId to `pl.deniotokiari.githubcontributioncalendar`. `AndroidLibraryConventionPlugin` derives a library's namespace from its Gradle path (`:core:misc` → `…githubcontributioncalendar.core.misc`). The Kotlin package `pl.deniotokiari.capital.gain.calculator.buildlogic` was copied from another project; it isn't a mistake in this one.
+- Apollo (v3) generates GraphQL client code into `pl.deniotokiari.githubcontributioncalendar.service.github` from `app/src/main/graphql/` (`schema.graphqls` + `QueryUserContribution.graphql`).
+
+## Architecture
+
+Layered clean architecture under `app/src/main/java/pl/deniotokiari/githubcontributioncalendar/`, wired with **Koin**. Each layer has its own module (`appModule`, `dataModule`, `domainModule`, `workModule`, `uiModule`), all started in `GitHubContributionCalendarApplication`.
+
+- **Error handling**: no exceptions cross layer boundaries. Everything returns `core/Result<V, E>` (`Success`/`Failed`), chained with `flatMap`/`mapSuccess`/`mapFailure`/`fold`. Data sources wrap calls in `runCatching { … }.fold(… it.asFailed(::DataError))`. Domain use cases map `DataError` → `DomainError`. Follow this pattern when adding code.
+- **Use cases** implement `core/UseCase<Params, Result>` (suspend `invoke`) or `FlowUseCase`.
+- **Data layer**:
+  - `GitHubService` (Apollo) fetches contribution-day colors for a date range. `GitHubRemoteDataSource.getDateRangesFor` splits the Remote Config `years` into one query per calendar year, oldest first, with the last range ending at "now". The results are flattened into a single color list.
+  - Two Preferences DataStores, injected via Koin qualifiers: `named("contribution")` caches contributions per user (`GitHubLocalDataSource`), and `named("widgetConfiguration")` stores per-widget config under the key `"<userName>:<widgetId>"` (`WidgetConfigurationDataStore`).
+  - `WidgetDataSource` reads and writes **Glance widget state** (`AppWidget.USER_NAME_KEY`, `WIDGET_ID_KEY`, `CONFIG_KEY`, `COLORS_KEY`) and triggers widget re-renders. Widget state is a second copy of config/contributions, separate from the DataStores, so use cases update both.
+  - `AppConfigurationRemoteDataSource` reads Firebase Remote Config keys `years`, `repeat_interval` (hours) and `support_email`.
+- **Widget flow**: `AppWidgetReceiver` (Glance) → `AppWidgetConfigurationActivity`/`ViewModel` runs `SetUpWidgetUseCase` (fetch contributions → write Glance state + config store → update widget) and schedules `UpdateAppWidgetWorker`. The worker is a unique periodic WorkManager job that runs `UpdateAllWidgetsUseCase` on the Remote Config interval. WorkManager's default initializer is removed in the manifest, and workers are built by Koin's `workManagerFactory()` (`workerOf`).
+- **UI**: single `MainActivity` with Compose Navigation (routes in `ui/navigation/`, screens in `ui/compose/`, Koin `viewModelOf` ViewModels). `LocalNavController` provides the nav controller.
+- `androidx/compose/material3/pullrefresh/` is a vendored copy of the AOSP pull-to-refresh for Material3, not app code.
+- Logging goes through `core.misc.Logger`: Logcat in debug, Crashlytics in release. Analytics and Crashlytics collection are disabled in debug builds.

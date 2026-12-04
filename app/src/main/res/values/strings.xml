@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">GitHub Contribution Calendar</string>
-    <string name="short_about">Visualize user GitHub activity with colorful blocks. Gain insights at a glance.</string>
+    <string name="app_name">Commit Grid Widget</string>
+    <string name="short_about">Home screen widgets showing developer contribution activity as colorful blocks.</string>
     <string name="features_description">The app allows for both individual and bulk widget refresh, widget customization, and provides multiple daily updates for real-time data.</string>
     <string name="back_button_description">back button</string>
     <string name="about_button_description">about button</string>
