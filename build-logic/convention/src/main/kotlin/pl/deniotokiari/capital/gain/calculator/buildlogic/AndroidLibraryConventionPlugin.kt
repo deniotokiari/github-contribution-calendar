@@ -37,11 +37,9 @@ class AndroidLibraryConventionPlugin: Plugin<Project> {
 
             buildTypes {
                 release {
-                    isMinifyEnabled = true
-                    proguardFiles(
-                        getDefaultProguardFile("proguard-android-optimize.txt"),
-                        "proguard-rules.pro"
-                    )
+                    // Libraries must not shrink themselves: the app's R8 pass optimizes
+                    // the whole program. Keep rules for consumers go in consumer-rules.pro.
+                    isMinifyEnabled = false
                 }
             }
 
