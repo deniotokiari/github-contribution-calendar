@@ -12,7 +12,9 @@ The build requires two untracked files:
 - `local.properties` — must define `github.token` and `github.url` (GitHub GraphQL endpoint), injected as `BuildConfig.GITHUB_TOKEN` / `BuildConfig.GITHUB_URL`. Also needs `sdk.dir` unless `ANDROID_HOME` is set, or Gradle fails with "SDK location not found".
 - `app/google-services.json` — Firebase config (Analytics, Crashlytics, Remote Config). Gitignored via `app/.gitignore`. The google-services plugin needs it to configure the build.
 
-CI (`.github/workflows/`) writes both from the `CONFIG` and `GOOGLE_SERVICES` repo secrets, using JDK 17.
+CI (`.github/workflows/`: `build.yml` runs `assembleDebug`, `test.yml` runs unit tests; both on push to `main`) writes both from the `CONFIG` and `GOOGLE_SERVICES` repo secrets, using JDK 17. Keep `android-actions/setup-android` at v4 or later: v3 tries to install the `tools` SDK package by default, Google no longer serves it, and the step fails.
+
+Debug CI with `gh run list` and `gh run view <run-id> --log-failed`. The logs need auth, so the anonymous API can't read them.
 
 ## Commands
 
