@@ -11,11 +11,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.pullrefresh.PullRefreshIndicator
 import androidx.compose.material3.pullrefresh.pullRefresh
 import androidx.compose.material3.pullrefresh.rememberPullRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -94,39 +96,30 @@ fun UserScreen(
                             text = stringResource(id = R.string.block_size),
                             modifier = Modifier.padding(8.dp)
                         )
-                        Slider(
-                            value = uiState.config.blockSize.value.toFloat(),
-                            onValueChange = {
-                                viewModel.updateBlockSize(it.roundToInt())
-                            },
-                            valueRange = WidgetConfiguration.BLOCK_SIZE_MIN.toFloat()..WidgetConfiguration.BLOCK_SIZE_MAX.toFloat(),
-                            steps = WidgetConfiguration.BLOCK_SIZE_MAX - WidgetConfiguration.BLOCK_SIZE_MIN - 1
+                        ConfigSlider(
+                            value = uiState.config.blockSize.value,
+                            range = WidgetConfiguration.BLOCK_SIZE_MIN..WidgetConfiguration.BLOCK_SIZE_MAX,
+                            onValueChange = viewModel::updateBlockSize
                         )
 
                         Text(
                             text = stringResource(id = R.string.padding),
                             modifier = Modifier.padding(8.dp)
                         )
-                        Slider(
-                            value = uiState.config.padding.value.toFloat(),
-                            onValueChange = {
-                                viewModel.updatePadding(it.roundToInt())
-                            },
-                            valueRange = WidgetConfiguration.PADDING_MIN.toFloat()..WidgetConfiguration.PADDING_MAX.toFloat(),
-                            steps = WidgetConfiguration.PADDING_MAX - WidgetConfiguration.PADDING_MIN - 1
+                        ConfigSlider(
+                            value = uiState.config.padding.value,
+                            range = WidgetConfiguration.PADDING_MIN..WidgetConfiguration.PADDING_MAX,
+                            onValueChange = viewModel::updatePadding
                         )
 
                         Text(
                             text = stringResource(id = R.string.opacity),
                             modifier = Modifier.padding(8.dp)
                         )
-                        Slider(
-                            value = uiState.config.opacity.value.toFloat(),
-                            onValueChange = {
-                                viewModel.updateOpacity(it.roundToInt())
-                            },
-                            valueRange = WidgetConfiguration.OPACITY_MIN.toFloat()..WidgetConfiguration.OPACITY_MAX.toFloat(),
-                            steps = WidgetConfiguration.OPACITY_MAX - WidgetConfiguration.OPACITY_MIN - 1
+                        ConfigSlider(
+                            value = uiState.config.opacity.value,
+                            range = WidgetConfiguration.OPACITY_MIN..WidgetConfiguration.OPACITY_MAX,
+                            onValueChange = viewModel::updateOpacity
                         )
                     }
                 }
@@ -139,4 +132,34 @@ fun UserScreen(
             )
         }
     }
+}
+
+/**
+ * An integer slider over [range], one step per value. The state follows [value]
+ * when it changes from outside (e.g. the config loads), and drags report whole
+ * numbers through [onValueChange].
+ */
+@Composable
+private fun ConfigSlider(
+    value: Int,
+    range: IntRange,
+    onValueChange: (Int) -> Unit
+) {
+    val state = rememberSliderState(
+        value = value.toFloat(),
+        steps = range.last - range.first - 1,
+        trackRange = range.first.toFloat()..range.last.toFloat()
+    )
+
+    LaunchedEffect(value) {
+        if (state.value.roundToInt() != value) state.value = value.toFloat()
+    }
+
+    Slider(
+        state = state,
+        onValueChange = {
+            state.value = it
+            onValueChange(it.roundToInt())
+        }
+    )
 }

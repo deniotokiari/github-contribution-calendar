@@ -25,6 +25,7 @@ class AndroidLibraryConventionPlugin: Plugin<Project> {
             namespace = "$BASE_PACKAGE_NAME.$moduleName"
 
             compileSdk = libs.findVersion("compile-sdk").get().requiredVersion.toInt()
+            compileSdkMinor = libs.findVersion("compile-sdk-minor").get().requiredVersion.toInt()
 
             defaultConfig {
                 minSdk = libs.findVersion("min-sdk").get().requiredVersion.toInt()
