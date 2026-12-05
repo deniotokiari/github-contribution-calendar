@@ -4,7 +4,7 @@ min-sdk = "26"
 target-sdk = "36"
 activity-compose = "1.10.0"
 agp = "8.13.0"
-apollo3 = "3.8.5"
+apollo = "4.4.4"
 compose-bom = "2025.02.00"
 core-ktx = "1.15.0"
 data-store = "1.1.2"
@@ -33,7 +33,7 @@ kotlin-test-junit = "2.1.0"
 activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activity-compose" }
 android-gradlePlugin = { module = "com.android.tools.build:gradle", version.ref = "agp" }
 androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "work" }
-apollo-runtime = { group = "com.apollographql.apollo3", name = "apollo-runtime", version.ref = "apollo3" }
+apollo-runtime = { group = "com.apollographql.apollo", name = "apollo-runtime", version.ref = "apollo" }
 compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "compose-bom" }
 core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "core-ktx" }
 data-store = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "data-store" }
@@ -70,7 +70,7 @@ kotlin-test-junit = { group = "org.jetbrains.kotlin", name = "kotlin-test-junit"
 
 [plugins]
 com-android-application = { id = "com.android.application", version.ref = "agp" }
-com-apollographql-apollo3 = { id = "com.apollographql.apollo3", version.ref = "apollo3" }
+com-apollographql-apollo = { id = "com.apollographql.apollo", version.ref = "apollo" }
 com-google-firebase-crashlytics = { id = "com.google.firebase.crashlytics", version.ref = "firebase-crashlytics" }
 com-google-gms-google-services = { id = "com.google.gms.google-services", version.ref = "google-services" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

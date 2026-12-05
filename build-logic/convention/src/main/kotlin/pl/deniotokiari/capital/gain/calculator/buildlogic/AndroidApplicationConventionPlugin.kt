@@ -14,7 +14,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
         with(pluginManager) {
             apply("com.android.application")
             apply("org.jetbrains.kotlin.android")
-            apply("com.apollographql.apollo3")
+            apply("com.apollographql.apollo")
             apply("com.google.gms.google-services")
             apply("com.google.firebase.crashlytics")
             apply("org.jetbrains.kotlin.plugin.compose")
