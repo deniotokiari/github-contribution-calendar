@@ -332,6 +332,12 @@ if [ "$clean" = true ] && [ "$risk" != High ]; then
     GH_TOKEN="$MERGE_TOKEN" act gh api -X DELETE "repos/$REPO/git/refs/heads/$branch" >/dev/null 2>&1 || true
   fi
   write_state "merged" "$facts"
+  # GitHub closes "Fixes #n" issues on merge; say on each one what happened and why.
+  for issue in $(linked_issues); do
+    act gh api "repos/$REPO/issues/$issue/comments" \
+      -f body="Merged in #$pr by the agent loop: CI green, no open blocking findings, risk $risk.${RUN_LINK:+ [Judge run]($RUN_LINK)}" \
+      >/dev/null || true
+  done
   exit 0
 fi
 
