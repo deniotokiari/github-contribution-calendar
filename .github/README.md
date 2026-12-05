@@ -20,8 +20,10 @@ action, `.github/actions/setup-android-env`, used by every workflow that runs Gr
 **What runs from main, not from the PR.** The Claude App token can't push `.github/workflows/`, but it
 can push `.github/scripts/` and `.github/actions/`. So jobs that hold a write token never run those from
 the PR (or from the agent's edits mid-run):
-- the review and the fix agent run `pr-threads.sh` and `post-suggestions.py` from a copy of the default
-  branch's `.github/scripts/` (`git archive origin/main`, step "Take helper scripts from main");
+- the review and the fix agent run their scripts (`pr-threads.sh`, `review-record.sh`,
+  `review-summary.sh`, `pr-fix-finish.sh`, `post-suggestions.py`) from a copy of the default branch's
+  `.github/scripts/` (`git archive origin/main`, step "Take helper scripts from main"). A change to
+  them is used by the review of the PR that makes it only after it merges;
 - the transcript action `.github/actions/claude-transcript` is used remotely,
   `deniotokiari/github-contribution-calendar/.github/actions/claude-transcript@main`, so the action and the
   `redact.sh` it runs are downloaded from main when the job starts. A change to either takes effect only
@@ -189,3 +191,15 @@ commands run, their output), download the `claude-transcript-<job>-<attempt>` ar
 agent, the fix agent and the audit (action `.github/actions/claude-transcript`), kept for 7 days, and
 run through main's `.github/scripts/redact.sh` first, because
 anyone signed in to GitHub can download the artifacts of a public repo.
+
+**Scripts.** The logic of the review's last steps, the fix agent's last step and the judge lives in
+`.github/scripts/` (`review-record.sh`, `review-summary.sh`, `pr-fix-finish.sh`, `agent-judge.sh`),
+not inline in the workflows, so it is shellchecked and can run locally. Shared lookups (latest CI run
+for a commit, latest `review-N` artifact, marker comment) and `act` are in `lib.sh`. With
+`PRINT_ONLY=true` (`JUDGE_PRINT_ONLY=true` for the judge) a script reads from GitHub but prints the
+commands that would change something instead of running them, e.g.
+
+```bash
+REPO=deniotokiari/github-contribution-calendar OWNER=deniotokiari MODE=merge JUDGE_PRINT_ONLY=true \
+  .github/scripts/agent-judge.sh <pr>
+```

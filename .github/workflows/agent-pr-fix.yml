@@ -90,16 +90,11 @@ jobs:
             if [ "$REASON" = judge ]; then grep -qx needs-human <<<"$labels" && stop "labeled needs-human"; fi
             [ -z "$EXPECTED_SHA" ] || [ "$EXPECTED_SHA" = "$head" ] || stop "PR moved from ${EXPECTED_SHA:0:7} to ${head:0:7}; the new head gets its own review"
           fi
-          run_id=$INPUT_RUN_ID
-          if [ -z "$run_id" ]; then
-            run_id=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&per_page=1" \
-              --jq '.workflow_runs[0].id // empty')
-          fi
           {
             echo "go=true"
             echo "branch=$(jq -r .head.ref <<<"$pr_json")"
             echo "head=$head"
-            echo "run_id=$run_id"
+            echo "run_id=$INPUT_RUN_ID"   # empty: Prepare inputs takes the latest CI run for the head
           } >> "$GITHUB_OUTPUT"
 
       - name: Check out the PR branch
@@ -130,9 +125,12 @@ jobs:
           RUN_ID: ${{ steps.gate.outputs.run_id }}
           HEAD: ${{ steps.gate.outputs.head }}
         run: |
+          # shellcheck source=/dev/null
+          source "$MAIN_SCRIPTS/lib.sh"
           dir="$RUNNER_TEMP/fix"
           mkdir -p "$dir"
           echo "FIX_DIR=$dir" >> "$GITHUB_ENV"
+          [ -n "$RUN_ID" ] || RUN_ID=$(ci_run_for_sha "$HEAD" | jq -r '.id // empty')
           "$MAIN_SCRIPTS/pr-threads.sh" "$PR" --tracked > "$dir/findings.json"
 
           # Steps 3-4 and the rules differ between a fix round (commit and push) and suggest mode.
@@ -165,8 +163,7 @@ jobs:
 
           echo '[]' > "$dir/unposted.json"
           if [ -n "$RUN_ID" ]; then
-            art=$(gh api "repos/$REPO/actions/runs/$RUN_ID/artifacts?per_page=100" \
-              --jq '[.artifacts[] | select(.name | test("^review-[0-9]+$")) | {name, n: (.name | ltrimstr("review-") | tonumber)}] | max_by(.n) | .name // empty')
+            art=$(latest_review_artifact "$RUN_ID")
             if [ -n "$art" ] && gh run download "$RUN_ID" -n "$art" -D "$dir/review" >/dev/null 2>&1; then
               jq '.unposted // []' "$dir/review/review.json" > "$dir/unposted.json"
             fi
@@ -256,91 +253,4 @@ jobs:
           STRUCTURED: ${{ steps.claude.outputs.structured_output }}
           CLAUDE_OUTCOME: ${{ steps.claude.outcome }}
           START: ${{ steps.gate.outputs.head }}
-        run: |
-          # shellcheck disable=SC2016 # GraphQL variables, not shell
-          reply_q='mutation($t: ID!, $b: String!) { addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $t, body: $b}) { comment { id } } }'
-          hand_off() {
-            gh api "repos/$REPO/issues/$PR/labels" -f 'labels[]=needs-human' >/dev/null
-            gh api "repos/$REPO/issues/$PR/assignees" -f "assignees[]=$OWNER" >/dev/null || true
-            gh pr comment "$PR" --body "$(printf '**Agent PR fix stopped** (%s): %s\n\n[Run](%s)' "$REASON" "$1" "$RUN_LINK")"
-            echo "Handed off: $1"
-          }
-          now=$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)
-          pushed=false; [ "$now" != "$START" ] && pushed=true
-          out=$(printf '%s' "$STRUCTURED")
-          valid=false
-          jq -e '(.replies | type) == "array"' <<<"$out" >/dev/null 2>&1 && valid=true
-
-          # Suggest mode: the PR is already handed off. Post the edits as suggestions, answer the
-          # threads, and stop; never push, never hand off again.
-          if [ "$REASON" = suggest ]; then
-            note() { gh pr comment "$PR" --body "$(printf '**Fix agent (suggest mode):** %s\n\n[Run](%s)' "$1" "$RUN_LINK")"; }
-            if [ "$CLAUDE_OUTCOME" != success ] || [ "$valid" != true ]; then
-              note "the agent failed or returned no result (outcome: $CLAUDE_OUTCOME); no suggestions."
-              exit 0
-            fi
-            if [ "$pushed" = true ]; then
-              note "the PR moved to ${now:0:7} while the agent worked, so its suggestions would be stale; none posted."
-              exit 0
-            fi
-            summary=$(python3 "$MAIN_SCRIPTS/post-suggestions.py" "$START")
-            n=$(jq '.posted | length' <<<"$summary"); fb=$(jq .fallback <<<"$summary")
-            jq -c --slurpfile t "$FIX_DIR/findings.json" \
-              '.replies[] | select(.thread_id as $id | $t[0] | any(.id == $id))' <<<"$out" \
-            | while IFS= read -r r; do
-                text=$(jq -r .text <<<"$r")
-                case "$(jq -r .kind <<<"$r")" in
-                  fixed) body="Suggested fix posted on the PR: commit it with \"Commit suggestion\". $text" ;;
-                  *) body="Not changed: $text" ;;
-                esac
-                gh api graphql -f query="$reply_q" -f t="$(jq -r .thread_id <<<"$r")" -f b="$body" >/dev/null \
-                  || echo "::warning::reply failed"
-              done
-            if [ "$n" -eq 0 ] && [ "$fb" -eq 0 ]; then
-              note "no fix to suggest. $(jq -r .reason <<<"$out")"
-            else
-              note "$n suggested change(s) posted on the PR's lines$([ "$fb" -gt 0 ] && echo ", $fb more in a comment to apply by hand"). Commit them with \"Commit suggestion\" (or \"Add suggestion to batch\" for one commit); CI and the review run again on your commit. $(jq -r .reason <<<"$out")"
-            fi
-            exit 0
-          fi
-
-          not_changed=0
-          if [ "$valid" = true ]; then
-            # Only threads from findings.json; "fixed" only when something was pushed.
-            jq -c --slurpfile t "$FIX_DIR/findings.json" \
-              '.replies[] | select(.thread_id as $id | $t[0] | any(.id == $id))' <<<"$out" \
-            | while IFS= read -r r; do
-                kind=$(jq -r .kind <<<"$r"); text=$(jq -r .text <<<"$r")
-                if [ "$kind" = fixed ] && [ "$pushed" = true ]; then
-                  body="Fixed in ${now:0:7}: $text"
-                elif [ "$kind" = not_changed ]; then
-                  body="Not changed: $text"
-                else
-                  continue
-                fi
-                gh api graphql -f query="$reply_q" -f t="$(jq -r .thread_id <<<"$r")" -f b="$body" >/dev/null \
-                  || echo "::warning::reply failed"
-              done
-            not_changed=$(jq '[.replies[] | select(.kind == "not_changed")] | length' <<<"$out")
-          fi
-
-          if [ "$CLAUDE_OUTCOME" != success ] || [ "$valid" != true ]; then
-            hand_off "the fix agent failed or returned no result (outcome: $CLAUDE_OUTCOME)."
-          elif [ "$(jq -r .needs_human <<<"$out")" = true ]; then
-            hand_off "$(jq -r .reason <<<"$out")"
-          elif [ "$pushed" = true ]; then
-            echo "Pushed ${now:0:7}: CI, the review and the judge run on it."
-          elif [ "$not_changed" -gt 0 ]; then
-            # Nothing to rebuild: re-run only the review so it can weigh the replies. The re-run's
-            # completion fires workflow_run again, so the judge follows by itself.
-            rid=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$now&event=pull_request&per_page=1" --jq '.workflow_runs[0].id // empty')
-            jid=$([ -n "$rid" ] && gh api "repos/$REPO/actions/runs/$rid/jobs" --jq '.jobs[] | select(.name == "review") | .id' | head -n1)
-            if [ -z "$jid" ]; then
-              hand_off "only replied 'Not changed', and no review job was found to re-run."
-              exit 0
-            fi
-            gh run rerun "$rid" --job "$jid"
-            echo "Re-running the review (run $rid); the judge runs when it finishes."
-          else
-            hand_off "no progress: nothing was pushed and no finding was answered."
-          fi
+        run: '"$MAIN_SCRIPTS/pr-fix-finish.sh"'

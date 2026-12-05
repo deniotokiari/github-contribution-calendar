@@ -1,0 +1,3 @@
+# Follow `source "$SCRIPTS/lib.sh"` (the # shellcheck source=lib.sh lines) without -x.
+external-sources=true
+source-path=SCRIPTDIR

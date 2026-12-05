@@ -169,9 +169,9 @@ jobs:
           gh api --paginate "repos/$REPO/pulls/$PR/reviews" \
             --jq ".[] | select(.user.login == \"$OWNER\" and .state == \"CHANGES_REQUESTED\") | {body}" \
             | jq -rs 'last.body // ""' > "$dir/owner-request.md"
-          gh api --paginate "repos/$REPO/issues/$PR/comments" \
-            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$MARKER\"))) | {body}" \
-            | jq -rs 'first.body // ""' > "$dir/previous-summary.md"
+          # shellcheck source=/dev/null
+          source "$MAIN_SCRIPTS/lib.sh"
+          marker_comment "$PR" "$MARKER" | jq -r '.body // ""' > "$dir/previous-summary.md"
           echo "threads: $(jq length "$dir/threads.json"), open blocking: $(jq length "$dir/tracked.json")"
 
       - name: Review with Claude
@@ -264,52 +264,15 @@ jobs:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
           redact-values: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
-      # Threads are the state the judge reads: close the earlier ones the review judged fixed with
-      # a "Resolved:" reply (only threads from tracked.json), post new blocking findings as threads (on the line,
-      # else on the file), and write review.json for agent-judge.yml.
+      # Threads are the state the judge reads: answers the earlier threads the review judged fixed,
+      # posts new blocking findings as threads, and writes review.json for agent-judge.yml.
       - name: Record findings
         if: ${{ !cancelled() }}
         env:
           STRUCTURED: ${{ steps.claude.outputs.structured_output }}
-        run: |
-          out="$REVIEW_DIR/out.json"
-          printf '%s' "$STRUCTURED" > "$out"
-          : > "$REVIEW_DIR/unposted.jsonl"
-          ok=false
-          if jq -e '(.review_markdown | type) == "string" and (.risk | IN("Low", "Medium", "High"))' "$out" >/dev/null 2>&1; then
-            ok=true
-            # shellcheck disable=SC2016 # GraphQL variables, not shell
-            jq -c --slurpfile t "$REVIEW_DIR/tracked.json" \
-              '.earlier[]? | select(.status == "resolved") | select(.thread_id as $id | $t[0] | any(.id == $id))' "$out" \
-            | while IFS= read -r e; do
-                tid=$(jq -r .thread_id <<<"$e")
-                gh api graphql -f query='mutation($t: ID!, $b: String!) { addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $t, body: $b}) { comment { id } } }' \
-                  -f t="$tid" -f b="Resolved: $(jq -r .reason <<<"$e")" >/dev/null || echo "::warning::reply on $tid failed"
-                # Best effort, for the UI only: GITHUB_TOKEN usually can't resolve threads. The
-                # "Resolved:" reply above is what pr-threads.sh counts.
-                gh api graphql -f query='mutation($t: ID!) { resolveReviewThread(input: {threadId: $t}) { thread { isResolved } } }' \
-                  -f t="$tid" >/dev/null 2>&1 || echo "Thread $tid closed by its Resolved: reply (the token can't resolve it in the UI)."
-              done
-            jq -c '.new_findings[]?' "$out" | while IFS= read -r f; do
-              path=$(jq -r .path <<<"$f"); line=$(jq -r .line <<<"$f")
-              text=$(printf '**%s** %s' "$(jq -r .severity <<<"$f")" "$(jq -r .body <<<"$f")")
-              if [ "$line" -gt 0 ] && gh api "repos/$REPO/pulls/$PR/comments" -f body="$text" -f commit_id="$HEAD_SHA" \
-                   -f path="$path" -F line="$line" -f side=RIGHT >/dev/null 2>&1; then continue; fi
-              if gh api "repos/$REPO/pulls/$PR/comments" -f body="$text" -f commit_id="$HEAD_SHA" \
-                   -f path="$path" -f subject_type=file >/dev/null 2>&1; then continue; fi
-              echo "::warning::could not post a thread for $path:$line"
-              echo "$f" >> "$REVIEW_DIR/unposted.jsonl"
-            done
-          fi
-          unposted=$(jq -s . "$REVIEW_DIR/unposted.jsonl")
-          open=$(( $("$MAIN_SCRIPTS/pr-threads.sh" "$PR" --tracked | jq length) + $(jq length <<<"$unposted") ))
-          echo "OPEN_FINDINGS=$open" >> "$GITHUB_ENV"
-          jq -n --argjson ok "$ok" --argjson pr "$PR" --arg head "$HEAD_SHA" \
-            --argjson run "${{ github.run_id }}" --argjson attempt "${{ github.run_attempt }}" \
-            --argjson unposted "$unposted" --slurpfile out <(if [ "$ok" = true ]; then cat "$out"; else echo '{}'; fi) \
-            '{ok: $ok, pr: $pr, head_sha: $head, run_id: $run, run_attempt: $attempt} + ($out[0] | {risk, risk_reason, new_findings, earlier}) + {unposted: $unposted}' \
-            > "$REVIEW_DIR/review.json"
-          jq 'del(.new_findings, .earlier)' "$REVIEW_DIR/review.json"
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: '"$MAIN_SCRIPTS/review-record.sh"'
 
       - name: Upload review result
         if: ${{ !cancelled() }}
@@ -324,19 +287,6 @@ jobs:
       - name: Post or update summary comment
         if: ${{ !cancelled() }}
         env:
-          REVIEW: ${{ steps.claude.outputs.structured_output && fromJSON(steps.claude.outputs.structured_output).review_markdown || '' }}
+          STRUCTURED: ${{ steps.claude.outputs.structured_output }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          if [ -z "$REVIEW" ]; then
-            REVIEW="Claude review did not produce a result. See [the run]($RUN_URL)."
-          fi
-          body=$(printf '%s\n# Claude review\n\n%s\n\n**Open blocking findings: %s**\n\n---\n<sub>Reviewed %s · [run](%s)</sub>\n' \
-            "$MARKER" "$REVIEW" "${OPEN_FINDINGS:-?}" "${HEAD_SHA:0:7}" "$RUN_URL")
-          id=$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
-            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$MARKER\"))) | .id" | head -n1)
-          if [ -n "$id" ]; then
-            gh api -X PATCH "repos/$REPO/issues/comments/$id" -f body="$body" > /dev/null
-            echo "Updated comment $id"
-          else
-            gh pr comment "$PR" --body "$body"
-          fi
+        run: '"$MAIN_SCRIPTS/review-summary.sh"'
