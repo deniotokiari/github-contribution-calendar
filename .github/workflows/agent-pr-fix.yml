@@ -197,7 +197,11 @@ jobs:
         if: steps.gate.outputs.go == 'true'
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: echo "json=$(git show "origin/$DEFAULT_BRANCH:.github/schemas/fix.json" | jq -c .)" >> "$GITHUB_OUTPUT"
+        # Two commands, not a pipe: run steps use `bash -e` without pipefail, so a missing file would
+        # otherwise pass an empty schema to Claude without failing.
+        run: |
+          schema=$(git show "origin/$DEFAULT_BRANCH:.github/schemas/fix.json")
+          echo "json=$(jq -ce . <<<"$schema")" >> "$GITHUB_OUTPUT"
 
       - name: Fix with Claude
         id: claude
