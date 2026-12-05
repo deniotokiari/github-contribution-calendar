@@ -1,0 +1,248 @@
+package pl.deniotokiari.githubcontributioncalendar.ui.viewmodel
+
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import pl.deniotokiari.githubcontributioncalendar.analytics.AppAnalytics
+import pl.deniotokiari.githubcontributioncalendar.core.Failed
+import pl.deniotokiari.githubcontributioncalendar.core.Success
+import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
+import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
+import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
+import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
+import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
+import pl.deniotokiari.githubcontributioncalendar.domain.model.Count
+import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetAllContributionsUseCase
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetAllWidgetsConfigurationsUseCase
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.UpdateAllWidgetsUseCase
+import pl.deniotokiari.githubcontributioncalendar.testutil.MainDispatcherRule
+import pl.deniotokiari.githubcontributioncalendar.ui.viewmodel.HomeViewModel.UiState
+
+class HomeViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    private val getAllWidgetsConfigurationsUseCase: GetAllWidgetsConfigurationsUseCase = mockk()
+    private val getAllContributionsUseCase: GetAllContributionsUseCase = mockk()
+    private val updateAllWidgetsUseCase: UpdateAllWidgetsUseCase = mockk()
+    private val appAnalytics: AppAnalytics = mockk(relaxed = true)
+    private val logger: Logger = mockk(relaxed = true)
+
+    private val octo = UserName("octo")
+    private val mona = UserName("mona")
+    private val config = WidgetConfiguration.default()
+    private val octoColors = Contributions(listOf("#a", "#b"))
+    private val failure = IllegalStateException("store corrupted")
+
+    private fun givenConfigurations(vararg items: Triple<UserName, WidgetId, WidgetConfiguration>) {
+        every { getAllWidgetsConfigurationsUseCase(Unit) } returns flowOf(Success(items.toList()))
+    }
+
+    private fun givenContributions(vararg items: Pair<UserName, Contributions>) {
+        every { getAllContributionsUseCase(Unit) } returns flowOf(Success(items.toList()))
+    }
+
+    private fun createViewModel() = HomeViewModel(
+        getAllWidgetsConfigurationsUseCase,
+        getAllContributionsUseCase,
+        updateAllWidgetsUseCase,
+        appAnalytics,
+        logger,
+        mainDispatcherRule.dispatchers,
+    )
+
+    @Test
+    fun `given the home screen opens, when the ViewModel is created, then the view is tracked and state is Loading`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // Given
+            givenConfigurations()
+            givenContributions()
+
+            // When
+            val viewModel = createViewModel()
+
+            // Then
+            verify { appAnalytics.trackHomeView() }
+            assertEquals(UiState.Loading, viewModel.uiState.value)
+        }
+
+    @Test
+    fun `given widgets and their contributions, when loaded, then Content joins each widget with its user's colors`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // Given
+            givenConfigurations(Triple(octo, WidgetId(12), config), Triple(mona, WidgetId(7), config))
+            givenContributions(octo to octoColors, mona to Contributions(listOf("#c")))
+
+            // When
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+
+            // Then
+            val content = viewModel.uiState.value as UiState.Content
+            assertFalse(content.refreshing)
+            assertEquals(
+                setOf(
+                    UiState.Widget("octo", 12, config, octoColors),
+                    UiState.Widget("mona", 7, config, Contributions(listOf("#c"))),
+                ),
+                with(content) { items }.toSet(),
+            )
+        }
+
+    @Test
+    fun `given a widget whose user has no cached contributions, when items are built, then it gets an empty grid`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // Given
+            givenConfigurations(Triple(octo, WidgetId(12), config), Triple(mona, WidgetId(7), config))
+            givenContributions(octo to octoColors)
+
+            // When
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+
+            // Then
+            val content = viewModel.uiState.value as UiState.Content
+            assertEquals(
+                Contributions(emptyList()),
+                with(content) { items }.single { it.name == "mona" }.contributions,
+            )
+        }
+
+    @Test
+    fun `given no widgets and no cached contributions, when loaded, then state is Empty`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // Given
+            givenConfigurations()
+            givenContributions()
+
+            // When
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+
+            // Then
+            assertEquals(UiState.Empty, viewModel.uiState.value)
+        }
+
+    @Test
+    fun `given no widgets but cached contributions, when loaded, then Content without items is shown`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // BUG #24: the contributions collector overwrites Empty with Content. Expect Empty once fixed.
+
+            // Given
+            givenConfigurations()
+            givenContributions(octo to octoColors)
+
+            // When
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+
+            // Then
+            val content = viewModel.uiState.value as UiState.Content
+            assertTrue(with(content) { items }.isEmpty())
+        }
+
+    @Test
+    fun `given widgets but no cached contributions, when loaded, then state is Empty`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // BUG #24: either stream being empty turns the whole screen Empty.
+            // Expect Content with empty grids once fixed.
+
+            // Given
+            givenConfigurations(Triple(octo, WidgetId(12), config))
+            givenContributions()
+
+            // When
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+
+            // Then
+            assertEquals(UiState.Empty, viewModel.uiState.value)
+        }
+
+    @Test
+    fun `given the configurations stream fails, when loaded, then the error is logged and state is Empty`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // Given
+            every { getAllWidgetsConfigurationsUseCase(Unit) } returns flowOf(Failed(DomainError(failure)))
+            every { getAllContributionsUseCase(Unit) } returns flowOf(Failed(DomainError(failure)))
+
+            // When
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+
+            // Then
+            assertEquals(UiState.Empty, viewModel.uiState.value)
+            verify(exactly = 2) { logger.error(failure) }
+        }
+
+    @Test
+    fun `given Content, when refreshing, then refreshing is shown during the update and the count is tracked`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // Given
+            givenConfigurations(Triple(octo, WidgetId(12), config))
+            givenContributions(octo to octoColors)
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+            var refreshingDuringUpdate = false
+            coEvery { updateAllWidgetsUseCase(Unit) } coAnswers {
+                refreshingDuringUpdate = (viewModel.uiState.value as UiState.Content).refreshing
+                Success(Count(3))
+            }
+
+            // When
+            viewModel.refreshUsersContributions()
+            advanceUntilIdle()
+
+            // Then
+            assertTrue(refreshingDuringUpdate)
+            assertFalse((viewModel.uiState.value as UiState.Content).refreshing)
+            verify { appAnalytics.trackHomeRefresh(3) }
+        }
+
+    @Test
+    fun `given the update fails, when refreshing, then zero is tracked and refreshing ends`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // Given
+            givenConfigurations(Triple(octo, WidgetId(12), config))
+            givenContributions(octo to octoColors)
+            coEvery { updateAllWidgetsUseCase(Unit) } returns Failed(DomainError(failure))
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+
+            // When
+            viewModel.refreshUsersContributions()
+            advanceUntilIdle()
+
+            // Then
+            verify { appAnalytics.trackHomeRefresh(0) }
+            assertFalse((viewModel.uiState.value as UiState.Content).refreshing)
+        }
+
+    @Test
+    fun `given Empty, when refreshing, then state stays Empty`() = runTest(mainDispatcherRule.dispatcher) {
+        // Given
+        givenConfigurations()
+        givenContributions()
+        coEvery { updateAllWidgetsUseCase(Unit) } returns Success(Count(0))
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        // When
+        viewModel.refreshUsersContributions()
+        advanceUntilIdle()
+
+        // Then
+        assertEquals(UiState.Empty, viewModel.uiState.value)
+    }
+}

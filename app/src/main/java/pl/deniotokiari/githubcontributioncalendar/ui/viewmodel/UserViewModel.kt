@@ -2,7 +2,6 @@ package pl.deniotokiari.githubcontributioncalendar.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import pl.deniotokiari.githubcontributioncalendar.analytics.AppAnalytics
+import pl.deniotokiari.githubcontributioncalendar.core.AppDispatchers
 import pl.deniotokiari.githubcontributioncalendar.core.fold
 import pl.deniotokiari.githubcontributioncalendar.core.mapFailure
 import pl.deniotokiari.githubcontributioncalendar.data.model.BlockSize
@@ -33,6 +33,7 @@ class UserViewModel(
     private val updateWidgetContributionUseCase: UpdateWidgetContributionUseCase,
     getWidgetsConfigurationsWithContributionsUseCase: GetWidgetsConfigurationsWithContributionsUseCase,
     private val logger: Logger,
+    private val dispatchers: AppDispatchers,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(UiState.default(user = user))
     val uiState: StateFlow<UiState>
@@ -42,7 +43,7 @@ class UserViewModel(
     init {
         appAnalytics.trackUserView(user)
 
-        viewModelScope.launch(Dispatchers.Default) {
+        viewModelScope.launch(dispatchers.background) {
             getWidgetsConfigurationsWithContributionsUseCase(
                 WidgetIdentifiers(
                     userName = UserName(user),
@@ -69,7 +70,7 @@ class UserViewModel(
     }
 
     fun refreshUserContribution() {
-        viewModelScope.launch(Dispatchers.Default) {
+        viewModelScope.launch(dispatchers.background) {
            _uiState.update { it.copy(refreshing = true) }
 
             updateWidgetContributionUseCase(UserName(user)).mapFailure { logger.error(it.throwable) }
@@ -97,7 +98,7 @@ class UserViewModel(
 
         updateWidgetConfigurationJob?.cancel()
 
-        updateWidgetConfigurationJob = viewModelScope.launch(Dispatchers.Default) {
+        updateWidgetConfigurationJob = viewModelScope.launch(dispatchers.background) {
             delay(300L)
 
             updateWidgetConfigurationUseCase(

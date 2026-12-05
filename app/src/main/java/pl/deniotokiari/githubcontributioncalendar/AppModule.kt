@@ -13,6 +13,9 @@ import com.google.firebase.Firebase
 import com.google.firebase.analytics.analytics
 import com.google.firebase.crashlytics.crashlytics
 import com.google.firebase.remoteconfig.FirebaseRemoteConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.qualifier.named
 import org.koin.dsl.bind
@@ -20,6 +23,8 @@ import org.koin.dsl.module
 import pl.deniotokiari.githubcontributioncalendar.analytics.Analytics
 import pl.deniotokiari.githubcontributioncalendar.analytics.AppAnalytics
 import pl.deniotokiari.githubcontributioncalendar.analytics.FirebaseAnalyticsImpl
+import pl.deniotokiari.githubcontributioncalendar.core.AppDispatchers
+import pl.deniotokiari.githubcontributioncalendar.core.ApplicationScope
 import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 import pl.deniotokiari.githubcontributioncalendar.network.GitHubService
 import pl.deniotokiari.githubcontributioncalendar.network.apolloClient
@@ -42,6 +47,8 @@ val appModule = module {
     single { WorkManager.getInstance(get()) }
     single { PackageName(get<Context>().packageName) }
     single<PowerManager?> { get<Context>().getSystemService<PowerManager>() }
+    single { AppDispatchers() }
+    single { ApplicationScope(CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
 
     single<Logger> {
         if (BuildConfig.DEBUG) {

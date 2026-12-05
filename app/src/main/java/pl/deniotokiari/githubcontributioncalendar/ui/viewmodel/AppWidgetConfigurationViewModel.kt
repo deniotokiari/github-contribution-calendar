@@ -3,12 +3,10 @@ package pl.deniotokiari.githubcontributioncalendar.ui.viewmodel
 import android.os.PowerManager
 import androidx.lifecycle.ViewModel
 import androidx.work.WorkManager
-import kotlinx.coroutines.DelicateCoroutinesApi
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import pl.deniotokiari.githubcontributioncalendar.PackageName
 import pl.deniotokiari.githubcontributioncalendar.analytics.AppAnalytics
+import pl.deniotokiari.githubcontributioncalendar.core.ApplicationScope
 import pl.deniotokiari.githubcontributioncalendar.core.mapSuccess
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
@@ -24,13 +22,14 @@ class AppWidgetConfigurationViewModel(
     private val workManager: WorkManager,
     private val appConfigurationRepository: AppConfigurationRepository,
     private val setUpWidgetUseCase: SetUpWidgetUseCase,
+    private val applicationScope: ApplicationScope,
 ) : ViewModel() {
     fun isIgnoringBatteryOptimizations(): Boolean =
         powerManager?.isIgnoringBatteryOptimizations(packageName.value) == true
 
-    @OptIn(DelicateCoroutinesApi::class)
+    // The configuration activity finishes right after this call, so the work runs in the app scope.
     fun setUpWidget(widgetId: Int, userName: String) {
-        GlobalScope.launch(Dispatchers.Default) {
+        applicationScope.launch {
             setUpWidgetUseCase(
                 WidgetIdentifiers(
                     widgetId = WidgetId(widgetId),
