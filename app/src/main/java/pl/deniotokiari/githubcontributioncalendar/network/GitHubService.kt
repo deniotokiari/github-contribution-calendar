@@ -11,20 +11,30 @@ class GitHubService(
         username: String,
         from: String,
         to: String
-    ): List<String>? = apolloClient
-        .query(
-            QueryUserContributionQuery(
-                userName = username,
-                from = Optional.present(from),
-                to = Optional.present(to)
+    ): List<String>? {
+        val response = apolloClient
+            .query(
+                QueryUserContributionQuery(
+                    userName = username,
+                    from = Optional.present(from),
+                    to = Optional.present(to)
+                )
             )
-        )
-        .execute()
-        .data
-        ?.user
-        ?.contributionsCollection
-        ?.contributionCalendar
-        ?.weeks
-        ?.flatMap { it.contributionDays }
-        ?.map { it.color }
+            .execute()
+
+        // execute() doesn't throw. Rethrow the real cause so the data source's runCatching turns
+        // it into a DataError with a useful message: the network/parse exception as is, or the
+        // GraphQL errors when there is no data. Partial data with errors is still used.
+        response.exception?.let { throw it }
+        val data = response.data
+            ?: error("No data from GitHub: ${response.errors.orEmpty().joinToString { it.message }}")
+
+        return data
+            .user
+            ?.contributionsCollection
+            ?.contributionCalendar
+            ?.weeks
+            ?.flatMap { it.contributionDays }
+            ?.map { it.color }
+    }
 }
