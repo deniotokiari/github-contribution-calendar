@@ -25,8 +25,8 @@ jq -n --arg s "$since" --arg u "$now" --argjson d "$DAYS" '{since: $s, until: $u
 # gh shows bot authors as "app/<name>"; REST and the loop use "<name>[bot]".
 norm='def norm: if (. // "") | startswith("app/") then "\(.[4:])[bot]" else . end;'
 
-# Every gh call inside a `while read` loop gets </dev/null: gh reads stdin and would swallow the rest
-# of the loop's input.
+# gh calls inside `while read` loops get </dev/null: gh doesn't read stdin today, but this keeps the
+# loops safe if a command ever does.
 
 # ---------------------------------------------------------------- runs + Claude cost
 : > "$out/runs.jsonl"
