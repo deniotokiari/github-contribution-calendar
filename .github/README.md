@@ -38,6 +38,13 @@ can merge. Admins and deploy keys can bypass it. The release version bump pushes
 write deploy key `release-version-bump` (private key in `RELEASE_BUMP_DEPLOY_KEY`); `GITHUB_TOKEN`
 can't bypass rulesets on a personal repo.
 
+**Docs-only PRs skip Gradle.** A `changes` job lists the PR's files. When every one is Markdown,
+under `design/`, an `.excalidraw` file, `.gitignore`/`LICENSE`, or under `.github/` (except
+`workflows/ci.yml` and `actions/`), `build` and `unit-tests` still run and report success, but skip
+their Gradle steps, and the review is told the build was skipped. The review still runs: the judge
+never merges without one. Pushes to `main` and release runs always build. Any doubt (API error, empty
+list, `changes` failed) means a full build. Classification: the `case` in `ci.yml`'s `changes` job.
+
 ## PR review
 
 The `review` job posts one **Claude review** comment per PR and edits it on every push:

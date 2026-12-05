@@ -28,21 +28,72 @@ permissions:
   contents: read
 
 jobs:
+  # Does the change need Gradle? No for a PR that only touches docs, design assets or repo automation
+  # (except this workflow and the composite actions). `build` and `unit-tests` still run then and
+  # report success (they are required checks; a skipped job isn't a success for the agent judge),
+  # but skip their Gradle steps. Pushes to main and release runs always build. Fails open: any doubt
+  # (API error, empty file list) means "code".
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.classify.outputs.code }}
+    steps:
+      - name: Classify changed files
+        id: classify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          code=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] \
+             && files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename') \
+             && [ -n "$files" ]; then
+            code=false
+            while IFS= read -r f; do
+              case "$f" in
+                .github/workflows/ci.yml|.github/actions/*) code=true ;;
+                *.md|design/*|*.excalidraw|.github/*|.gitignore|LICENSE*) ;;
+                *) code=true ;;
+              esac
+            done <<<"$files"
+            printf '%s\n' "$files"
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Needs Gradle: $code"
+
   build:
     name: build
+    needs: changes
+    # Runs even if `changes` failed (then its output is empty, which counts as "code").
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      CODE: ${{ needs.changes.outputs.code != 'false' }}
     steps:
+      - name: Docs-only change
+        if: env.CODE != 'true'
+        run: echo "::notice::Only docs, design or automation files changed; Gradle build skipped."
+
       - uses: actions/checkout@v7
+        if: env.CODE == 'true'
         with:
           ref: ${{ inputs.ref }}
 
       - uses: ./.github/actions/setup-android-env
+        if: env.CODE == 'true'
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
           local-properties: ${{ secrets.CONFIG }}
 
       - name: Build debug APK
+        if: env.CODE == 'true'
         run: ./gradlew assembleDebug
 
       # Reports only, and only on failure: nobody downloads the debug APK (~20 MB a run) from CI.
@@ -57,27 +108,38 @@ jobs:
 
   unit-tests:
     name: unit-tests
+    needs: changes
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
       checks: write
+    env:
+      CODE: ${{ needs.changes.outputs.code != 'false' }}
     steps:
+      - name: Docs-only change
+        if: env.CODE != 'true'
+        run: echo "::notice::Only docs, design or automation files changed; unit tests skipped."
+
       - uses: actions/checkout@v7
+        if: env.CODE == 'true'
         with:
           ref: ${{ inputs.ref }}
 
       - uses: ./.github/actions/setup-android-env
+        if: env.CODE == 'true'
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
           local-properties: ${{ secrets.CONFIG }}
 
       - name: Run unit tests
+        if: env.CODE == 'true'
         run: ./gradlew testDebugUnitTest
 
       - name: Upload test results
         uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && env.CODE == 'true'
         with:
           name: test-results
           path: |
@@ -88,7 +150,7 @@ jobs:
       # Fork and Dependabot PRs get a read-only token and can't create check runs.
       - name: Publish test report
         uses: dorny/test-reporter@v3
-        if: always() && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: always() && env.CODE == 'true' && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         with:
           name: Unit test report
           path: '**/build/test-results/testDebugUnitTest/TEST-*.xml'
@@ -96,7 +158,7 @@ jobs:
 
   review:
     name: review
-    needs: [ build, unit-tests ]
+    needs: [ changes, build, unit-tests ]
     # Runs even when CI failed (not when cancelled), so the review can report it. Skipped for
     # drafts, for fork PRs (no secrets there), and for bot PRs other than Claude's own PRs
     # (claude[bot]) and Dependabot's. Its result (review.json artifact) feeds agent-judge.yml.
@@ -186,7 +248,7 @@ jobs:
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ env.PR }}  AUTHOR: ${{ github.event.pull_request.user.login }}
             BASE: ${{ github.event.pull_request.base.sha }}  HEAD: ${{ env.HEAD_SHA }}
-            CI RESULTS: build=${{ needs.build.result }}, unit-tests=${{ needs.unit-tests.result }}
+            CI RESULTS: build=${{ needs.build.result }}, unit-tests=${{ needs.unit-tests.result }}${{ needs.changes.outputs.code == 'false' && ' (docs-only change: the Gradle build and tests were skipped, not run)' || '' }}
             CI RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
             Review threads on this PR (trusted authors only): ${{ env.REVIEW_DIR }}/threads.json
             Open blocking threads to re-check: ${{ env.REVIEW_DIR }}/tracked.json
