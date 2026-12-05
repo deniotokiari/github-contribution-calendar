@@ -30,6 +30,12 @@ import pl.deniotokiari.githubcontributioncalendar.network.GitHubService
 import pl.deniotokiari.githubcontributioncalendar.network.apolloClient
 import pl.deniotokiari.githubcontributioncalendar.ui.widget.AppWidget
 
+// Koin qualifiers and DataStore file names (persisted on devices: never change the values)
+const val CONTRIBUTION_STORE = "contribution"
+const val WIDGET_CONFIGURATION_STORE = "widgetConfiguration"
+
+private const val LOG_TAG = "commitgrid"
+
 @JvmInline
 value class PackageName(val value: String)
 
@@ -40,8 +46,8 @@ val appModule = module {
     singleOf(::FirebaseAnalyticsImpl) bind Analytics::class
     singleOf(::AppAnalytics)
     singleOf(::GitHubService)
-    single(named("contribution")) { get<Context>().contributionsDataStore }
-    single(named("widgetConfiguration")) { get<Context>().widgetConfigurationDataStore }
+    single(named(CONTRIBUTION_STORE)) { get<Context>().contributionsDataStore }
+    single(named(WIDGET_CONFIGURATION_STORE)) { get<Context>().widgetConfigurationDataStore }
     single { GlanceAppWidgetManager(get()) }
     factory { AppWidget() }
     single { WorkManager.getInstance(get()) }
@@ -60,11 +66,11 @@ val appModule = module {
 }
 
 // for user contributions
-private val Context.contributionsDataStore: DataStore<Preferences> by preferencesDataStore(name = "contribution")
+private val Context.contributionsDataStore: DataStore<Preferences> by preferencesDataStore(name = CONTRIBUTION_STORE)
 
 // for widget configuration
 private val Context.widgetConfigurationDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "widgetConfiguration"
+    name = WIDGET_CONFIGURATION_STORE
 )
 
 private class FirebaseLogger : Logger {
@@ -79,10 +85,10 @@ private class FirebaseLogger : Logger {
 
 private class LogLogger : Logger {
     override fun message(message: String) {
-        Log.d("commitgrid", message)
+        Log.d(LOG_TAG, message)
     }
 
     override fun error(error: Throwable) {
-        Log.e("commitgrid", error.message, error)
+        Log.e(LOG_TAG, error.message, error)
     }
 }
