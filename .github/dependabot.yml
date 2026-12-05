@@ -1,0 +1,26 @@
+# Weekly dependency update PRs. CI (build + unit-tests) runs on them; the Claude review skips bot PRs.
+# Many libraries here are tied to the Kotlin version (Koin, Firebase and others are built with
+# recent Kotlin metadata), so a red CI on an update PR usually means it waits for a Kotlin bump.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      # One PR for all minor/patch updates; each major update gets its own PR.
+      gradle-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directories:
+      - "/"
+      - "/.github/actions/*"
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      github-actions:
+        patterns: ["*"]

@@ -35,6 +35,17 @@ Forks don't get secrets. `build` and `unit-tests` still run, using `ci/placehold
 and an empty GitHub token, which is enough to compile and run unit tests. The review and the test report
 check are skipped. `release.yml` sets `require-config`, so a release fails rather than use placeholders.
 
+## Dependabot
+
+[`dependabot.yml`](dependabot.yml) opens update PRs every Monday: one grouped PR for all Gradle minor and
+patch updates (version catalog and Gradle wrapper), one PR per major update, and one grouped PR for
+GitHub Actions (workflows and the composite action). Dependabot PRs get no Actions secrets, so they run
+like fork PRs: `build` and `unit-tests` use the placeholder config, and the test report check and the
+review are skipped.
+
+Many libraries are built with recent Kotlin metadata, so an update can fail to compile until Kotlin is
+bumped. A red CI on a Dependabot PR usually means that, not a broken library.
+
 ## Secrets
 
 | Secret | Used by | Content |
