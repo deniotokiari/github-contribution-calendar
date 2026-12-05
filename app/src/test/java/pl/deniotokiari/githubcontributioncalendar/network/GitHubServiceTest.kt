@@ -10,17 +10,42 @@ import com.apollographql.apollo.network.NetworkTransport
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import pl.deniotokiari.githubcontributioncalendar.core.Failed
+import pl.deniotokiari.githubcontributioncalendar.core.Success
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.GitHubRemoteDataSource
+import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
+import pl.deniotokiari.githubcontributioncalendar.service.github.QueryUserContributionQuery
 import java.time.LocalDateTime
 
 class GitHubServiceTest {
 
     private val range = LocalDateTime.of(2026, 1, 1, 0, 0) to LocalDateTime.of(2026, 12, 5, 0, 0)
+
+    @Test
+    fun `contribution days are flattened into one color list across weeks`() = runTest {
+        val dataSource = dataSourceRespondingWith { it.data(data(listOf("#a1", "#a2"), listOf("#b1"))) }
+
+        val result = dataSource.getUserContributions(UserName("someone"), listOf(range))
+
+        assertEquals(Success(Contributions(listOf("#a1", "#a2", "#b1"))), result)
+    }
+
+    @Test
+    fun `partial data with errors is still used`() = runTest {
+        val dataSource = dataSourceRespondingWith {
+            it.data(data(listOf("#a1")))
+                .errors(listOf(Error.Builder("Something was partially unavailable").build()))
+        }
+
+        val result = dataSource.getUserContributions(UserName("someone"), listOf(range))
+
+        assertEquals(Success(Contributions(listOf("#a1"))), result)
+    }
 
     @Test
     fun `network failure reaches the data source as a DataError with the real exception`() = runTest {
@@ -47,6 +72,20 @@ class GitHubServiceTest {
         assertTrue("got $throwable", throwable is IllegalStateException)
         assertTrue("got $throwable", throwable.message.orEmpty().contains("Could not resolve to a User"))
     }
+
+    private fun data(vararg weeks: List<String>) = QueryUserContributionQuery.Data(
+        user = QueryUserContributionQuery.User(
+            contributionsCollection = QueryUserContributionQuery.ContributionsCollection(
+                contributionCalendar = QueryUserContributionQuery.ContributionCalendar(
+                    weeks = weeks.map { colors ->
+                        QueryUserContributionQuery.Week(
+                            contributionDays = colors.map { QueryUserContributionQuery.ContributionDay(color = it) }
+                        )
+                    }
+                )
+            )
+        )
+    )
 
     private fun dataSourceRespondingWith(
         build: (ApolloResponse.Builder<Operation.Data>) -> ApolloResponse.Builder<Operation.Data>

@@ -27,7 +27,10 @@ class GitHubService(
         // GraphQL errors when there is no data. Partial data with errors is still used.
         response.exception?.let { throw it }
         val data = response.data
-            ?: error("No data from GitHub: ${response.errors.orEmpty().joinToString { it.message }}")
+            ?: error(
+                "No data in the contribution response: " +
+                    (response.errors?.joinToString { it.message }?.ifEmpty { null } ?: "unknown error")
+            )
 
         return data
             .user
