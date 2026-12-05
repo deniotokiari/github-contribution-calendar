@@ -45,14 +45,14 @@ jobs:
       - name: Build debug APK
         run: ./gradlew assembleDebug
 
-      - name: Upload build artifacts
+      # Reports only, and only on failure: nobody downloads the debug APK (~20 MB a run) from CI.
+      - name: Upload build reports
         uses: actions/upload-artifact@v7
-        if: always()
+        if: failure()
         with:
-          name: build-artifacts
+          name: build-reports
           path: |
-            app/build/outputs/
-            app/build/reports/
+            **/build/reports/
           retention-days: 7
 
   unit-tests:

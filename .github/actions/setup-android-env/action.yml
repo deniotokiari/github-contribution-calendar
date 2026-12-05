@@ -61,3 +61,8 @@ runs:
       with:
         # Only main writes the cache; PR runs reuse it without growing it.
         cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+        # Never save Gradle's build cache (org.gradle.caching): its entries hold compiled
+        # BuildConfig.GITHUB_TOKEN from the CONFIG secret, and any PR's workflow (forks included)
+        # can restore main's Actions cache. The build cache stays a local-only speed-up.
+        gradle-home-cache-excludes: |
+          caches/build-cache-1
