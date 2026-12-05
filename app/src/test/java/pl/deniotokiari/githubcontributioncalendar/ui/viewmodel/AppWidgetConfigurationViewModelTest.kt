@@ -1,5 +1,8 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
 package pl.deniotokiari.githubcontributioncalendar.ui.viewmodel
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import android.os.PowerManager
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.WorkManager

@@ -1,5 +1,8 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
 package pl.deniotokiari.githubcontributioncalendar.ui.viewmodel
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
