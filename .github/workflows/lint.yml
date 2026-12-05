@@ -1,0 +1,57 @@
+name: Lint automation
+
+# Lints the repo automation under .github/: actionlint for workflows and the composite actions
+# (it also runs shellcheck on every `run:` block), shellcheck for .github/scripts/*.sh, and a
+# syntax check for the Python scripts. Runs only when .github/ changes. Not a required check:
+# PRs that touch .github/ are High risk and merged by the owner, who sees this result.
+
+on:
+  pull_request:
+    paths: [ ".github/**" ]
+  push:
+    branches: [ main ]
+    paths: [ ".github/**" ]
+  workflow_dispatch:
+
+concurrency:
+  group: lint-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: lint-automation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Dependabot doesn't update these: bump both by hand from the release's checksums.txt.
+      ACTIONLINT_VERSION: 1.7.12
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install actionlint
+        run: |
+          tarball="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$tarball" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$tarball"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$tarball" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" actionlint
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      # shellcheck comes preinstalled on ubuntu-latest; actionlint uses it for `run:` blocks.
+      - name: actionlint
+        run: |
+          actionlint --version
+          shellcheck --version | sed -n 2p
+          actionlint -color
+
+      - name: shellcheck scripts
+        if: ${{ !cancelled() }}
+        run: shellcheck .github/scripts/*.sh
+
+      - name: Python syntax
+        if: ${{ !cancelled() }}
+        run: python3 -m py_compile .github/scripts/*.py
