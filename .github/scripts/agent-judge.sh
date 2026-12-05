@@ -178,6 +178,12 @@ if [ -n "$artifact" ] && gh run download "$run_id" -R "$REPO" -n "$artifact" -D 
   review_ok=true
 fi
 if [ "$review_ok" != true ]; then
+  # claude-code-action refuses to run on a PR that changes workflow files (they must match main),
+  # so such a PR never gets a review: hand it to the owner instead of waiting forever.
+  if grep -q '^\.github/workflows/' <<<"$(gh api --paginate "repos/$REPO/pulls/$pr/files" --jq '.[].filename')"; then
+    hand_off "This PR changes \`.github/workflows/\`, so the Claude review can't run on it (the action only runs workflow files identical to main). Review and merge it yourself."
+    exit 0
+  fi
   write_state "waiting: review unavailable" "No valid review result for \`${head:0:7}\` (CI run [$run_id]($(jq -r .html_url <<<"$run_json"))). Nothing is merged or fixed without one. Re-run the review job, or run \`gh workflow run agent-judge.yml -f pr=$pr\` once it has a result."
   exit 0
 fi

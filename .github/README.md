@@ -97,6 +97,8 @@ with its decision and the facts behind it.
 1. Skip: closed, draft, fork, author not the owner/`claude[bot]`/`dependabot[bot]`, labeled `hold` or
    `needs-human`, CI not finished, or the owner's "Request changes" is on the current head.
 2. No valid review result for the current head → wait. Nothing is merged or fixed without one.
+   A PR that changes `.github/workflows/` never gets one (`claude-code-action` only runs workflow
+   files identical to main), so it's handed off instead.
 3. Risk = the review's risk, raised to High by paths: `.github/**`, manifest, R8 rules, `build-logic/`,
    Gradle wrapper, `settings.gradle.kts`, GraphQL files, version/signing lines in
    `app/build.gradle.kts`, or a Dependabot major update.
