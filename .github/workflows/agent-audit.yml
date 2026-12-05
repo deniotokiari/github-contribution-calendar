@@ -55,9 +55,12 @@ jobs:
           .github/scripts/agent-audit-collect.sh "$dir"
           echo "activity=$(cat "$dir/activity")" >> "$GITHUB_OUTPUT"
 
+      # A failed analysis (max turns, auth, API error) must not stop the audit: the publisher then
+      # posts the metrics alone.
       - name: Analyze with Claude
         id: claude
         if: steps.collect.outputs.activity != 'none'
+        continue-on-error: true
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -141,7 +144,7 @@ jobs:
           retention-days: 7
 
       - name: Post the audit
-        if: steps.collect.outputs.activity != 'none'
+        if: ${{ !cancelled() && steps.collect.outcome == 'success' && steps.collect.outputs.activity != 'none' }}
         env:
           STRUCTURED: ${{ steps.claude.outputs.structured_output }}
         run: |
