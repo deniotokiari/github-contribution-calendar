@@ -109,6 +109,19 @@ jobs:
           ref: ${{ steps.gate.outputs.branch }}
           fetch-depth: 0
 
+      # Helper scripts that run with this job's write token come from the default branch, never from
+      # the PR (or the agent's edits): the Claude App token can push .github/scripts/.
+      - name: Take helper scripts from main
+        if: steps.gate.outputs.go == 'true'
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          dir="$RUNNER_TEMP/main-scripts"
+          mkdir -p "$dir"
+          git archive "origin/$DEFAULT_BRANCH" .github/scripts | tar -x -C "$dir" --strip-components=2
+          echo "MAIN_SCRIPTS=$dir" >> "$GITHUB_ENV"
+          ls "$dir"
+
       # Everything the agent sees is prepared here; it has no gh access. Only text by the owner,
       # claude[bot] and github-actions[bot] is included.
       - name: Prepare inputs
@@ -120,9 +133,7 @@ jobs:
           dir="$RUNNER_TEMP/fix"
           mkdir -p "$dir"
           echo "FIX_DIR=$dir" >> "$GITHUB_ENV"
-          .github/scripts/pr-threads.sh "$PR" --tracked > "$dir/findings.json"
-          # The agent can edit the checkout; these scripts run from copies made before it starts.
-          cp .github/scripts/redact.sh .github/scripts/post-suggestions.py "$RUNNER_TEMP/"
+          "$MAIN_SCRIPTS/pr-threads.sh" "$PR" --tracked > "$dir/findings.json"
 
           # Steps 3-4 and the rules differ between a fix round (commit and push) and suggest mode.
           if [ "$REASON" = suggest ]; then
@@ -226,29 +237,17 @@ jobs:
             --allowedTools "${{ env.REASON == 'suggest' && 'Read,Edit,Write,Glob,Grep,Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*),Bash(./gradlew:*)' || 'Read,Edit,Write,Glob,Grep,Bash(git:*),Bash(./gradlew:*)' }}"
             --json-schema '{"type":"object","properties":{"replies":{"type":"array","items":{"type":"object","properties":{"thread_id":{"type":"string"},"kind":{"type":"string","enum":["fixed","not_changed"]},"text":{"type":"string"}},"required":["thread_id","kind","text"]}},"needs_human":{"type":"boolean"},"reason":{"type":"string"}},"required":["replies","needs_human","reason"]}'
 
-      # The full Claude transcript, for auditing what the agent did. Secrets are redacted first:
-      # artifacts of a public repo can be downloaded by anyone signed in to GitHub.
-      - name: Redact Claude transcript
-        id: transcript
+      # The full Claude transcript, for auditing what the agent did.
+      # Remote at main, not ./: the PR or the agent can't change the action or the redact.sh it runs.
+      - name: Upload Claude transcript (redacted)
         if: always() && steps.claude.outputs.execution_file != ''
-        env:
-          FILE: ${{ steps.claude.outputs.execution_file }}
-          CONFIG: ${{ secrets.CONFIG }}
-          GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES }}
-          REDACT_VALUES: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: |
-          out="$RUNNER_TEMP/claude-transcript-fix.json"
-          cp "$FILE" "$out"
-          "$RUNNER_TEMP/redact.sh" "$out"   # copied before Claude ran, so the agent can't change it
-          echo "path=$out" >> "$GITHUB_OUTPUT"
-
-      - name: Upload Claude transcript
-        if: always() && steps.transcript.outputs.path != ''
-        uses: actions/upload-artifact@v7
+        uses: deniotokiari/github-contribution-calendar/.github/actions/claude-transcript@main
         with:
-          name: claude-transcript-fix-${{ github.run_attempt }}
-          path: ${{ steps.transcript.outputs.path }}
-          retention-days: 7
+          execution-file: ${{ steps.claude.outputs.execution_file }}
+          name: fix
+          config: ${{ secrets.CONFIG }}
+          google-services: ${{ secrets.GOOGLE_SERVICES }}
+          redact-values: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
       # Every run ends in progress or a hand-off, never in silence.
       - name: Post replies and decide what's next
@@ -284,7 +283,7 @@ jobs:
               note "the PR moved to ${now:0:7} while the agent worked, so its suggestions would be stale; none posted."
               exit 0
             fi
-            summary=$(python3 "$RUNNER_TEMP/post-suggestions.py" "$START")
+            summary=$(python3 "$MAIN_SCRIPTS/post-suggestions.py" "$START")
             n=$(jq '.posted | length' <<<"$summary"); fb=$(jq .fallback <<<"$summary")
             jq -c --slurpfile t "$FIX_DIR/findings.json" \
               '.replies[] | select(.thread_id as $id | $t[0] | any(.id == $id))' <<<"$out" \

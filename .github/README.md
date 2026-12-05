@@ -17,6 +17,18 @@
 Environment setup (config files from secrets, JDK 17, Android SDK, Gradle cache) lives in one composite
 action, `.github/actions/setup-android-env`, used by every workflow that runs Gradle.
 
+**What runs from main, not from the PR.** The Claude App token can't push `.github/workflows/`, but it
+can push `.github/scripts/` and `.github/actions/`. So jobs that hold a write token never run those from
+the PR (or from the agent's edits mid-run):
+- the review and the fix agent run `pr-threads.sh` and `post-suggestions.py` from a copy of the default
+  branch's `.github/scripts/` (`git archive origin/main`, step "Take helper scripts from main");
+- the transcript action `.github/actions/claude-transcript` is used remotely,
+  `deniotokiari/github-contribution-calendar/.github/actions/claude-transcript@main`, so the action and the
+  `redact.sh` it runs are downloaded from main when the job starts. A change to either takes effect only
+  once merged;
+- the judge runs from main via `workflow_run`, and the review reads main's `CLAUDE.md` and
+  `review-guidelines.md`.
+
 ## Required checks
 
 `main` has a ruleset ("main: CI must pass") that requires `build` and `unit-tests` to pass before a PR
@@ -174,5 +186,6 @@ bypasses the ruleset, so the judge checks `build` and `unit-tests` itself.
 The logs of a Claude step show only its final stats. To see what the agent actually did (files read,
 commands run, their output), download the `claude-transcript-<job>-<attempt>` artifact of the run
 (`gh run download <run-id> -n claude-transcript-review-1`). It's uploaded by the review, the issue
-agent and the fix agent, kept for 7 days, and run through `.github/scripts/redact.sh` first, because
+agent, the fix agent and the audit (action `.github/actions/claude-transcript`), kept for 7 days, and
+run through main's `.github/scripts/redact.sh` first, because
 anyone signed in to GitHub can download the artifacts of a public repo.
