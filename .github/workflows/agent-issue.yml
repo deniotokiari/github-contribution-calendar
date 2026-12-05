@@ -88,7 +88,6 @@ jobs:
         uses: ./.github/actions/setup-android-env
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
-          local-properties: ${{ secrets.CONFIG }}
 
       # Main's output schema, never the PR's: a run can't change its own contract. Remote at main
       # (see the action).
@@ -144,7 +143,6 @@ jobs:
         with:
           execution-file: ${{ steps.claude.outputs.execution_file }}
           name: issue
-          config: ${{ secrets.CONFIG }}
           google-services: ${{ secrets.GOOGLE_SERVICES }}
           redact-values: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 

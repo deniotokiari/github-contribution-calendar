@@ -90,7 +90,6 @@ jobs:
         if: env.CODE == 'true'
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
-          local-properties: ${{ secrets.CONFIG }}
 
       - name: Build debug APK
         if: env.CODE == 'true'
@@ -131,7 +130,6 @@ jobs:
         if: env.CODE == 'true'
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
-          local-properties: ${{ secrets.CONFIG }}
 
       - name: Run unit tests
         if: env.CODE == 'true'
@@ -182,7 +180,6 @@ jobs:
         if: env.CODE == 'true'
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
-          local-properties: ${{ secrets.CONFIG }}
 
       - name: Android Lint
         if: env.CODE == 'true'
@@ -364,7 +361,6 @@ jobs:
         with:
           execution-file: ${{ steps.claude.outputs.execution_file }}
           name: review
-          config: ${{ secrets.CONFIG }}
           google-services: ${{ secrets.GOOGLE_SERVICES }}
           redact-values: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 

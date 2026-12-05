@@ -243,8 +243,8 @@ jobs:
       - uses: ./.github/actions/setup-android-env
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
-          local-properties: ${{ secrets.CONFIG }}
           require-config: "true"
+          cache-read-only: "true"
 
       - name: Build signed release bundle
         env:

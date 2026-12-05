@@ -137,7 +137,6 @@ jobs:
         uses: ./.github/actions/setup-android-env
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
-          local-properties: ${{ secrets.CONFIG }}
 
       - name: Fix failure with Claude
         if: env.MODE == 'failure'
