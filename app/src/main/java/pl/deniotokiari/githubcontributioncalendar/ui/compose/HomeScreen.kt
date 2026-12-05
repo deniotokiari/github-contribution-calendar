@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import org.koin.compose.viewmodel.koinViewModel
 import pl.deniotokiari.githubcontributioncalendar.R
 import pl.deniotokiari.githubcontributioncalendar.core.LocalNavController
+import pl.deniotokiari.githubcontributioncalendar.ui.navigation.safeNavigate
 import pl.deniotokiari.githubcontributioncalendar.ui.navigation.AboutRoute
 import pl.deniotokiari.githubcontributioncalendar.ui.navigation.UserRoute
 import pl.deniotokiari.githubcontributioncalendar.ui.viewmodel.HomeViewModel
@@ -58,11 +59,11 @@ fun HomeScreen() {
     HomeContent(
         uiState = uiState,
         onAddWidgetClick = { addWidget(context) },
-        onStartActionClick = { navController.navigate(AboutRoute) },
+        onStartActionClick = { navController.safeNavigate(AboutRoute) },
         onEndActionClick = { addWidget(context) },
         onRefresh = { viewModel.refreshUsersContributions() },
         onWidgetClick = { user, widgetId ->
-            navController.navigate(UserRoute(user = user, widgetId = widgetId))
+            navController.safeNavigate(UserRoute(user = user, widgetId = widgetId))
         }
     )
 }

@@ -33,6 +33,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import pl.deniotokiari.githubcontributioncalendar.BuildConfig
 import pl.deniotokiari.githubcontributioncalendar.R
 import pl.deniotokiari.githubcontributioncalendar.core.LocalNavController
+import pl.deniotokiari.githubcontributioncalendar.ui.navigation.safeNavigateUp
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.ui.theme.Pink40
 import pl.deniotokiari.githubcontributioncalendar.ui.theme.Pink80
@@ -64,7 +65,7 @@ fun AboutScreen(viewModel: AboutViewModel = koinViewModel()) {
         Box(
             modifier = Modifier.fillMaxWidth()
         ) {
-            IconButton(onClick = { navController.popBackStack() }) {
+            IconButton(onClick = { navController.safeNavigateUp() }) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = stringResource(id = R.string.back_button_description)
