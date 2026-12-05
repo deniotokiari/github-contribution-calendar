@@ -1,11 +1,11 @@
 package pl.deniotokiari.githubcontributioncalendar.domain.usecase
 
+import pl.deniotokiari.githubcontributioncalendar.core.Failed
 import pl.deniotokiari.githubcontributioncalendar.core.Result
 import pl.deniotokiari.githubcontributioncalendar.core.Success
 import pl.deniotokiari.githubcontributioncalendar.core.UseCase
 import pl.deniotokiari.githubcontributioncalendar.core.flatMap
 import pl.deniotokiari.githubcontributioncalendar.core.mapFailure
-import pl.deniotokiari.githubcontributioncalendar.core.mapSuccess
 import pl.deniotokiari.githubcontributioncalendar.core.successOrNull
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.WidgetDataSource
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
@@ -23,18 +23,15 @@ class UpdateWidgetContributionUseCase(
             .flatMap { year ->
                 contributionsRepository.updateContributions(userName = params, year)
             }.flatMap { contributions ->
-                widgetDataSource.getAllGlanceIds().mapSuccess { ids ->
-                    ids.forEach { id ->
-                        val userName = widgetDataSource.getUserName(id).successOrNull()
-
-                        if (userName == params) {
+                widgetDataSource.getAllGlanceIds().flatMap { ids ->
+                    ids
+                        .filter { id -> widgetDataSource.getUserName(id).successOrNull() == params }
+                        .map { id ->
                             widgetDataSource.updateContributions(id, contributions).flatMap {
                                 widgetDataSource.updateWidget(id)
                             }
                         }
-                    }
+                        .firstOrNull { it is Failed } ?: Success(Unit)
                 }
-
-                Success(Unit)
             }.mapFailure { DomainError(it.throwable) }
 }
