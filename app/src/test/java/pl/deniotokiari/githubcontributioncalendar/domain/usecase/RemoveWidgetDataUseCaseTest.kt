@@ -3,7 +3,9 @@ package pl.deniotokiari.githubcontributioncalendar.domain.usecase
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
+import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -13,12 +15,15 @@ import pl.deniotokiari.githubcontributioncalendar.core.Success
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.WidgetConfigurationDataStore
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
+import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
 import pl.deniotokiari.githubcontributioncalendar.data.repository.ContributionsRepository
 import pl.deniotokiari.githubcontributioncalendar.domain.model.WidgetIdentifiers
 
 private val octo = UserName("octo")
 private val octoWidget = WidgetIdentifiers(octo, WidgetId(12))
+private val mona = UserName("mona")
+private val config = WidgetConfiguration.default()
 private fun failedWith(throwable: Throwable) = Failed(DataError(throwable))
 
 class RemoveWidgetDataUseCaseTest {
@@ -32,10 +37,11 @@ class RemoveWidgetDataUseCaseTest {
     init {
         coEvery { store.removeConfiguration(octo, WidgetId(12)) } returns Success(Unit)
         coEvery { contributionsRepository.removeContributions(octo) } returns Success(Unit)
+        every { store.allConfigurations() } returns flowOf(Success(listOf((mona to WidgetId(7)) to config)))
     }
 
     @Test
-    fun `given a widget, when invoked, then its configuration and then its user's contributions are removed`() =
+    fun `given the user's last widget, when invoked, then its configuration and then its user's contributions are removed`() =
         runTest {
             // When
             val result = useCase(octoWidget)
@@ -49,18 +55,32 @@ class RemoveWidgetDataUseCaseTest {
         }
 
     @Test
-    fun `given another widget of the same user, when invoked, then the shared contributions are still removed`() =
+    fun `given another widget of the same user, when invoked, then the shared contributions are kept`() =
         runTest {
-            // BUG #23: contributions are per user, not per widget, and the use case never checks
-            // for other widgets of that user. Expect removeContributions not called once fixed.
-
-            // Given: a second widget, octo:13, is still installed.
+            // Given
+            every { store.allConfigurations() } returns flowOf(Success(listOf((octo to WidgetId(13)) to config)))
 
             // When
-            useCase(octoWidget)
+            val result = useCase(octoWidget)
 
             // Then
-            coVerify(exactly = 1) { contributionsRepository.removeContributions(octo) }
+            assertEquals(Success(Unit), result)
+            coVerify { store.removeConfiguration(octo, WidgetId(12)) }
+            coVerify(exactly = 0) { contributionsRepository.removeContributions(any()) }
+        }
+
+    @Test
+    fun `given the remaining configurations can't be read, when invoked, then contributions are kept and the error is returned`() =
+        runTest {
+            // Given
+            every { store.allConfigurations() } returns flowOf(failedWith(failure))
+
+            // When
+            val result = useCase(octoWidget)
+
+            // Then
+            assertSame(failure, (result as Failed).value.throwable)
+            coVerify(exactly = 0) { contributionsRepository.removeContributions(any()) }
         }
 
     @Test
