@@ -18,6 +18,9 @@ The build requires two untracked files:
 
 CI (`.github/workflows/`: `build.yml` runs `assembleDebug`, `test.yml` runs unit tests; both on push to `main`) writes both from the `CONFIG` and `GOOGLE_SERVICES` repo secrets, using JDK 17. Keep `android-actions/setup-android` at v4 or later: v3 tries to install the `tools` SDK package by default, Google no longer serves it, and the step fails.
 
+- `release.yml` (manual dispatch: track, status, optional notes) pins main HEAD and reuses `build.yml`/`test.yml` via `workflow_call`. It tags `versionName`, builds a signed `:app:bundleRelease` (`RELEASE_*` secrets → env vars read in `app/build.gradle.kts`) and uploads it to Play. **Bump `versionCode`/`versionName` in `app/build.gradle.kts` on main first**: the run fails if the tag already exists on another commit. Use status `draft` while the listing has never been published.
+- `claude.yml` (@claude mentions), `claude-code-review.yml` (PRs) and `claude-fix-ci.yml` (runs after a Build/Test run and fixes failures and warnings) use `CLAUDE_CODE_OAUTH_TOKEN`.
+
 Debug CI with `gh run list` and `gh run view <run-id> --log-failed`. The logs need auth, so the anonymous API can't read them.
 
 ## Commands
@@ -34,8 +37,8 @@ There's no lint/format task configured beyond the Android defaults.
 ## Build logic
 
 - Dependencies and SDK versions live in `gradle/libs.versions.toml`.
-- `build-logic/` is an included build with convention plugins. `AndroidApplicationConventionPlugin` applies Android, Kotlin, Compose, serialization, Apollo, google-services and Crashlytics, and sets namespace/applicationId to `pl.deniotokiari.githubcontributioncalendar`. `AndroidLibraryConventionPlugin` derives a library's namespace from its Gradle path (`:core:misc` → `…githubcontributioncalendar.core.misc`). The Kotlin package `pl.deniotokiari.capital.gain.calculator.buildlogic` was copied from another project; it isn't a mistake in this one.
-- Apollo (v3) generates GraphQL client code into `pl.deniotokiari.githubcontributioncalendar.service.github` from `app/src/main/graphql/` (`schema.graphqls` + `QueryUserContribution.graphql`).
+- `build-logic/` is an included build with convention plugins. `AndroidApplicationConventionPlugin` applies Android, Kotlin, Compose, serialization, Apollo, google-services and Crashlytics, and sets namespace to `BASE_PACKAGE_NAME` and applicationId to `APPLICATION_ID`. `AndroidLibraryConventionPlugin` derives a library's namespace from its Gradle path (`:core:misc` → `…githubcontributioncalendar.core.misc`). The Kotlin package `pl.deniotokiari.capital.gain.calculator.buildlogic` was copied from another project; it isn't a mistake in this one.
+- Apollo Kotlin 4 (plugin/packages `com.apollographql.apollo`, not v3's `apollo3`) generates GraphQL client code into `pl.deniotokiari.githubcontributioncalendar.service.github` from `app/src/main/graphql/` (`schema.graphqls` + `QueryUserContribution.graphql`).
 
 ## Architecture
 
