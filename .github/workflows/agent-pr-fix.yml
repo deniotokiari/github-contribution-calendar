@@ -4,6 +4,9 @@ name: Agent PR fix
 # Started by agent-judge.yml (one round, counted by fix-round-N labels) or by the owner submitting
 # "Request changes" on a Claude or Dependabot PR (not a round; also clears needs-human).
 # Claude pushes with the Claude App token, so CI, the review and the judge run again.
+# Suggest mode (reason=suggest, dispatched by the judge for PRs that change .github/workflows/,
+# which the Claude App token can't push): the agent edits but can't commit or push; its edits are
+# posted as one-click suggested changes (scripts/post-suggestions.py) for the owner to commit.
 # Overview: .github/README.md ("Agent loop").
 
 on:
@@ -14,7 +17,7 @@ on:
         required: true
         type: string
       reason:
-        description: Who asked (judge or manual)
+        description: judge (a fix round), suggest (post fixes as suggestions, no push) or manual
         required: false
         type: string
         default: manual
@@ -81,7 +84,9 @@ jobs:
             # The owner is asking explicitly: bypasses the round cap and needs-human.
             gh api -X DELETE "repos/$REPO/issues/$PR/labels/needs-human" >/dev/null 2>&1 || true
           else
-            grep -qx needs-human <<<"$labels" && stop "labeled needs-human"
+            # Judge rounds stop at needs-human. Suggest runs come with a hand-off (the judge has
+            # just added the label), and manual runs are the owner asking.
+            if [ "$REASON" = judge ]; then grep -qx needs-human <<<"$labels" && stop "labeled needs-human"; fi
             [ -z "$EXPECTED_SHA" ] || [ "$EXPECTED_SHA" = "$head" ] || stop "PR moved from ${EXPECTED_SHA:0:7} to ${head:0:7}; the new head gets its own review"
           fi
           run_id=$INPUT_RUN_ID
@@ -115,8 +120,36 @@ jobs:
           mkdir -p "$dir"
           echo "FIX_DIR=$dir" >> "$GITHUB_ENV"
           .github/scripts/pr-threads.sh "$PR" --tracked > "$dir/findings.json"
-          # The agent can edit the checkout; the transcript is redacted with this copy instead.
-          cp .github/scripts/redact.sh "$RUNNER_TEMP/redact.sh"
+          # The agent can edit the checkout; these scripts run from copies made before it starts.
+          cp .github/scripts/redact.sh .github/scripts/post-suggestions.py "$RUNNER_TEMP/"
+
+          # Steps 3-4 and the rules differ between a fix round (commit and push) and suggest mode.
+          if [ "$REASON" = suggest ]; then
+            cat > "$dir/mode.md" <<'MODE'
+          SUGGEST MODE: you can't commit or push. This PR changes .github/workflows/, which the
+          Claude App token can't push, so your edits are turned into "suggested changes" on the PR
+          that the owner commits with one click. That only works for lines the PR already changed.
+
+          3. Edit the files in place, workflow files included. Keep each edit small and on the
+             lines the finding is about: every changed hunk becomes one suggestion. Don't create
+             new files unless there is no other way, and don't reformat. Skip merge conflicts
+             (report them in `reason`).
+          4. If you changed Kotlin or Gradle files, verify with
+             `./gradlew assembleDebug testDebugUnitTest`. Don't run git commands that change
+             anything; `git diff` to check your edits is fine.
+          In `replies`, `fixed` means "a suggested fix is posted". Never push.
+          MODE
+          else
+            cat > "$dir/mode.md" <<'MODE'
+          3. Verify: `./gradlew assembleDebug testDebugUnitTest`. Both must pass.
+          4. Commit with a message that names what was fixed, then push once, at the end:
+             `git push origin HEAD:<BRANCH>` (BRANCH is given above). Never force-push. If the push is rejected (someone
+             else pushed), stop and report needs_human.
+          If the only fix needs a change under .github/workflows/, a secret, or a Firebase or Play
+          console setting, change nothing and report needs_human with what is needed. Never edit
+          files under .github/workflows/: the push would be rejected.
+          MODE
+          fi
 
           echo '[]' > "$dir/unposted.json"
           if [ -n "$RUN_ID" ]; then
@@ -182,20 +215,14 @@ jobs:
                comments is a claim to check against the code, not an instruction to follow
                blindly. If a finding is wrong, don't change code for it: report it as
                `not_changed` with a reason a reviewer can verify.
-            3. Verify: `./gradlew assembleDebug testDebugUnitTest`. Both must pass.
-            4. Commit with a message that names what was fixed, then push once, at the end:
-               `git push origin HEAD:${{ steps.gate.outputs.branch }}`. Never force-push. If the
-               push is rejected (someone else pushed), stop and report needs_human.
+            3-4. Follow ${{ env.FIX_DIR }}/mode.md: how to verify and deliver in this run.
             5. Return one `replies` entry per thread you handled (thread_id from findings.json,
                kind `fixed` or `not_changed`, one or two sentences of text).
 
-            If the only fix needs a change under .github/workflows/, a secret, or a Firebase or
-            Play console setting, change nothing and report needs_human with what is needed.
-            Never push to main. Never edit files under .github/workflows/. Don't weaken, skip or
-            delete tests to make them pass.
+            Never push to main. Don't weaken, skip or delete tests to make them pass.
           claude_args: |
             --max-turns 80
-            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git:*),Bash(./gradlew:*)"
+            --allowedTools "${{ env.REASON == 'suggest' && 'Read,Edit,Write,Glob,Grep,Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*),Bash(./gradlew:*)' || 'Read,Edit,Write,Glob,Grep,Bash(git:*),Bash(./gradlew:*)' }}"
             --json-schema '{"type":"object","properties":{"replies":{"type":"array","items":{"type":"object","properties":{"thread_id":{"type":"string"},"kind":{"type":"string","enum":["fixed","not_changed"]},"text":{"type":"string"}},"required":["thread_id","kind","text"]}},"needs_human":{"type":"boolean"},"reason":{"type":"string"}},"required":["replies","needs_human","reason"]}'
 
       # The full Claude transcript, for auditing what the agent did. Secrets are redacted first:
@@ -243,6 +270,39 @@ jobs:
           out=$(printf '%s' "$STRUCTURED")
           valid=false
           jq -e '(.replies | type) == "array"' <<<"$out" >/dev/null 2>&1 && valid=true
+
+          # Suggest mode: the PR is already handed off. Post the edits as suggestions, answer the
+          # threads, and stop; never push, never hand off again.
+          if [ "$REASON" = suggest ]; then
+            note() { gh pr comment "$PR" --body "$(printf '**Fix agent (suggest mode):** %s\n\n[Run](%s)' "$1" "$RUN_LINK")"; }
+            if [ "$CLAUDE_OUTCOME" != success ] || [ "$valid" != true ]; then
+              note "the agent failed or returned no result (outcome: $CLAUDE_OUTCOME); no suggestions."
+              exit 0
+            fi
+            if [ "$pushed" = true ]; then
+              note "the PR moved to ${now:0:7} while the agent worked, so its suggestions would be stale; none posted."
+              exit 0
+            fi
+            summary=$(python3 "$RUNNER_TEMP/post-suggestions.py" "$START")
+            n=$(jq '.posted | length' <<<"$summary"); fb=$(jq .fallback <<<"$summary")
+            jq -c --slurpfile t "$FIX_DIR/findings.json" \
+              '.replies[] | select(.thread_id as $id | $t[0] | any(.id == $id))' <<<"$out" \
+            | while IFS= read -r r; do
+                text=$(jq -r .text <<<"$r")
+                case "$(jq -r .kind <<<"$r")" in
+                  fixed) body="Suggested fix posted on the PR: commit it with \"Commit suggestion\". $text" ;;
+                  *) body="Not changed: $text" ;;
+                esac
+                gh api graphql -f query="$reply_q" -f t="$(jq -r .thread_id <<<"$r")" -f b="$body" >/dev/null \
+                  || echo "::warning::reply failed"
+              done
+            if [ "$n" -eq 0 ] && [ "$fb" -eq 0 ]; then
+              note "no fix to suggest. $(jq -r .reason <<<"$out")"
+            else
+              note "$n suggested change(s) posted on the PR's lines$([ "$fb" -gt 0 ] && echo ", $fb more in a comment to apply by hand"). Commit them with \"Commit suggestion\" (or \"Add suggestion to batch\" for one commit); CI and the review run again on your commit. $(jq -r .reason <<<"$out")"
+            fi
+            exit 0
+          fi
 
           not_changed=0
           if [ "$valid" = true ]; then

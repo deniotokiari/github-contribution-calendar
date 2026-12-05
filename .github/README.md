@@ -104,8 +104,11 @@ with its decision and the facts behind it.
    `app/build.gradle.kts`, or a Dependabot major update.
 4. Open findings = unresolved blocking threads (bot findings, and owner threads from "Request changes")
    plus findings the review couldn't post as a thread.
-5. Dependabot major → hand off. Not clean and changes `.github/workflows/` → hand off (the fix agent
-   can't push there).
+5. Dependabot major → hand off. Not clean and changes `.github/workflows/` → hand off, and start
+   the fix agent in **suggest mode**: the Claude App token can't push workflow files, so the agent
+   edits without committing and `.github/scripts/post-suggestions.py` posts its edits as one-click
+   suggested changes on the PR. Edits outside the PR's diff go in one comment to apply by hand.
+   Commit them with "Commit suggestion" (or batch them into one commit).
 6. CI failed with an infrastructure-looking log on the first attempt → re-run the failed jobs once.
 7. Clean (CI green, no open findings, mergeable) and not High: behind main → update the branch with
    `MERGE_TOKEN` (CI runs again); else merge (merge commit, `--match-head-commit`, deletes `claude/*`
@@ -133,6 +136,8 @@ A hand-off adds `needs-human` to the PR and its "Fixes #n" issue, assigns the ow
 - Re-run the judge on a PR: remove `needs-human`/`hold`, then
   `gh workflow run agent-judge.yml -f pr=<n>` (add `-f force=true` to decide again on the same
   review result; remove `fix-round-*` labels to give more rounds).
+- Ask for suggestions on a workflow PR again (for example after your own push):
+  `gh workflow run agent-pr-fix.yml -f pr=<n> -f reason=suggest`.
 - Retry a declined issue: remove `needs-human` and `auto-fix`, then add `auto-fix` again.
 
 **Safety.** The repo is public, so only text by the owner, `claude[bot]` and `github-actions[bot]`

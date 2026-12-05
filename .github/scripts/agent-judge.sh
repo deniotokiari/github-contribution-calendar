@@ -265,8 +265,13 @@ if [ "$dep_major" = true ]; then
   hand_off "Dependabot major update: High risk by the rubric, needs your review."$'\n\n'"$facts"
   exit 0
 fi
+# A PR that changes workflows: the fix agent can't push there, so it runs in suggest mode instead
+# and posts its fixes as one-click suggested changes for the owner to commit.
 if [ "$clean" != true ] && [ "$touches_workflows" = true ]; then
-  hand_off "Not clean, and the PR changes \`.github/workflows/\`, which the fix agent can't push to."$'\n\n'"$facts"
+  if [ "$MODE" != comment ]; then
+    act gh workflow run agent-pr-fix.yml -R "$REPO" -f pr="$pr" -f reason=suggest -f run_id="$run_id" -f sha="$head"
+  fi
+  hand_off "Not clean, and the PR changes \`.github/workflows/\`, which the fix agent can't push to. It is posting its fixes as **suggested changes** on the PR (a few minutes): commit them with \"Commit suggestion\", or fix by hand."$'\n\n'"$facts"
   exit 0
 fi
 
