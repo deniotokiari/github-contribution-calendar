@@ -73,6 +73,20 @@ class GitHubServiceTest {
         assertTrue("got $throwable", throwable.message.orEmpty().contains("Could not resolve to a User"))
     }
 
+    @Test
+    fun `unknown user reports the GraphQL error`() = runTest {
+        val dataSource = dataSourceRespondingWith {
+            it.data(QueryUserContributionQuery.Data(user = null))
+                .errors(listOf(Error.Builder("Could not resolve to a User with the login of 'someone'.").build()))
+        }
+
+        val result = dataSource.getUserContributions(UserName("someone"), listOf(range))
+
+        assertTrue(result is Failed<*>)
+        val throwable = ((result as Failed<*>).value as DataError).throwable
+        assertTrue("got $throwable", throwable.message.orEmpty().contains("Could not resolve to a User"))
+    }
+
     private fun data(vararg weeks: List<String>) = QueryUserContributionQuery.Data(
         user = QueryUserContributionQuery.User(
             contributionsCollection = QueryUserContributionQuery.ContributionsCollection(

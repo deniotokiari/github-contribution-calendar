@@ -32,8 +32,13 @@ class GitHubService(
                     (response.errors?.joinToString { it.message }?.ifEmpty { null } ?: "unknown error")
             )
 
-        return data
-            .user
+        // An unknown user comes back as data { user: null } plus an error such as
+        // "Could not resolve to a User": report that error rather than a bare null.
+        val user = data.user ?: response.errors?.takeIf { it.isNotEmpty() }?.let { errors ->
+            error("No user in the contribution response: " + errors.joinToString { it.message })
+        }
+
+        return user
             ?.contributionsCollection
             ?.contributionCalendar
             ?.weeks
