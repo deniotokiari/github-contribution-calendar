@@ -3,6 +3,7 @@ package pl.deniotokiari.githubcontributioncalendar.ui.theme
 import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.LocalActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -55,11 +56,11 @@ fun GitHubContributionCalendarTheme(
         else -> LightColorScheme
     }
     val view = LocalView.current
-    val context = LocalContext.current as? ComponentActivity
+    val activity = LocalActivity.current as? ComponentActivity
 
     if (!view.isInEditMode) {
         SideEffect {
-            context?.enableEdgeToEdge(
+            activity?.enableEdgeToEdge(
                 statusBarStyle = SystemBarStyle.auto(
                     lightScrim = colorScheme.primary.toArgb(),
                     darkScrim = colorScheme.primary.toArgb(),

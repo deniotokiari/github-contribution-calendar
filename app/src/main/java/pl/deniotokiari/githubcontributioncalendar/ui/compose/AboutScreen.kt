@@ -1,6 +1,5 @@
 package pl.deniotokiari.githubcontributioncalendar.ui.compose
 
-import android.app.Activity
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.layout.Box
@@ -54,7 +53,7 @@ fun AboutScreen(viewModel: AboutViewModel = koinViewModel()) {
         PurpleGrey40.toArgb(),
         Pink40.toArgb()
     )
-    val activity = LocalContext.current as Activity
+    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
 
     Column(
@@ -116,14 +115,14 @@ fun AboutScreen(viewModel: AboutViewModel = koinViewModel()) {
                                 putExtra(Intent.EXTRA_EMAIL, arrayOf(state.email))
                             }
 
-                            runCatching { activity.startActivity(intent) }
+                            runCatching { context.startActivity(intent) }
                                 .onSuccess {
                                     viewModel.onSupportEmailClicked()
                                 }
                                 .onFailure {
                                     viewModel.onSupportEmailClickFailed()
 
-                                    Toast.makeText(activity, "Failed to find email client", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, "Failed to find email client", Toast.LENGTH_LONG).show()
                                 }
                         }) {
                             Text(

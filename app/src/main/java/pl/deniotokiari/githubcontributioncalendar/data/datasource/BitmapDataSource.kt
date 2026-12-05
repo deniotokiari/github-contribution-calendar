@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import androidx.core.graphics.createBitmap
 import pl.deniotokiari.githubcontributioncalendar.core.Result
 import pl.deniotokiari.githubcontributioncalendar.core.asFailed
 import pl.deniotokiari.githubcontributioncalendar.core.success
@@ -49,11 +50,7 @@ class AndroidBitmapDataSource : BitmapDataSource {
         colors: List<Int>,
         opacity: Int
     ): Result<Bitmap, DataError> = runCatching {
-        val bitmap = Bitmap.createBitmap(
-            width,
-            height,
-            Bitmap.Config.ARGB_8888
-        )
+        val bitmap = createBitmap(width, height)
 
         if (metaData.hCount <= 0 || metaData.wCount <= 0) {
             return@runCatching bitmap
