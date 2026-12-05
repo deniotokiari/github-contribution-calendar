@@ -1,4 +1,4 @@
-name: Claude
+name: Claude Code
 
 # Mention @claude in an issue, issue comment, PR comment or PR review to have
 # Claude answer, investigate, or push a fix branch and open a PR.
@@ -49,7 +49,8 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Run Claude
+      - name: Run Claude Code
+        id: claude
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
