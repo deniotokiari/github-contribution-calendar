@@ -105,9 +105,45 @@ jobs:
             git push origin "refs/tags/$tag"
           fi
 
+      - name: Find commit range for release notes
+        id: range
+        if: inputs.release_notes == ''
+        run: |
+          prev=$(git describe --tags --abbrev=0 "$SHA^" 2>/dev/null || true)
+          echo "range=${prev:+$prev..}$SHA" >> "$GITHUB_OUTPUT"
+
+      # Falls back to the plain commit list below if Claude fails or returns nothing.
+      - name: Generate release notes with Claude
+        id: claude_notes
+        if: inputs.release_notes == ''
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: |
+            Write the Google Play "What's new" text for Commit Grid Widget
+            ${{ env.VERSION_NAME }} (${{ env.VERSION_CODE }}).
+            Changes: run `git log --no-merges --stat ${{ steps.range.outputs.range }}`
+            and `git diff ${{ steps.range.outputs.range }}` where the subjects are unclear.
+
+            Rules:
+            - Plain text, at most 450 characters. One short line per change, each starting with "• ".
+            - Write for app users: what they notice (features, fixes, speed, look).
+              Leave out refactors, CI, build, version bumps, lint and dependency
+              updates unless users would feel them.
+            - If nothing is user-visible, write "• Bug fixes and performance improvements".
+            - Never mention GitHub, Octocat or GitHub's logo; say "contributions" or
+              "contribution calendar" instead.
+            - Don't invent changes that aren't in the commits.
+          claude_args: |
+            --max-turns 15
+            --allowedTools "Bash(git log:*),Bash(git diff:*),Bash(git show:*),Read"
+            --json-schema '{"type":"object","properties":{"notes":{"type":"string","maxLength":500}},"required":["notes"]}'
+
       - name: Write release notes
         env:
-          NOTES: ${{ inputs.release_notes }}
+          NOTES: ${{ inputs.release_notes || (steps.claude_notes.outputs.structured_output && fromJSON(steps.claude_notes.outputs.structured_output).notes) || '' }}
         run: |
           mkdir -p whatsnew
           if [ -z "$NOTES" ]; then
