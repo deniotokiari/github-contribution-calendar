@@ -11,7 +11,7 @@
 | `agent-audit.yml` | Mondays 05:00 UTC, or manual | Weekly audit of the agent loop: metrics, a re-review of every PR it merged by itself, anomalies; posts issues labeled `agent-audit` |
 | `claude-fix-ci.yml` | CI finished on `main`, or manual | Failure: Claude fixes it in a PR or opens an issue. Success with warnings: fixes what it can, opens issues for the rest |
 | `claude.yml` | `@claude` in issues, PR comments, reviews, by someone with write access | Claude answers, investigates or opens a fix PR |
-| `release.yml` | Manual | Runs CI on main HEAD, tags `versionName`, builds a signed bundle, uploads to Google Play, bumps the patch version |
+| `release.yml` | Manual | Runs CI on main HEAD, builds a signed bundle, uploads to Google Play, then tags `versionName` and bumps the patch version on main |
 | `lint.yml` (**Lint automation**) | PRs and pushes to `main` that change `.github/` | `actionlint` (with shellcheck on `run:` blocks), `shellcheck .github/scripts/*.sh`, Python syntax check. Not a required check |
 
 Environment setup (config files from secrets, JDK 17, Android SDK, Gradle cache) lives in one composite
