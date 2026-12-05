@@ -14,6 +14,10 @@ inputs:
     description: Content of local.properties (the CONFIG secret)
     required: false
     default: ""
+  require-config:
+    description: Fail instead of using placeholders when a config input is empty (release builds)
+    required: false
+    default: "false"
 
 runs:
   using: composite
@@ -23,7 +27,12 @@ runs:
       env:
         GOOGLE_SERVICES: ${{ inputs.google-services }}
         LOCAL_PROPERTIES: ${{ inputs.local-properties }}
+        REQUIRE_CONFIG: ${{ inputs.require-config }}
       run: |
+        if [ "$REQUIRE_CONFIG" = "true" ] && { [ -z "$GOOGLE_SERVICES" ] || [ -z "$LOCAL_PROPERTIES" ]; }; then
+          echo "::error::GOOGLE_SERVICES and CONFIG secrets are required here"
+          exit 1
+        fi
         if [ -n "$GOOGLE_SERVICES" ]; then
           printf '%s' "$GOOGLE_SERVICES" > app/google-services.json
         else
