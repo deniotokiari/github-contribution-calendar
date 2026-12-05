@@ -1,0 +1,57 @@
+name: Prepare an agent job from main
+description: >
+  Gives a job that holds a write token main's copy of the agent loop's trusted files, never the PR's:
+  the helper scripts (.github/scripts/, copied to $RUNNER_TEMP/main-scripts, path in MAIN_SCRIPTS)
+  and a structured-output schema (.github/schemas/<name>.json, as the `schema` output for
+  claude_args' --json-schema).
+
+  Use it remotely, pinned to main:
+    uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main
+  not as ./.github/actions/agent-prep. A remote action is downloaded with its whole repo at main when
+  the job starts, and this action reads the scripts and schemas from that download, so neither the PR
+  nor the agent's edits can change them. A change here or to the scripts and schemas is used only once
+  merged.
+
+inputs:
+  scripts:
+    description: '"true": copy main''s .github/scripts/ and set MAIN_SCRIPTS'
+    required: false
+    default: "false"
+  schema:
+    description: Schema name in .github/schemas/ without .json (review, issue, fix, audit); empty for none
+    required: false
+    default: ""
+
+outputs:
+  schema:
+    description: The schema as one line of JSON (empty when no schema was asked for)
+    value: ${{ steps.prep.outputs.schema }}
+
+runs:
+  using: composite
+  steps:
+    - name: Load main's scripts and schema
+      id: prep
+      shell: bash
+      env:
+        SCRIPTS: ${{ inputs.scripts }}
+        SCHEMA: ${{ inputs.schema }}
+      run: |
+        root="$GITHUB_ACTION_PATH/../.."
+        if [ "$SCRIPTS" = true ]; then
+          dir="$RUNNER_TEMP/main-scripts"
+          rm -rf "$dir"
+          mkdir -p "$dir"
+          cp -R "$root/scripts/." "$dir/"
+          chmod +x "$dir"/*.sh "$dir"/*.py
+          echo "MAIN_SCRIPTS=$dir" >> "$GITHUB_ENV"
+          ls "$dir"
+        fi
+        if [ -n "$SCHEMA" ]; then
+          # Fails the step on a missing or invalid file: an empty schema must never reach Claude.
+          schema=$(jq -ce . "$root/schemas/$SCHEMA.json")
+          # It goes inside '…' in claude_args.
+          if [[ $schema == *"'"* ]]; then echo "::error::single quote in schema $SCHEMA"; exit 1; fi
+          echo "schema=$schema" >> "$GITHUB_OUTPUT"
+          echo "Loaded schema $SCHEMA ($(wc -c <<<"$schema") bytes)"
+        fi

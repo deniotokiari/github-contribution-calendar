@@ -101,18 +101,15 @@ jobs:
           ref: ${{ steps.gate.outputs.branch }}
           fetch-depth: 0
 
-      # Helper scripts that run with this job's write token come from the default branch, never from
-      # the PR (or the agent's edits): the Claude App token can push .github/scripts/.
-      - name: Take helper scripts from main
+      # Main's helper scripts and output schema, never the PR's: this job holds a write token, and
+      # the Claude App token can push .github/. Remote at main (see the action).
+      - name: Load main's scripts and schema
+        id: prep
         if: steps.gate.outputs.go == 'true'
-        env:
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          dir="$RUNNER_TEMP/main-scripts"
-          mkdir -p "$dir"
-          git archive "origin/$DEFAULT_BRANCH" .github/scripts | tar -x -C "$dir" --strip-components=2
-          echo "MAIN_SCRIPTS=$dir" >> "$GITHUB_ENV"
-          ls "$dir"
+        uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main
+        with:
+          schema: fix
+          scripts: "true"
 
       # Everything the agent sees is prepared here; it has no gh access. Only text by the owner,
       # claude[bot] and github-actions[bot] is included.
@@ -194,19 +191,6 @@ jobs:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
           local-properties: ${{ secrets.CONFIG }}
 
-      # The structured-output schema, read from the default branch: a PR can't change the contract
-      # of its own run. Must not contain single quotes (it goes inside '…' in claude_args).
-      - name: Load the output schema
-        id: schema
-        if: steps.gate.outputs.go == 'true'
-        env:
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        # Two commands, not a pipe: run steps use `bash -e` without pipefail, so a missing file would
-        # otherwise pass an empty schema to Claude without failing.
-        run: |
-          schema=$(git show "origin/$DEFAULT_BRANCH:.github/schemas/fix.json")
-          echo "json=$(jq -ce . <<<"$schema")" >> "$GITHUB_OUTPUT"
-
       - name: Fix with Claude
         id: claude
         if: steps.gate.outputs.go == 'true'
@@ -244,7 +228,7 @@ jobs:
           claude_args: |
             --max-turns 80
             --allowedTools "${{ env.REASON == 'suggest' && 'Read,Edit,Write,Glob,Grep,Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*),Bash(./gradlew:*)' || 'Read,Edit,Write,Glob,Grep,Bash(git:*),Bash(./gradlew:*)' }}"
-            --json-schema '${{ steps.schema.outputs.json }}'
+            --json-schema '${{ steps.prep.outputs.schema }}'
 
       # The full Claude transcript, for auditing what the agent did.
       # Remote at main, not ./: the PR or the agent can't change the action or the redact.sh it runs.
