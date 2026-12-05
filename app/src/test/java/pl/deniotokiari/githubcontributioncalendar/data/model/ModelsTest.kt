@@ -33,10 +33,7 @@ class ModelsTest {
     }
 
     @Test
-    fun `given empty contributions, when round-tripped through the local model, then they are not empty`() {
-        // BUG #20: "" splits into [""], so an empty grid comes back as one blank color.
-        // Flip to assertTrue once fixed.
-
+    fun `given empty contributions, when round-tripped through the local model, then they stay empty`() {
         // Given
         val empty = Contributions(emptyList())
 
@@ -44,8 +41,8 @@ class ModelsTest {
         val restored = Contributions.fromLocalModel(empty.toLocalModel())
 
         // Then
-        assertFalse(restored.isEmpty())
-        assertEquals(listOf(""), restored.colors)
+        assertTrue(restored.isEmpty())
+        assertEquals(emptyList<String>(), restored.colors)
     }
 
     @Test(expected = NullPointerException::class)
