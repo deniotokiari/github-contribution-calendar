@@ -44,6 +44,15 @@ the PR (or from the agent's edits mid-run):
   branch (`git show origin/main:…`, step "Load the output schema"). `lint.yml` checks they are valid
   JSON without single quotes (they go inside `'…'` in `claude_args`).
 
+## Action pinning
+
+Third-party actions that run with secrets or write tokens (`anthropics/claude-code-action`,
+`r0adkll/upload-google-play`, `dorny/test-reporter`, `android-actions/setup-android`) are pinned to a
+commit SHA with a `# vX.Y.Z` comment, so a moved or compromised tag can't change what runs. Dependabot
+updates the SHA and the comment together (weekly, 7-day cooldown). GitHub's own `actions/*` and
+`gradle/actions` stay on major tags. When adding a third-party action, pin it the same way:
+`gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`.
+
 ## Required checks
 
 `main` has a ruleset ("main: CI must pass") that requires `build` and `unit-tests` to pass before a PR
