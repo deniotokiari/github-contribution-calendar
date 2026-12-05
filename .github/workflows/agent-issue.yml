@@ -10,12 +10,6 @@ on:
   issues:
     types: [ opened, labeled ]
 
-# An issue opened with `auto-fix` already set fires both events. The second run queues behind the
-# first and stops at the check below (open PR or needs-human), not here.
-concurrency:
-  group: agent-issue-${{ github.event.issue.number }}
-  cancel-in-progress: false
-
 permissions: {}
 
 jobs:
@@ -24,6 +18,12 @@ jobs:
       contains(fromJSON('["comment","fix","merge"]'), vars.AGENT_LOOP_MODE) &&
       ((github.event.action == 'opened' && github.event.issue.user.login == github.repository_owner) ||
        (github.event.action == 'labeled' && github.event.label.name == 'auto-fix' && github.event.sender.login == github.repository_owner))
+    # An issue opened with `auto-fix` already set fires both events. The second run queues behind the
+    # first and stops at the check below (open PR or needs-human), not here. Job level, so runs for
+    # other labels (skipped by `if`) don't join the group and cancel a pending run.
+    concurrency:
+      group: agent-issue-${{ github.event.issue.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -31,8 +31,9 @@ jobs:
       pull-requests: write
       issues: write
       id-token: write
+    # GH_TOKEN is set only on the steps that call gh, not here: the Claude step runs ./gradlew and git,
+    # which can run any command, and claude-code-action brings its own token for pushing.
     env:
-      GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       OWNER: ${{ github.repository_owner }}
       ISSUE: ${{ github.event.issue.number }}
@@ -43,6 +44,8 @@ jobs:
       # sees: title, body and the owner's comments (on a public repo, nobody else's).
       - name: Check the issue
         id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           stop() { echo "Skipping: $*"; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; }
           issue=$(gh api "repos/$REPO/issues/$ISSUE")
@@ -149,6 +152,7 @@ jobs:
       - name: Hand off if no PR
         if: always() && steps.gate.outputs.go == 'true'
         env:
+          GH_TOKEN: ${{ github.token }}
           STRUCTURED: ${{ steps.claude.outputs.structured_output }}
           CLAUDE_OUTCOME: ${{ steps.claude.outcome }}
         run: |
