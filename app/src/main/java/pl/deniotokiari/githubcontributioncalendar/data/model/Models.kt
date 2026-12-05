@@ -23,9 +23,9 @@ value class Contributions(val colors: List<String>) {
     fun toLocalModel(): String = colors.joinToString(separator = ",")
 
     companion object {
-        fun fromLocalModel(model: Any?): Contributions = Contributions(
-            (model as String).split(",")
-        )
+        fun fromLocalModel(model: Any?): Contributions = (model as String).let {
+            Contributions(if (it.isEmpty()) emptyList() else it.split(","))
+        }
     }
 }
 
