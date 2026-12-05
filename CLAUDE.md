@@ -40,7 +40,7 @@ There's no lint/format task configured beyond the Android defaults.
 - Dependencies and SDK versions live in `gradle/libs.versions.toml`.
 - `build-logic/` is an included build with convention plugins. `AndroidApplicationConventionPlugin` applies Android, Compose, serialization, Apollo, google-services and Crashlytics, and sets namespace to `BASE_PACKAGE_NAME` and applicationId to `APPLICATION_ID`. `AndroidLibraryConventionPlugin` derives a library's namespace from its Gradle path (`:core:misc` → `…githubcontributioncalendar.core.misc`). The Kotlin package `pl.deniotokiari.capital.gain.calculator.buildlogic` was copied from another project; it isn't a mistake in this one.
 - AGP 9 compiles Kotlin itself (built-in Kotlin): don't apply `org.jetbrains.kotlin.android`. Configure Kotlin through the `KotlinAndroidProjectExtension` (`kotlin { compilerOptions { … } }`). KGP stays on the classpath for the compose and serialization plugins. Use only the public `com.android.build.api.dsl` types: AGP 9 removed the old `com.android.build.gradle.*` extensions and internal helpers such as `gradleLocalProperties`.
-- Apollo Kotlin 4 (plugin/packages `com.apollographql.apollo`, not v3's `apollo3`) generates GraphQL client code into `pl.deniotokiari.githubcontributioncalendar.service.github` from `app/src/main/graphql/` (`schema.graphqls` + `QueryUserContribution.graphql`).
+- Apollo Kotlin 5 (plugin/packages `com.apollographql.apollo`, not v3's `apollo3`) generates GraphQL client code into `pl.deniotokiari.githubcontributioncalendar.service.github` from `app/src/main/graphql/` (`schema.graphqls` + `QueryUserContribution.graphql`).
 
 ## Architecture
 
