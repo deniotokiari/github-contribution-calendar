@@ -207,9 +207,12 @@ jobs:
       contents: write
     steps:
       # Check out the current main, not the release commit: main may have moved during the release.
+      # Push with the RELEASE_BUMP_DEPLOY_KEY deploy key: the main ruleset requires CI checks and only
+      # deploy keys and admins may bypass it (GITHUB_TOKEN can't). A deploy-key push also triggers CI.
       - uses: actions/checkout@v7
         with:
           ref: main
+          ssh-key: ${{ secrets.RELEASE_BUMP_DEPLOY_KEY }}
 
       - name: Bump versionName patch and versionCode
         env:

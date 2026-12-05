@@ -14,8 +14,10 @@ action, `.github/actions/setup-android-env`, used by every workflow that runs Gr
 
 ## Required checks
 
-`main` has a ruleset that requires `build` and `unit-tests` to pass before a PR can merge. Admins and
-GitHub Actions (the release version bump) can still push to `main` directly.
+`main` has a ruleset ("main: CI must pass") that requires `build` and `unit-tests` to pass before a PR
+can merge. Admins and deploy keys can bypass it. The release version bump pushes to `main` with the
+write deploy key `release-version-bump` (private key in `RELEASE_BUMP_DEPLOY_KEY`); `GITHUB_TOKEN`
+can't bypass rulesets on a personal repo.
 
 ## PR review
 
@@ -41,6 +43,7 @@ check are skipped. `release.yml` sets `require-config`, so a release fails rathe
 | `CLAUDE_CODE_OAUTH_TOKEN` | review, `claude.yml`, `claude-fix-ci.yml`, release notes | Claude Code OAuth token |
 | `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` | `release.yml` | Upload keystore and its credentials |
 | `PLAY_SERVICE_ACCOUNT_JSON` | `release.yml` | Google Play service account key |
+| `RELEASE_BUMP_DEPLOY_KEY` | `release.yml` (bump-version) | Private key of the write deploy key `release-version-bump` |
 
 ## Debugging
 
