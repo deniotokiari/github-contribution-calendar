@@ -120,29 +120,17 @@ jobs:
             --allowedTools "Read,Glob,Grep,Bash(git log:*),Bash(git show:*),Bash(git diff:*)"
             --json-schema '{"type":"object","properties":{"summary_markdown":{"type":"string"},"findings":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string"},"severity":{"type":"string","enum":["high","medium","low","info"]},"category":{"type":"string","enum":["bad-merge","safety","loop-bug","cost","reliability","quality","process"]},"evidence":{"type":"string"},"recommendation":{"type":"string"}},"required":["id","title","severity","category","evidence","recommendation"]}}},"required":["summary_markdown","findings"]}'
 
-      # The full Claude transcript, for auditing the audit. Redacted: artifacts of a public repo
-      # can be downloaded by anyone signed in to GitHub.
-      - name: Redact Claude transcript
-        id: transcript
+      # The full Claude transcript, for auditing the audit.
+      # Remote at main, not ./: the PR or the agent can't change the action or the redact.sh it runs.
+      - name: Upload Claude transcript (redacted)
         if: always() && steps.claude.outputs.execution_file != ''
-        env:
-          FILE: ${{ steps.claude.outputs.execution_file }}
-          CONFIG: ${{ secrets.CONFIG }}
-          GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES }}
-          REDACT_VALUES: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: |
-          out="$RUNNER_TEMP/claude-transcript-audit.json"
-          cp "$FILE" "$out"
-          .github/scripts/redact.sh "$out"
-          echo "path=$out" >> "$GITHUB_OUTPUT"
-
-      - name: Upload Claude transcript
-        if: always() && steps.transcript.outputs.path != ''
-        uses: actions/upload-artifact@v7
+        uses: deniotokiari/github-contribution-calendar/.github/actions/claude-transcript@main
         with:
-          name: claude-transcript-audit-${{ github.run_attempt }}
-          path: ${{ steps.transcript.outputs.path }}
-          retention-days: 7
+          execution-file: ${{ steps.claude.outputs.execution_file }}
+          name: audit
+          config: ${{ secrets.CONFIG }}
+          google-services: ${{ secrets.GOOGLE_SERVICES }}
+          redact-values: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
       - name: Post the audit
         if: ${{ !cancelled() && steps.collect.outcome == 'success' && steps.collect.outputs.activity != 'none' }}

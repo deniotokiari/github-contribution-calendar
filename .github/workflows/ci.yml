@@ -144,6 +144,18 @@ jobs:
           done
           git status --short
 
+      # Helper scripts that run with this job's write token come from the default branch, never from
+      # the PR (or the agent's edits): the Claude App token can push .github/scripts/.
+      - name: Take helper scripts from main
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          dir="$RUNNER_TEMP/main-scripts"
+          mkdir -p "$dir"
+          git archive "origin/$DEFAULT_BRANCH" .github/scripts | tar -x -C "$dir" --strip-components=2
+          echo "MAIN_SCRIPTS=$dir" >> "$GITHUB_ENV"
+          ls "$dir"
+
       # Earlier findings live in review threads. Only threads and replies by the owner,
       # claude[bot] and github-actions[bot] are kept: on a public repo anyone can reply on a
       # thread, and an outsider's "this is fine" must not close a finding.
@@ -152,8 +164,8 @@ jobs:
           dir="$RUNNER_TEMP/review"
           mkdir -p "$dir"
           echo "REVIEW_DIR=$dir" >> "$GITHUB_ENV"
-          .github/scripts/pr-threads.sh "$PR" > "$dir/threads.json"
-          .github/scripts/pr-threads.sh "$PR" --tracked > "$dir/tracked.json"
+          "$MAIN_SCRIPTS/pr-threads.sh" "$PR" > "$dir/threads.json"
+          "$MAIN_SCRIPTS/pr-threads.sh" "$PR" --tracked > "$dir/tracked.json"
           gh api --paginate "repos/$REPO/pulls/$PR/reviews" \
             --jq ".[] | select(.user.login == \"$OWNER\" and .state == \"CHANGES_REQUESTED\") | {body}" \
             | jq -rs 'last.body // ""' > "$dir/owner-request.md"
@@ -240,29 +252,17 @@ jobs:
             --allowedTools "Read,Glob,Grep,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(git log:*),Bash(git diff:*),Bash(git show:*)"
             --json-schema '{"type":"object","properties":{"review_markdown":{"type":"string"},"risk":{"type":"string","enum":["Low","Medium","High"]},"risk_reason":{"type":"string"},"new_findings":{"type":"array","items":{"type":"object","properties":{"severity":{"type":"string","enum":["blocker","should-fix"]},"path":{"type":"string"},"line":{"type":"integer"},"body":{"type":"string"}},"required":["severity","path","line","body"]}},"earlier":{"type":"array","items":{"type":"object","properties":{"thread_id":{"type":"string"},"status":{"type":"string","enum":["resolved","still_open"]},"reason":{"type":"string"}},"required":["thread_id","status","reason"]}}},"required":["review_markdown","risk","risk_reason","new_findings","earlier"]}'
 
-      # The full Claude transcript, for auditing what the agent did. Secrets are redacted first:
-      # artifacts of a public repo can be downloaded by anyone signed in to GitHub.
-      - name: Redact Claude transcript
-        id: transcript
+      # The full Claude transcript, for auditing what the agent did.
+      # Remote at main, not ./: the PR or the agent can't change the action or the redact.sh it runs.
+      - name: Upload Claude transcript (redacted)
         if: always() && steps.claude.outputs.execution_file != ''
-        env:
-          FILE: ${{ steps.claude.outputs.execution_file }}
-          CONFIG: ${{ secrets.CONFIG }}
-          GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES }}
-          REDACT_VALUES: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: |
-          out="$RUNNER_TEMP/claude-transcript-review.json"
-          cp "$FILE" "$out"
-          .github/scripts/redact.sh "$out"
-          echo "path=$out" >> "$GITHUB_OUTPUT"
-
-      - name: Upload Claude transcript
-        if: always() && steps.transcript.outputs.path != ''
-        uses: actions/upload-artifact@v7
+        uses: deniotokiari/github-contribution-calendar/.github/actions/claude-transcript@main
         with:
-          name: claude-transcript-review-${{ github.run_attempt }}
-          path: ${{ steps.transcript.outputs.path }}
-          retention-days: 7
+          execution-file: ${{ steps.claude.outputs.execution_file }}
+          name: review
+          config: ${{ secrets.CONFIG }}
+          google-services: ${{ secrets.GOOGLE_SERVICES }}
+          redact-values: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
       # Threads are the state the judge reads: close the earlier ones the review judged fixed with
       # a "Resolved:" reply (only threads from tracked.json), post new blocking findings as threads (on the line,
@@ -302,7 +302,7 @@ jobs:
             done
           fi
           unposted=$(jq -s . "$REVIEW_DIR/unposted.jsonl")
-          open=$(( $(.github/scripts/pr-threads.sh "$PR" --tracked | jq length) + $(jq length <<<"$unposted") ))
+          open=$(( $("$MAIN_SCRIPTS/pr-threads.sh" "$PR" --tracked | jq length) + $(jq length <<<"$unposted") ))
           echo "OPEN_FINDINGS=$open" >> "$GITHUB_ENV"
           jq -n --argjson ok "$ok" --argjson pr "$PR" --arg head "$HEAD_SHA" \
             --argjson run "${{ github.run_id }}" --argjson attempt "${{ github.run_attempt }}" \

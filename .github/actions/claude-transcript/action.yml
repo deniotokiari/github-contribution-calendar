@@ -1,0 +1,63 @@
+name: Upload a redacted Claude transcript
+description: >
+  Copies claude-code-action's execution file, redacts secrets with .github/scripts/redact.sh and
+  uploads it as the artifact claude-transcript-<name>-<run attempt>. Artifacts of a public repo can
+  be downloaded by anyone signed in to GitHub, and log masking doesn't apply to them.
+
+  Use it remotely, pinned to main:
+    uses: deniotokiari/github-contribution-calendar/.github/actions/claude-transcript@main
+  not as ./.github/actions/claude-transcript. A local path loads the action from the workspace,
+  which the PR or the agent may have changed; a remote one is downloaded from main when the job
+  starts, together with the redact.sh it runs. So a change here takes effect only once merged.
+
+inputs:
+  execution-file:
+    description: steps.<claude>.outputs.execution_file. Nothing happens when empty.
+    required: true
+  name:
+    description: Artifact name part, e.g. review, issue, fix, audit
+    required: true
+  config:
+    description: local.properties content (the CONFIG secret); its values are redacted
+    required: false
+    default: ""
+  google-services:
+    description: google-services.json content (the GOOGLE_SERVICES secret); its long strings are redacted
+    required: false
+    default: ""
+  redact-values:
+    description: More values to redact, one per line (e.g. the Claude OAuth token)
+    required: false
+    default: ""
+  retention-days:
+    description: Artifact retention
+    required: false
+    default: "7"
+
+runs:
+  using: composite
+  steps:
+    - name: Redact transcript
+      id: redact
+      if: inputs.execution-file != ''
+      shell: bash
+      env:
+        FILE: ${{ inputs.execution-file }}
+        NAME: ${{ inputs.name }}
+        CONFIG: ${{ inputs.config }}
+        GOOGLE_SERVICES: ${{ inputs.google-services }}
+        REDACT_VALUES: ${{ inputs.redact-values }}
+      run: |
+        [ -f "$FILE" ] || { echo "No transcript at $FILE"; exit 0; }
+        out="$RUNNER_TEMP/claude-transcript-$NAME.json"
+        cp "$FILE" "$out"
+        bash "$GITHUB_ACTION_PATH/../../scripts/redact.sh" "$out"
+        echo "path=$out" >> "$GITHUB_OUTPUT"
+
+    - name: Upload transcript
+      if: steps.redact.outputs.path != ''
+      uses: actions/upload-artifact@v7
+      with:
+        name: claude-transcript-${{ inputs.name }}-${{ github.run_attempt }}
+        path: ${{ steps.redact.outputs.path }}
+        retention-days: ${{ inputs.retention-days }}
