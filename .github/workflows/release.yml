@@ -62,6 +62,22 @@ jobs:
           echo "version_code=$code" >> "$GITHUB_OUTPUT"
           echo "Releasing $name ($code) from $(git rev-parse HEAD)"
 
+      # Read-only pre-flight: the tag itself is pushed only after the Play upload succeeds.
+      - name: Check the version tag is free
+        env:
+          TAG: ${{ steps.version.outputs.version_name }}
+          SHA: ${{ steps.resolve.outputs.sha }}
+        run: |
+          # An annotated tag lists its commit as refs/tags/<tag>^{}; a lightweight one only as refs/tags/<tag>.
+          refs=$(git ls-remote --tags origin "refs/tags/$TAG" "refs/tags/$TAG^{}")
+          existing=$(awk '$2 ~ /\^\{\}$/ {print $1}' <<<"$refs")
+          [ -n "$existing" ] || existing=$(awk '{print $1}' <<<"$refs")
+          if [ -n "$existing" ] && [ "$existing" != "$SHA" ]; then
+            echo "::error::Tag $TAG already exists on $existing, not $SHA. Bump versionName on main first."
+            exit 1
+          fi
+          if [ -n "$existing" ]; then echo "Tag $TAG is already on $SHA (re-run)."; else echo "Tag $TAG is free."; fi
+
   ci:
     needs: prepare
     uses: ./.github/workflows/ci.yml
@@ -97,21 +113,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-      - name: Tag release commit
-        run: |
-          tag="$VERSION_NAME"
-          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-            existing=$(git rev-list -n 1 "$tag")
-            if [ "$existing" != "$SHA" ]; then
-              echo "::error::Tag $tag already exists on $existing, not $SHA. Bump versionName on main first."
-              exit 1
-            fi
-            echo "Tag $tag already on $SHA (re-run), keeping it."
-          else
-            git tag -a "$tag" -m "Release $VERSION_NAME ($VERSION_CODE)" "$SHA"
-            git push origin "refs/tags/$tag"
-          fi
 
       - name: Find commit range for release notes
         id: range
@@ -159,7 +160,16 @@ jobs:
             range=${prev:+$prev..}$SHA
             NOTES=$(git log --no-merges --pretty='• %s' "$range")
           fi
-          printf '%s' "$NOTES" | head -c 500 > whatsnew/whatsnew-en-US
+          # Play allows 500 characters (not bytes: "•" is 3 bytes). Keep whole lines that fit.
+          printf '%s' "$NOTES" | python3 -c '
+          import sys
+          text, out = sys.stdin.read().strip(), ""
+          for line in text.splitlines(keepends=True):
+              if len((out + line).rstrip("\n")) > 500:
+                  break
+              out += line
+          sys.stdout.write(out.rstrip("\n") or text[:500])
+          ' > whatsnew/whatsnew-en-US
           echo "--- whatsnew-en-US ---"; cat whatsnew/whatsnew-en-US
 
       - name: Decode keystore
@@ -207,6 +217,23 @@ jobs:
           whatsNewDirectory: whatsnew
           mappingFile: app/build/outputs/mapping/release/mapping.txt
 
+      # After the upload, so a failed build or upload leaves no tag on a commit that was never
+      # released. The early check in prepare already failed if the tag is taken by another commit.
+      - name: Tag release commit
+        run: |
+          tag="$VERSION_NAME"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            existing=$(git rev-list -n 1 "$tag")
+            if [ "$existing" != "$SHA" ]; then
+              echo "::error::Tag $tag already exists on $existing, not $SHA. Bump versionName on main first."
+              exit 1
+            fi
+            echo "Tag $tag already on $SHA (re-run), keeping it."
+          else
+            git tag -a "$tag" -m "Release $VERSION_NAME ($VERSION_CODE)" "$SHA"
+            git push origin "refs/tags/$tag"
+          fi
+
       - name: Remove keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks"
@@ -237,16 +264,25 @@ jobs:
             || { echo "::error::versionName '$RELEASED_NAME' is not MAJOR.MINOR.PATCH"; exit 1; }
           new_name="$major.$minor.$((patch + 1))"
           new_code=$((RELEASED_CODE + 1))
-          cur_name=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)
-          cur_code=$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts)
-          if [ "$cur_name" != "$RELEASED_NAME" ] || [ "$cur_code" != "$RELEASED_CODE" ]; then
-            echo "::warning::main is already at $cur_name ($cur_code), skipping bump."
-            exit 0
-          fi
-          sed -i -E "s/^([[:space:]]*versionName = )\"[^\"]+\"/\1\"$new_name\"/" app/build.gradle.kts
-          sed -i -E "s/^([[:space:]]*versionCode = )[0-9]+/\1$new_code/" app/build.gradle.kts
-          git diff
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "Bump version to $new_name ($new_code)"
-          git push origin HEAD:main
+          # Retry from a fresh main when the push is rejected because main moved meanwhile.
+          for attempt in 1 2 3; do
+            git fetch -q origin main
+            git reset -q --hard origin/main
+            cur_name=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)
+            cur_code=$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts)
+            if [ "$cur_name" != "$RELEASED_NAME" ] || [ "$cur_code" != "$RELEASED_CODE" ]; then
+              echo "::warning::main is already at $cur_name ($cur_code), skipping bump."
+              exit 0
+            fi
+            sed -i -E "s/^([[:space:]]*versionName = )\"[^\"]+\"/\1\"$new_name\"/" app/build.gradle.kts
+            sed -i -E "s/^([[:space:]]*versionCode = )[0-9]+/\1$new_code/" app/build.gradle.kts
+            git diff
+            git commit -qam "Bump version to $new_name ($new_code)"
+            if git push origin HEAD:main; then exit 0; fi
+            echo "::warning::push rejected (attempt $attempt/3), retrying from the current main"
+            sleep $((attempt * 5))
+          done
+          echo "::error::Could not push the version bump to main. Bump versionName/versionCode by hand."
+          exit 1
