@@ -8,7 +8,7 @@ apollo = "4.4.4"
 compose-bom = "2025.02.00"
 core-ktx = "1.15.0"
 data-store = "1.1.2"
-firebase-bom = "33.9.0"
+firebase-bom = "34.19.0"
 firebase-crashlytics = "3.0.8"
 glance = "1.1.1"
 google-services = "4.6.0"
@@ -33,10 +33,10 @@ apollo-runtime = { group = "com.apollographql.apollo", name = "apollo-runtime", 
 compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "compose-bom" }
 core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "core-ktx" }
 data-store = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "data-store" }
-firebase-analytics-ktx = { group = "com.google.firebase", name = "firebase-analytics-ktx"}
+firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics" }
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebase-bom" }
 firebase-config = { group = "com.google.firebase", name = "firebase-config" }
-firebase-crashlytics-ktx = { group = "com.google.firebase", name = "firebase-crashlytics-ktx" }
+firebase-crashlytics = { group = "com.google.firebase", name = "firebase-crashlytics" }
 glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
 glance-material3 = { group = "androidx.glance", name = "glance-material3", version.ref = "glance" }
 koin-android = { group = "io.insert-koin", name = "koin-android", version.ref = "koin" }
