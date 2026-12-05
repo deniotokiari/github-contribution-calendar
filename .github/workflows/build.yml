@@ -3,6 +3,12 @@ name: Build Android App
 on:
   push:
     branches: [ main ]
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit SHA to check out
+        required: true
+        type: string
 
 jobs:
   build:
@@ -11,6 +17,8 @@ jobs:
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
+      with:
+        ref: ${{ inputs.ref || github.sha }}
       
     - name: Setup Google Services
       run: |

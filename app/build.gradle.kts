@@ -6,6 +6,21 @@ plugins {
 }
 
 android {
+    // CI release signing: the release workflow decodes the keystore and exports these.
+    // Without them (local builds) the release build type stays unsigned, as before.
+    val releaseKeystore = System.getenv("RELEASE_KEYSTORE_FILE")?.let(::file)?.takeIf { it.exists() }
+    if (releaseKeystore != null) {
+        signingConfigs {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+            }
+        }
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("release")
+    }
+
     defaultConfig {
         versionCode = 16
         versionName = "1.1.0"
