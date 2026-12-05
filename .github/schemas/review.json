@@ -1,0 +1,82 @@
+{
+  "type": "object",
+  "properties": {
+    "review_markdown": {
+      "type": "string"
+    },
+    "risk": {
+      "type": "string",
+      "enum": [
+        "Low",
+        "Medium",
+        "High"
+      ]
+    },
+    "risk_reason": {
+      "type": "string"
+    },
+    "new_findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": [
+              "blocker",
+              "should-fix"
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer"
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "severity",
+          "path",
+          "line",
+          "body"
+        ]
+      }
+    },
+    "earlier": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "thread_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "resolved",
+              "still_open"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id",
+          "status",
+          "reason"
+        ]
+      }
+    }
+  },
+  "required": [
+    "review_markdown",
+    "risk",
+    "risk_reason",
+    "new_findings",
+    "earlier"
+  ]
+}

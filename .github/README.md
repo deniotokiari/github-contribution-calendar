@@ -7,11 +7,12 @@
 | `ci.yml` (**CI**) | PRs, push to `main`, called by `release.yml` | `build` (`assembleDebug`) and `unit-tests` (`testDebugUnitTest`) in parallel; on PRs from this repo, a `review` job runs Claude after them |
 | `agent-issue.yml` | Owner opens an issue, or adds `auto-fix` | Agent loop: Claude turns the issue into a fix PR, or declines with `needs-human` |
 | `agent-judge.yml` | CI finished on a PR, or manual | Agent loop: merges the PR, starts a fix round, or hands it to the owner (rules, no model) |
-| `agent-pr-fix.yml` | Dispatched by the judge, or owner's "Request changes" | Agent loop: Claude fixes open review threads, failed CI and conflicts on the PR branch |
+| `agent-pr-fix.yml` | Dispatched by the judge, by `agent-pr-fix-on-review.yml`, or by hand | Agent loop: Claude fixes open review threads, failed CI and conflicts on the PR branch |
+| `agent-pr-fix-on-review.yml` | Owner submits "Request changes" on an in-scope PR | Dispatches `agent-pr-fix.yml` with `reason=owner-review`, so the fix job runs from main, not the PR's merge ref |
 | `agent-audit.yml` | Mondays 05:00 UTC, or manual | Weekly audit of the agent loop: metrics, a re-review of every PR it merged by itself, anomalies; posts issues labeled `agent-audit` |
 | `claude-fix-ci.yml` | CI finished on `main`, or manual | Failure: Claude fixes it in a PR or opens an issue. Success with warnings: fixes what it can, opens issues for the rest |
 | `claude.yml` | `@claude` in issues, PR comments, reviews, by someone with write access | Claude answers, investigates or opens a fix PR |
-| `release.yml` | Manual | Runs CI on main HEAD, builds a signed bundle, uploads to Google Play, then tags `versionName` and bumps the patch version on main |
+| `release.yml` | Manual | Runs CI on main HEAD (skipped when `build` and `unit-tests` already passed on that commit), builds a signed bundle, uploads to Google Play, then tags `versionName` and bumps the patch version on main |
 | `lint.yml` (**Lint automation**) | PRs and pushes to `main` that change `.github/` | `actionlint` (with shellcheck on `run:` blocks), `shellcheck .github/scripts/*.sh`, Python syntax check. Not a required check |
 
 Environment setup (config files from secrets, JDK 17, Android SDK, Gradle cache) lives in one composite
@@ -28,8 +29,11 @@ the PR (or from the agent's edits mid-run):
   `deniotokiari/github-contribution-calendar/.github/actions/claude-transcript@main`, so the action and the
   `redact.sh` it runs are downloaded from main when the job starts. A change to either takes effect only
   once merged;
-- the judge runs from main via `workflow_run`, and the review reads main's `CLAUDE.md` and
-  `review-guidelines.md`.
+- the judge runs from main via `workflow_run`, the fix agent only via `workflow_dispatch` (also for
+  owner reviews), and the review reads main's `CLAUDE.md` and `review-guidelines.md`;
+- the agents' structured-output schemas live in `.github/schemas/` and are read from the default
+  branch (`git show origin/main:…`, step "Load the output schema"). `lint.yml` checks they are valid
+  JSON without single quotes (they go inside `'…'` in `claude_args`).
 
 ## Required checks
 
@@ -156,8 +160,8 @@ A hand-off adds `needs-human` to the PR and its "Fixes #n" issue, assigns the ow
 **Owner controls**
 
 - Stop everything: set `AGENT_LOOP_MODE` to `off`. Stop one PR: add `hold`.
-- Ask for changes on a Claude or Dependabot PR: submit "Request changes". The fix agent runs at once
-  (no round, ignores the cap, clears `needs-human`). On your own PRs, comment `@claude …` instead.
+- Ask for changes on a Claude or Dependabot PR: submit "Request changes". `agent-pr-fix-on-review.yml`
+  starts the fix agent at once (no round, ignores the cap, clears `needs-human`). On your own PRs, comment `@claude …` instead.
 - Re-run the judge on a PR: remove `needs-human`/`hold`, then
   `gh workflow run agent-judge.yml -f pr=<n>` (add `-f force=true` to decide again on the same
   review result; remove `fix-round-*` labels to give more rounds).

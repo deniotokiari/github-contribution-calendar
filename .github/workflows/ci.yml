@@ -236,6 +236,14 @@ jobs:
           marker_comment "$PR" "$MARKER" | jq -r '.body // ""' > "$dir/previous-summary.md"
           echo "threads: $(jq length "$dir/threads.json"), open blocking: $(jq length "$dir/tracked.json")"
 
+      # The structured-output schema, read from the default branch: a PR can't change the contract
+      # of its own run. Must not contain single quotes (it goes inside '…' in claude_args).
+      - name: Load the output schema
+        id: schema
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: echo "json=$(git show "origin/$DEFAULT_BRANCH:.github/schemas/review.json" | jq -c .)" >> "$GITHUB_OUTPUT"
+
       - name: Review with Claude
         id: claude
         uses: anthropics/claude-code-action@v1
@@ -312,7 +320,7 @@ jobs:
           claude_args: |
             --max-turns 40
             --allowedTools "Read,Glob,Grep,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(git log:*),Bash(git diff:*),Bash(git show:*)"
-            --json-schema '{"type":"object","properties":{"review_markdown":{"type":"string"},"risk":{"type":"string","enum":["Low","Medium","High"]},"risk_reason":{"type":"string"},"new_findings":{"type":"array","items":{"type":"object","properties":{"severity":{"type":"string","enum":["blocker","should-fix"]},"path":{"type":"string"},"line":{"type":"integer"},"body":{"type":"string"}},"required":["severity","path","line","body"]}},"earlier":{"type":"array","items":{"type":"object","properties":{"thread_id":{"type":"string"},"status":{"type":"string","enum":["resolved","still_open"]},"reason":{"type":"string"}},"required":["thread_id","status","reason"]}}},"required":["review_markdown","risk","risk_reason","new_findings","earlier"]}'
+            --json-schema '${{ steps.schema.outputs.json }}'
 
       # The full Claude transcript, for auditing what the agent did.
       # Remote at main, not ./: the PR or the agent can't change the action or the redact.sh it runs.

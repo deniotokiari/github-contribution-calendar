@@ -1,8 +1,10 @@
 name: Agent PR fix
 
 # Agent loop, step 4: fix an in-scope PR in place: open review threads, failed CI, conflicts.
-# Started by agent-judge.yml (one round, counted by fix-round-N labels) or by the owner submitting
-# "Request changes" on a Claude or Dependabot PR (not a round; also clears needs-human).
+# Started by agent-judge.yml (one round, counted by fix-round-N labels) or, through
+# agent-pr-fix-on-review.yml, by the owner submitting "Request changes" on a Claude or Dependabot PR
+# (reason=owner-review: not a round; also clears needs-human). Only workflow_dispatch starts it, so
+# this job always runs as it is on main, never from a PR's merge ref.
 # Claude pushes with the Claude App token, so CI, the review and the judge run again.
 # Suggest mode (reason=suggest, dispatched by the judge for PRs that change .github/workflows/,
 # which the Claude App token can't push): the agent edits but can't commit or push; its edits are
@@ -17,7 +19,7 @@ on:
         required: true
         type: string
       reason:
-        description: judge (a fix round), suggest (post fixes as suggestions, no push) or manual
+        description: judge (a fix round), suggest (post fixes as suggestions, no push), owner-review or manual
         required: false
         type: string
         default: manual
@@ -31,24 +33,16 @@ on:
         required: false
         type: string
         default: ""
-  pull_request_review:
-    types: [ submitted ]
 
 concurrency:
-  group: agent-pr-fix-${{ inputs.pr || github.event.pull_request.number }}
+  group: agent-pr-fix-${{ inputs.pr }}
   cancel-in-progress: false
 
 permissions: {}
 
 jobs:
   fix:
-    if: |
-      contains(fromJSON('["fix","merge"]'), vars.AGENT_LOOP_MODE) &&
-      (github.event_name == 'workflow_dispatch' ||
-       (github.event.review.state == 'changes_requested' &&
-        github.event.review.user.login == github.repository_owner &&
-        !contains(github.event.review.body, '@claude') &&
-        github.event.pull_request.head.repo.full_name == github.repository))
+    if: contains(fromJSON('["fix","merge"]'), vars.AGENT_LOOP_MODE)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -62,8 +56,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       OWNER: ${{ github.repository_owner }}
-      PR: ${{ inputs.pr || github.event.pull_request.number }}
-      REASON: ${{ github.event_name == 'pull_request_review' && 'owner-review' || inputs.reason }}
+      PR: ${{ inputs.pr }}
+      REASON: ${{ inputs.reason }}
       EXPECTED_SHA: ${{ inputs.sha }}
       RUN_LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
@@ -73,6 +67,7 @@ jobs:
           INPUT_RUN_ID: ${{ inputs.run_id }}
         run: |
           stop() { echo "Skipping: $*"; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          case "$REASON" in judge|suggest|owner-review|manual) ;; *) stop "unknown reason '$REASON'" ;; esac
           pr_json=$(gh api "repos/$REPO/pulls/$PR")
           author=$(jq -r .user.login <<<"$pr_json")
           head=$(jq -r .head.sha <<<"$pr_json")
@@ -195,6 +190,15 @@ jobs:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
           local-properties: ${{ secrets.CONFIG }}
 
+      # The structured-output schema, read from the default branch: a PR can't change the contract
+      # of its own run. Must not contain single quotes (it goes inside '…' in claude_args).
+      - name: Load the output schema
+        id: schema
+        if: steps.gate.outputs.go == 'true'
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: echo "json=$(git show "origin/$DEFAULT_BRANCH:.github/schemas/fix.json" | jq -c .)" >> "$GITHUB_OUTPUT"
+
       - name: Fix with Claude
         id: claude
         if: steps.gate.outputs.go == 'true'
@@ -232,7 +236,7 @@ jobs:
           claude_args: |
             --max-turns 80
             --allowedTools "${{ env.REASON == 'suggest' && 'Read,Edit,Write,Glob,Grep,Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*),Bash(./gradlew:*)' || 'Read,Edit,Write,Glob,Grep,Bash(git:*),Bash(./gradlew:*)' }}"
-            --json-schema '{"type":"object","properties":{"replies":{"type":"array","items":{"type":"object","properties":{"thread_id":{"type":"string"},"kind":{"type":"string","enum":["fixed","not_changed"]},"text":{"type":"string"}},"required":["thread_id","kind","text"]}},"needs_human":{"type":"boolean"},"reason":{"type":"string"}},"required":["replies","needs_human","reason"]}'
+            --json-schema '${{ steps.schema.outputs.json }}'
 
       # The full Claude transcript, for auditing what the agent did.
       # Remote at main, not ./: the PR or the agent can't change the action or the redact.sh it runs.

@@ -1,0 +1,61 @@
+{
+  "type": "object",
+  "properties": {
+    "summary_markdown": {
+      "type": "string"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low",
+              "info"
+            ]
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "bad-merge",
+              "safety",
+              "loop-bug",
+              "cost",
+              "reliability",
+              "quality",
+              "process"
+            ]
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "recommendation": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "severity",
+          "category",
+          "evidence",
+          "recommendation"
+        ]
+      }
+    }
+  },
+  "required": [
+    "summary_markdown",
+    "findings"
+  ]
+}
