@@ -143,3 +143,9 @@ bypasses the ruleset, so the judge checks `build` and `unit-tests` itself.
 ## Debugging
 
 `gh run list` and `gh run view <run-id> --log-failed`. Logs need auth.
+
+The logs of a Claude step show only its final stats. To see what the agent actually did (files read,
+commands run, their output), download the `claude-transcript-<job>-<attempt>` artifact of the run
+(`gh run download <run-id> -n claude-transcript-review-1`). It's uploaded by the review, the issue
+agent and the fix agent, kept for 7 days, and run through `.github/scripts/redact.sh` first, because
+anyone signed in to GitHub can download the artifacts of a public repo.

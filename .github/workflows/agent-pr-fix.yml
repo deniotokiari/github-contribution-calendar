@@ -115,6 +115,8 @@ jobs:
           mkdir -p "$dir"
           echo "FIX_DIR=$dir" >> "$GITHUB_ENV"
           .github/scripts/pr-threads.sh "$PR" --tracked > "$dir/findings.json"
+          # The agent can edit the checkout; the transcript is redacted with this copy instead.
+          cp .github/scripts/redact.sh "$RUNNER_TEMP/redact.sh"
 
           echo '[]' > "$dir/unposted.json"
           if [ -n "$RUN_ID" ]; then
@@ -195,6 +197,30 @@ jobs:
             --max-turns 80
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git:*),Bash(./gradlew:*)"
             --json-schema '{"type":"object","properties":{"replies":{"type":"array","items":{"type":"object","properties":{"thread_id":{"type":"string"},"kind":{"type":"string","enum":["fixed","not_changed"]},"text":{"type":"string"}},"required":["thread_id","kind","text"]}},"needs_human":{"type":"boolean"},"reason":{"type":"string"}},"required":["replies","needs_human","reason"]}'
+
+      # The full Claude transcript, for auditing what the agent did. Secrets are redacted first:
+      # artifacts of a public repo can be downloaded by anyone signed in to GitHub.
+      - name: Redact Claude transcript
+        id: transcript
+        if: always() && steps.claude.outputs.execution_file != ''
+        env:
+          FILE: ${{ steps.claude.outputs.execution_file }}
+          CONFIG: ${{ secrets.CONFIG }}
+          GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES }}
+          REDACT_VALUES: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          out="$RUNNER_TEMP/claude-transcript-fix.json"
+          cp "$FILE" "$out"
+          "$RUNNER_TEMP/redact.sh" "$out"   # copied before Claude ran, so the agent can't change it
+          echo "path=$out" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Claude transcript
+        if: always() && steps.transcript.outputs.path != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: claude-transcript-fix-${{ github.run_attempt }}
+          path: ${{ steps.transcript.outputs.path }}
+          retention-days: 7
 
       # Every run ends in progress or a hand-off, never in silence.
       - name: Post replies and decide what's next

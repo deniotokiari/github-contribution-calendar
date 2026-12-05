@@ -13,6 +13,8 @@ on:
   workflow_run:
     workflows: [ CI ]
     types: [ completed ]
+    # CI on main (pushes, release) never needs a judge; filtering here avoids a skipped run each time.
+    branches-ignore: [ main ]
   workflow_dispatch:
     inputs:
       pr:

@@ -219,6 +219,30 @@ jobs:
             --allowedTools "Read,Glob,Grep,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(git log:*),Bash(git diff:*),Bash(git show:*)"
             --json-schema '{"type":"object","properties":{"review_markdown":{"type":"string"},"risk":{"type":"string","enum":["Low","Medium","High"]},"risk_reason":{"type":"string"},"new_findings":{"type":"array","items":{"type":"object","properties":{"severity":{"type":"string","enum":["blocker","should-fix"]},"path":{"type":"string"},"line":{"type":"integer"},"body":{"type":"string"}},"required":["severity","path","line","body"]}},"earlier":{"type":"array","items":{"type":"object","properties":{"thread_id":{"type":"string"},"status":{"type":"string","enum":["resolved","still_open"]},"reason":{"type":"string"}},"required":["thread_id","status","reason"]}}},"required":["review_markdown","risk","risk_reason","new_findings","earlier"]}'
 
+      # The full Claude transcript, for auditing what the agent did. Secrets are redacted first:
+      # artifacts of a public repo can be downloaded by anyone signed in to GitHub.
+      - name: Redact Claude transcript
+        id: transcript
+        if: always() && steps.claude.outputs.execution_file != ''
+        env:
+          FILE: ${{ steps.claude.outputs.execution_file }}
+          CONFIG: ${{ secrets.CONFIG }}
+          GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES }}
+          REDACT_VALUES: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          out="$RUNNER_TEMP/claude-transcript-review.json"
+          cp "$FILE" "$out"
+          .github/scripts/redact.sh "$out"
+          echo "path=$out" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Claude transcript
+        if: always() && steps.transcript.outputs.path != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: claude-transcript-review-${{ github.run_attempt }}
+          path: ${{ steps.transcript.outputs.path }}
+          retention-days: 7
+
       # Threads are the state the judge reads: resolve the earlier ones the review judged fixed
       # (only threads from tracked.json), post new blocking findings as threads (on the line,
       # else on the file), and write review.json for agent-judge.yml.

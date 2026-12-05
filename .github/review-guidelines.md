@@ -71,6 +71,9 @@ Don't raise formatting, naming taste or anything a formatter would fix.
 
 - Layers: UI → domain (use cases) → data. UI doesn't call data sources; domain doesn't import Android or
   data types.
+- Dependency direction: code in `data/`, `domain/`, `ui/` etc. doesn't import from the app root files
+  (`AppModule.kt`, the `Application` class); shared constants live with the layer that owns them. A new
+  import against that direction is at least a `consider`.
 - Errors: no exceptions across layers. Data returns `Result<V, DataError>` via `runCatching { }.fold(…)`;
   domain maps to `DomainError`; chain with `flatMap`/`mapSuccess`/`mapFailure`/`fold`.
 - Use cases implement `UseCase`/`FlowUseCase`, do one thing, and are registered in `domainModule`.

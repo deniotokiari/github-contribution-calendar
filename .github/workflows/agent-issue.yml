@@ -74,6 +74,11 @@ jobs:
         with:
           fetch-depth: 0
 
+      # The agent can edit the checkout; the transcript is redacted with this copy instead.
+      - name: Keep a copy of the redaction script
+        if: steps.gate.outputs.go == 'true'
+        run: cp .github/scripts/redact.sh "$RUNNER_TEMP/redact.sh"
+
       # Same environment as ci.yml so Claude can run Gradle.
       - name: Set up Android build environment
         if: steps.gate.outputs.go == 'true'
@@ -107,7 +112,9 @@ jobs:
             3. Verify: `./gradlew assembleDebug testDebugUnitTest`. Both must pass.
             4. Commit, push the branch once, and open a PR against main with
                `gh pr create --label agent`. Body: "Fixes #${{ env.ISSUE }}", the root cause, the
-               change, and the verification output.
+               change, and a **Verification** section that pastes the last lines of the Gradle
+               output in a code block (the `BUILD SUCCESSFUL` line and the tests run/failed
+               counts), not a summary in your own words.
             5. Return `pr` and the PR URL in `comment`.
 
             Never push to main. Never edit files under .github/workflows/. Don't weaken, skip or
@@ -116,6 +123,30 @@ jobs:
             --max-turns 80
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git:*),Bash(./gradlew:*),Bash(gh pr create:*)"
             --json-schema '{"type":"object","properties":{"action":{"type":"string","enum":["pr","decline"]},"comment":{"type":"string"}},"required":["action","comment"]}'
+
+      # The full Claude transcript, for auditing what the agent did. Secrets are redacted first:
+      # artifacts of a public repo can be downloaded by anyone signed in to GitHub.
+      - name: Redact Claude transcript
+        id: transcript
+        if: always() && steps.claude.outputs.execution_file != ''
+        env:
+          FILE: ${{ steps.claude.outputs.execution_file }}
+          CONFIG: ${{ secrets.CONFIG }}
+          GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES }}
+          REDACT_VALUES: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          out="$RUNNER_TEMP/claude-transcript-issue.json"
+          cp "$FILE" "$out"
+          "$RUNNER_TEMP/redact.sh" "$out"   # copied before Claude ran, so the agent can't change it
+          echo "path=$out" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Claude transcript
+        if: always() && steps.transcript.outputs.path != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: claude-transcript-issue-${{ github.run_attempt }}
+          path: ${{ steps.transcript.outputs.path }}
+          retention-days: 7
 
       # Every run ends in a PR or a hand-off, never in silence.
       - name: Hand off if no PR
