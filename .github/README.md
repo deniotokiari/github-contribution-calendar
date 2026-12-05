@@ -12,6 +12,7 @@
 | `claude-fix-ci.yml` | CI finished on `main`, or manual | Failure: Claude fixes it in a PR or opens an issue. Success with warnings: fixes what it can, opens issues for the rest |
 | `claude.yml` | `@claude` in issues, PR comments, reviews | Claude answers, investigates or opens a fix PR |
 | `release.yml` | Manual | Runs CI on main HEAD, tags `versionName`, builds a signed bundle, uploads to Google Play, bumps the patch version |
+| `lint.yml` (**Lint automation**) | PRs and pushes to `main` that change `.github/` | `actionlint` (with shellcheck on `run:` blocks), `shellcheck .github/scripts/*.sh`, Python syntax check. Not a required check |
 
 Environment setup (config files from secrets, JDK 17, Android SDK, Gradle cache) lives in one composite
 action, `.github/actions/setup-android-env`, used by every workflow that runs Gradle.
