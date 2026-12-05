@@ -137,7 +137,7 @@ fun UserScreen(
 /**
  * An integer slider over [range], one step per value. The state follows [value]
  * when it changes from outside (e.g. the config loads), and drags report whole
- * numbers through [onValueChange].
+ * numbers through [onValueChange], only when the whole number changes.
  */
 @Composable
 private fun ConfigSlider(
@@ -159,7 +159,8 @@ private fun ConfigSlider(
         state = state,
         onValueChange = {
             state.value = it
-            onValueChange(it.roundToInt())
+            val newValue = it.roundToInt()
+            if (newValue != value) onValueChange(newValue)
         }
     )
 }
