@@ -243,8 +243,8 @@ jobs:
           path: ${{ steps.transcript.outputs.path }}
           retention-days: 7
 
-      # Threads are the state the judge reads: resolve the earlier ones the review judged fixed
-      # (only threads from tracked.json), post new blocking findings as threads (on the line,
+      # Threads are the state the judge reads: close the earlier ones the review judged fixed with
+      # a "Resolved:" reply (only threads from tracked.json), post new blocking findings as threads (on the line,
       # else on the file), and write review.json for agent-judge.yml.
       - name: Record findings
         if: ${{ !cancelled() }}
@@ -264,8 +264,10 @@ jobs:
                 tid=$(jq -r .thread_id <<<"$e")
                 gh api graphql -f query='mutation($t: ID!, $b: String!) { addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $t, body: $b}) { comment { id } } }' \
                   -f t="$tid" -f b="Resolved: $(jq -r .reason <<<"$e")" >/dev/null || echo "::warning::reply on $tid failed"
+                # Best effort, for the UI only: GITHUB_TOKEN usually can't resolve threads. The
+                # "Resolved:" reply above is what pr-threads.sh counts.
                 gh api graphql -f query='mutation($t: ID!) { resolveReviewThread(input: {threadId: $t}) { thread { isResolved } } }' \
-                  -f t="$tid" >/dev/null || echo "::warning::resolving $tid failed"
+                  -f t="$tid" >/dev/null 2>&1 || echo "Thread $tid closed by its Resolved: reply (the token can't resolve it in the UI)."
               done
             jq -c '.new_findings[]?' "$out" | while IFS= read -r f; do
               path=$(jq -r .path <<<"$f"); line=$(jq -r .line <<<"$f")

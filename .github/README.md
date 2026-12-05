@@ -29,7 +29,9 @@ summary, risk level (Low/Medium/High) with reasons, CI result, and findings grou
 Android/Compose/Glance, architecture and tests. Every blocker or should-fix finding is also posted
 as a review thread (on the line, or on the file when no changed line fits). On the next push the
 review re-checks the open threads: the ones that are fixed, or whose reply holds up, get a
-"Resolved: …" reply and are resolved; the rest stay open and aren't posted again. Only threads and
+"Resolved: …" reply; the rest stay open and aren't posted again. A thread counts as closed when it's
+resolved on GitHub or its latest trusted reply starts with "Resolved:" (`GITHUB_TOKEN` can't resolve
+threads in the UI, so the reply is the record). To reopen one, reply on it with why it isn't fixed. Only threads and
 replies by the owner, `claude[bot]` and `github-actions[bot]` count. The review also uploads its
 result as the `review-<attempt>` artifact for the agent judge.
 
