@@ -15,11 +15,6 @@ on:
 
 permissions: {}
 
-# One Claude run per issue/PR at a time; a second mention waits for the first.
-concurrency:
-  group: claude-${{ github.event.issue.number || github.event.pull_request.number }}
-  cancel-in-progress: false
-
 jobs:
   claude:
     # Only people with write access (owner, collaborators, org members) start a run. The action
@@ -35,6 +30,12 @@ jobs:
        (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')) &&
         (github.event.action == 'assigned' ||
          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association))))
+    # One Claude run per issue/PR at a time; a second mention waits for the first. Job level, not
+    # workflow level: every comment on the PR starts a run (Claude's own comments too), and GitHub keeps
+    # one pending run per group, so a skipped run in a workflow-level group would cancel a queued mention.
+    concurrency:
+      group: claude-${{ github.event.issue.number || github.event.pull_request.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -49,8 +50,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Same environment as ci.yml so Claude can run Gradle.
-      - uses: ./.github/actions/setup-android-env
+      # Same environment as ci.yml so Claude can run Gradle. Remote at main, not ./: on review events
+      # the checkout is the PR's merge ref, and the Claude App token can push .github/actions/.
+      - uses: deniotokiari/github-contribution-calendar/.github/actions/setup-android-env@main
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
           local-properties: ${{ secrets.CONFIG }}
@@ -62,5 +64,20 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           additional_permissions: |
             actions: read
+          # Read and create only: no `gh pr merge`/`review`/`close`/`edit`, `gh issue close`, `gh run
+          # rerun`/`cancel`. The ruleset only requires CI, so merging stays with the judge and the owner.
           claude_args: |
-            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git:*),Bash(gh run:*),Bash(gh pr:*),Bash(gh issue:*),Bash(./gradlew:*)"
+            --max-turns 80
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git:*),Bash(./gradlew:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr list:*),Bash(gh pr checks:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh issue create:*),Bash(gh issue comment:*),Bash(gh run view:*),Bash(gh run list:*),Bash(gh run download:*)"
+
+      # The full Claude transcript, for auditing what the agent did.
+      # Remote at main, not ./: the PR or the agent can't change the action or the redact.sh it runs.
+      - name: Upload Claude transcript (redacted)
+        if: always() && steps.claude.outputs.execution_file != ''
+        uses: deniotokiari/github-contribution-calendar/.github/actions/claude-transcript@main
+        with:
+          execution-file: ${{ steps.claude.outputs.execution_file }}
+          name: claude
+          config: ${{ secrets.CONFIG }}
+          google-services: ${{ secrets.GOOGLE_SERVICES }}
+          redact-values: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

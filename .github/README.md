@@ -29,6 +29,15 @@ the PR (or from the agent's edits mid-run):
   `deniotokiari/github-contribution-calendar/.github/actions/claude-transcript@main`, so the action and the
   `redact.sh` it runs are downloaded from main when the job starts. A change to either takes effect only
   once merged;
+- `setup-android-env` is used remotely (`…/.github/actions/setup-android-env@main`) by the jobs that
+  check out PR code with a write token: the fix agent (PR branch) and `claude.yml` (merge ref on review
+  events). `ci.yml`'s `build`/`unit-tests` use the local copy on purpose, so a PR that changes the action
+  is tested with its change (they hold a read-only token);
+- `GH_TOKEN` is set only on the steps that call `gh`, never on the Claude step: `./gradlew` and
+  `git` (aliases) can run any command, so a `--allowedTools` list isn't a sandbox. claude-code-action
+  brings its own token for pushing;
+- workflows triggered by comments or labels put `concurrency` on the job, not the workflow: GitHub keeps
+  one pending run per group, so a run skipped by `if` in a workflow-level group would cancel a queued one;
 - the judge runs from main via `workflow_run`, the fix agent only via `workflow_dispatch` (also for
   owner reviews), and the review reads main's `CLAUDE.md` and `review-guidelines.md`;
 - the agents' structured-output schemas live in `.github/schemas/` and are read from the default
@@ -199,7 +208,7 @@ bypasses the ruleset, so the judge checks `build` and `unit-tests` itself.
 The logs of a Claude step show only its final stats. To see what the agent actually did (files read,
 commands run, their output), download the `claude-transcript-<job>-<attempt>` artifact of the run
 (`gh run download <run-id> -n claude-transcript-review-1`). It's uploaded by the review, the issue
-agent, the fix agent and the audit (action `.github/actions/claude-transcript`), kept for 7 days, and
+agent, the fix agent, `@claude` runs and the audit (action `.github/actions/claude-transcript`), kept for 7 days, and
 run through main's `.github/scripts/redact.sh` first, because
 anyone signed in to GitHub can download the artifacts of a public repo.
 

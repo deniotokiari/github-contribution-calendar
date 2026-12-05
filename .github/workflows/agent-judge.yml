@@ -27,14 +27,6 @@ on:
         type: boolean
         default: false
 
-# One judge per PR at a time. workflow_run usually carries the PR number; when its pull_requests list
-# is empty the group falls back to the head SHA, so that run and a manual one (`-f pr=<n>`) for the
-# same PR can overlap. Harmless: each acts on fresh facts, the state key skips a fix round already
-# started for the same review result, and the merge uses --match-head-commit.
-concurrency:
-  group: agent-judge-${{ inputs.pr || github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.head_sha }}
-  cancel-in-progress: false
-
 permissions: {}
 
 jobs:
@@ -45,6 +37,14 @@ jobs:
        (github.event.workflow_run.event == 'pull_request' &&
         github.event.workflow_run.conclusion != 'cancelled' &&
         github.event.workflow_run.head_repository.full_name == github.repository))
+    # One judge per PR at a time. workflow_run usually carries the PR number; when its pull_requests list
+    # is empty the group falls back to the head SHA, so that run and a manual one (`-f pr=<n>`) for the
+    # same PR can overlap. Harmless: each acts on fresh facts, the state key skips a fix round already
+    # started for the same review result, and the merge uses --match-head-commit. Job level, so skipped
+    # runs (mode off, forks, cancelled CI) don't join the group and cancel a pending judge.
+    concurrency:
+      group: agent-judge-${{ inputs.pr || github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.head_sha }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
