@@ -4,11 +4,15 @@ import com.google.firebase.remoteconfig.BuildConfig
 import com.google.firebase.remoteconfig.FirebaseRemoteConfig
 import com.google.firebase.remoteconfig.FirebaseRemoteConfigSettings
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 
 class AppConfigurationRemoteDataSource(
     private val remoteConfig: FirebaseRemoteConfig
 ) {
+    private val activation = CompletableDeferred<Unit>()
+
     init {
         remoteConfig.setConfigSettingsAsync(
             FirebaseRemoteConfigSettings
@@ -29,11 +33,21 @@ class AppConfigurationRemoteDataSource(
         remoteConfig.fetchAndActivate().addOnCompleteListener { activation.complete(Unit) }
     }
 
-    private val activation = CompletableDeferred<Unit>()
-
-    /** Waits for the first fetch-and-activate to finish (success or failure), at most [timeoutMs]. */
+    /**
+     * Waits for the first fetch-and-activate to finish (success or failure), at most [timeoutMs].
+     * If the token is still empty afterwards (e.g. the process started offline), fetches again.
+     */
     suspend fun awaitActivation(timeoutMs: Long = ACTIVATION_TIMEOUT_MS) {
         withTimeoutOrNull(timeoutMs) { activation.await() }
+        if (getGitHubToken().isEmpty()) {
+            withTimeoutOrNull(timeoutMs) {
+                suspendCancellableCoroutine { cont ->
+                    remoteConfig.fetchAndActivate().addOnCompleteListener {
+                        if (cont.isActive) cont.resume(Unit)
+                    }
+                }
+            }
+        }
     }
 
     private companion object {
