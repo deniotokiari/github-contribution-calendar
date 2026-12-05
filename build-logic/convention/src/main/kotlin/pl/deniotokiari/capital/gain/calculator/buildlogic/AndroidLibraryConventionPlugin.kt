@@ -63,8 +63,6 @@ class AndroidLibraryConventionPlugin: Plugin<Project> {
         dependencies {
             listOf(
                 "core-ktx",
-                "androidx-appcompat",
-                "material",
             )
                 .asSequence()
                 .map { libs.findLibrary(it).get().get() }

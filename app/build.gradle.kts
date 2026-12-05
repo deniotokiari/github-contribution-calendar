@@ -38,7 +38,6 @@ android {
 
 dependencies {
     implementation(libs.activity.compose)
-    implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.apollo.runtime)
     implementation(libs.bundles.glance)
     implementation(libs.bundles.koin)
