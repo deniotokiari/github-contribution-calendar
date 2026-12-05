@@ -26,7 +26,8 @@ summary, risk level (Low/Medium/High) with reasons, CI result, and findings grou
 Android/Compose/Glance, architecture and tests. Specific problems also get inline comments.
 
 What it checks and how it rates risk is in [`review-guidelines.md`](review-guidelines.md). Edit that file
-to change the review; the workflow doesn't need to change. It's skipped for draft PRs and fork PRs.
+to change the review; the workflow doesn't need to change. It's skipped for draft PRs, fork PRs and bot
+PRs, except Claude's own fix PRs (`claude[bot]`), which get checks and a review like any other PR.
 
 ## Fork PRs
 

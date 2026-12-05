@@ -95,11 +95,12 @@ jobs:
     name: review
     needs: [ build, unit-tests ]
     # Runs even when CI failed (not when cancelled), so the review can report it. Skipped for drafts
-    # and for fork PRs (no secrets there) and bot-authored PRs.
+    # for fork PRs (no secrets there), and for bot PRs other than Claude's own fix PRs
+    # (claude-fix-ci / @claude open them as claude[bot]).
     if: |
       !cancelled() &&
       github.event_name == 'pull_request' &&
-      github.event.pull_request.user.type != 'Bot' &&
+      (github.event.pull_request.user.type != 'Bot' || github.event.pull_request.user.login == 'claude[bot]') &&
       !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
@@ -131,6 +132,8 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Claude's fix PRs are authored by claude[bot]; the action refuses bot actors otherwise.
+          allowed_bots: "claude[bot]"
           prompt: |
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ env.PR }}
