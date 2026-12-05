@@ -95,10 +95,11 @@ jobs:
     name: review
     needs: [ build, unit-tests ]
     # Runs even when CI failed (not when cancelled), so the review can report it. Skipped for drafts
-    # and for fork PRs (no secrets there).
+    # and for fork PRs (no secrets there) and bot-authored PRs.
     if: |
       !cancelled() &&
       github.event_name == 'pull_request' &&
+      github.event.pull_request.user.type != 'Bot' &&
       !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
@@ -122,8 +123,8 @@ jobs:
         run: |
           gh api --paginate "repos/${{ github.repository }}/pulls/$PR/comments" \
             --jq '.[] | "\(.path):\(.line // .original_line) [\(.user.login)] \(.body | gsub("\n"; " ") | .[0:300])"' \
-            > "$RUNNER_TEMP/existing-comments.txt" || true
-          wc -l < "$RUNNER_TEMP/existing-comments.txt"
+            > "existing-review-comments.txt" || true
+          wc -l < "existing-review-comments.txt"
 
       - name: Review with Claude
         id: claude
@@ -136,7 +137,7 @@ jobs:
             BASE: ${{ github.event.pull_request.base.sha }}  HEAD: ${{ github.event.pull_request.head.sha }}
             CI RESULTS: build=${{ needs.build.result }}, unit-tests=${{ needs.unit-tests.result }}
             CI RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-            Inline comments already on this PR: ${{ runner.temp }}/existing-comments.txt
+            Inline comments already on this PR: existing-review-comments.txt (repo root)
 
             You are a senior Android engineer reviewing this PR (Kotlin, Jetpack Compose,
             Glance widgets, WorkManager, Koin, clean architecture).
@@ -183,8 +184,9 @@ jobs:
             --json-schema '{"type":"object","properties":{"review_markdown":{"type":"string"}},"required":["review_markdown"]}'
 
       # One summary comment per PR, found by MARKER and edited in place.
+      # Not on cancel: a superseded run must not overwrite the last good summary.
       - name: Post or update summary comment
-        if: always()
+        if: ${{ !cancelled() }}
         env:
           REVIEW: ${{ steps.claude.outputs.structured_output && fromJSON(steps.claude.outputs.structured_output).review_markdown || '' }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -196,7 +198,7 @@ jobs:
           body=$(printf '%s\n# Claude review\n\n%s\n\n---\n<sub>Reviewed %s · [run](%s)</sub>\n' \
             "$MARKER" "$REVIEW" "${HEAD_SHA:0:7}" "$RUN_URL")
           id=$(gh api --paginate "repos/${{ github.repository }}/issues/$PR/comments" \
-            --jq ".[] | select(.body | startswith(\"$MARKER\")) | .id" | head -n1)
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$MARKER\"))) | .id" | head -n1)
           if [ -n "$id" ]; then
             gh api -X PATCH "repos/${{ github.repository }}/issues/comments/$id" -f body="$body" > /dev/null
             echo "Updated comment $id"
