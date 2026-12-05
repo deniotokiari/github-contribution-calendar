@@ -1,13 +1,7 @@
-import java.util.Properties
 import pl.deniotokiari.capital.gain.calculator.buildlogic.implementation
 
 plugins {
     alias(libs.plugins.common.android.aplication.convention)
-}
-
-// github.token / github.url come from the untracked local.properties (CI writes it).
-val localProperties = Properties().apply {
-    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
 }
 
 android {
@@ -35,9 +29,6 @@ android {
         vectorDrawables {
             useSupportLibrary = true
         }
-
-        buildConfigField("String", "GITHUB_TOKEN", "\"${localProperties.getProperty("github.token")}\"")
-        buildConfigField("String", "GITHUB_URL", "\"${localProperties.getProperty("github.url")}\"")
     }
 }
 

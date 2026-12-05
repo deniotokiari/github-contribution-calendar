@@ -7,6 +7,9 @@ import com.apollographql.apollo.api.Error
 import com.apollographql.apollo.api.Operation
 import com.apollographql.apollo.exception.ApolloNetworkException
 import com.apollographql.apollo.network.NetworkTransport
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -15,6 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import pl.deniotokiari.githubcontributioncalendar.core.Failed
 import pl.deniotokiari.githubcontributioncalendar.core.Success
+import pl.deniotokiari.githubcontributioncalendar.data.datasource.AppConfigurationRemoteDataSource
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.GitHubRemoteDataSource
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
@@ -129,6 +133,10 @@ class GitHubServiceTest {
             override fun dispose() = Unit
         }
         val client = ApolloClient.Builder().networkTransport(transport).build()
-        return GitHubRemoteDataSource(GitHubService(client))
+        val appConfiguration = mockk<AppConfigurationRemoteDataSource> {
+            coEvery { awaitActivation(any()) } returns Unit
+            every { getGitHubToken() } returns "token"
+        }
+        return GitHubRemoteDataSource(GitHubService(client), appConfiguration)
     }
 }
