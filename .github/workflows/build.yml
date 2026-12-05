@@ -16,7 +16,7 @@ jobs:
     
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         ref: ${{ inputs.ref || github.sha }}
       
@@ -29,7 +29,7 @@ jobs:
         echo '${{ secrets.CONFIG }}' > local.properties
       
     - name: Set up JDK 17
-      uses: actions/setup-java@v5
+      uses: actions/setup-java@v6
       with:
         java-version: '17'
         distribution: 'temurin'
@@ -38,7 +38,7 @@ jobs:
       uses: android-actions/setup-android@v4
       
     - name: Cache Gradle packages
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: |
           ~/.gradle/caches
@@ -54,7 +54,7 @@ jobs:
       run: ./gradlew assembleDebug
       
     - name: Upload build artifacts
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       if: always()
       with:
         name: build-artifacts

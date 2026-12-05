@@ -14,7 +14,6 @@ class ResultTest {
         val result = value.success()
 
         // Then
-        assertTrue(result is Success)
         assertEquals(value, result.value)
     }
 
@@ -27,7 +26,6 @@ class ResultTest {
         val result = error.failed()
 
         // Then
-        assertTrue(result is Failed)
         assertEquals(error, result.value)
     }
 
@@ -250,8 +248,6 @@ class ResultTest {
         val result = throwable.asFailed { pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError(it) }
 
         // Then
-        assertTrue(result is Failed)
-        assertTrue((result as Failed).value is pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError)
-        assertEquals(throwable, (result.value as pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError).throwable)
+        assertEquals(throwable, result.value.throwable)
     }
 }

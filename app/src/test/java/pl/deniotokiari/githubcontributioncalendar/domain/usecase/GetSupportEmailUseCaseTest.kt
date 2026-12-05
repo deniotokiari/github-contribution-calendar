@@ -36,7 +36,6 @@ class GetSupportEmailUseCaseTest {
         // Then
         assertTrue(result is Success)
         val email = (result as Success).value
-        assertTrue(email is Email)
         assertEquals(emailString, email.value)
     }
 
@@ -53,7 +52,6 @@ class GetSupportEmailUseCaseTest {
         // Then
         assertTrue(result is Failed)
         val domainError = (result as Failed).value
-        assertTrue(domainError is DomainError)
         assertEquals(throwable, domainError.throwable)
     }
 
@@ -69,7 +67,6 @@ class GetSupportEmailUseCaseTest {
         // Then
         assertTrue(result is Success)
         val email = (result as Success).value
-        assertTrue(email is Email)
         assertEquals(emptyEmail, email.value)
     }
 
@@ -85,7 +82,6 @@ class GetSupportEmailUseCaseTest {
         // Then
         assertTrue(result is Success)
         val email = (result as Success).value
-        assertTrue(email is Email)
         assertEquals(longEmail, email.value)
     }
 }

@@ -5,7 +5,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import androidx.core.content.ContextCompat.startActivity
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import org.koin.core.component.KoinComponent
@@ -35,7 +34,7 @@ class AppWidgetReceiver : GlanceAppWidgetReceiver(), KoinComponent {
                     configIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
                     configIntent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
 
-                    startActivity(context, configIntent, null)
+                    context.startActivity(configIntent)
                 } else {
                     Log.d("LOG", "AppWidgetReceiver => ACTION_CONFIGURE_LATEST for null widgetId")
                 }
