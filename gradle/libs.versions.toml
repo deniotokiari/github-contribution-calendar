@@ -1,9 +1,9 @@
 [versions]
-compile-sdk = "36"
+compile-sdk = "37"
 min-sdk = "26"
 target-sdk = "36"
 activity-compose = "1.10.0"
-agp = "8.13.0"
+agp = "9.5.3"
 apollo = "4.4.4"
 compose-bom = "2025.02.00"
 core-ktx = "1.15.0"
@@ -70,7 +70,6 @@ com-google-firebase-crashlytics = { id = "com.google.firebase.crashlytics", vers
 com-google-gms-google-services = { id = "com.google.gms.google-services", version.ref = "google-services" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
-org-jetbrains-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 common-android-aplication-convention = { id = "gradlePlugins.android.application.convention", version = "unspecified" }
 common-android-library-convention = { id = "gradlePlugins.android.library.convention", version = "unspecified" }
