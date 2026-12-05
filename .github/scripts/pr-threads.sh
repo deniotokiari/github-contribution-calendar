@@ -5,12 +5,17 @@
 #
 # Env: REPO (owner/name), OWNER (repo owner login), GH_TOKEN.
 #
-# Each thread: {id, resolved, outdated, path, line, author, severity, owner_request, body, replies}.
+# Each thread: {id, resolved, resolved_on_github, outdated, path, line, author, severity,
+# owner_request, body, replies}.
 # - author / replies[].author use REST-style logins ("claude[bot]").
 # - replies only keep trusted authors (the owner, claude[bot], github-actions[bot]): on a public
 #   repo anyone can reply on a thread, and an outsider's reply must never reach an agent.
 # - severity is "blocker" or "should-fix" when the first comment starts with it in bold.
 # - owner_request: the owner started the thread in a "Request changes" review.
+# - resolved: resolved on GitHub, or the latest trusted reply starts with "Resolved:". The review
+#   posts that reply when it judges a finding fixed. GITHUB_TOKEN can't call resolveReviewThread
+#   ("Resource not accessible by integration"), so the reply is the record. Any later trusted
+#   reply (the owner disagreeing, the fix agent answering) makes the thread open again.
 # --tracked keeps only the unresolved threads that block a merge: bot findings with a severity,
 # and owner threads from a "Request changes" review.
 #
@@ -51,7 +56,7 @@ gh api graphql -f query="$query" -F owner="${REPO%%/*}" -F name="${REPO#*/}" -F 
       | ($c[0].author | login) as $author
       | {
           id,
-          resolved: .isResolved,
+          resolved_on_github: .isResolved,
           outdated: .isOutdated,
           path,
           line,
@@ -63,6 +68,8 @@ gh api graphql -f query="$query" -F owner="${REPO%%/*}" -F name="${REPO#*/}" -F 
           replies: [ $c[1:][] | {author: (.author | login), body}
                      | select(.author | trusted) ]
         }
+      | .resolved = (.resolved_on_github or
+                     ((.replies | last | .body // "") | test("^\\s*Resolved:")))
       | select($author | trusted)
     ]
     | if $mode == "--tracked" then
