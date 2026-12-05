@@ -1,4 +1,5 @@
-# Weekly dependency update PRs. CI (build + unit-tests) runs on them; the Claude review skips bot PRs.
+# Weekly dependency update PRs. CI (build, unit-tests and the Claude review) runs on them, and the
+# agent judge handles them like other in-scope PRs (majors go to the owner).
 # Many libraries here are tied to the Kotlin version (Koin, Firebase and others are built with
 # recent Kotlin metadata), so a red CI on an update PR usually means it waits for a Kotlin bump.
 version: 2

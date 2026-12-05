@@ -24,10 +24,15 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+permissions: {}
+
 jobs:
   prepare:
     name: Resolve main HEAD
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
     outputs:
       sha: ${{ steps.resolve.outputs.sha }}
       version_name: ${{ steps.version.outputs.version_name }}
@@ -75,6 +80,7 @@ jobs:
     name: Tag, sign and upload to Google Play
     needs: [ prepare, ci ]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
     env:
@@ -209,6 +215,7 @@ jobs:
     name: Bump patch version on main
     needs: [ prepare, release ]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:
