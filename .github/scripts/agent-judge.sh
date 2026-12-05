@@ -198,6 +198,7 @@ gh api --paginate "repos/$REPO/pulls/$pr/files" --jq '.[] | {filename, patch}' |
 path_reasons=$(jq -r '
   .[] | .filename as $f
   | if   ($f | test("^\\.github/"))                         then "`\($f)`: CI / repo automation"
+    elif ($f == "CLAUDE.md")                                then "`\($f)`: agent and review instructions"
     elif ($f | test("(^|/)AndroidManifest\\.xml$"))          then "`\($f)`: manifest"
     elif ($f | test("(^|/)proguard-rules\\.pro$"))           then "`\($f)`: R8 rules"
     elif ($f | test("^build-logic/"))                       then "`\($f)`: build logic"
