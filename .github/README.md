@@ -38,6 +38,9 @@ the PR (or from the agent's edits mid-run):
 - `GH_TOKEN` is set only on the steps that call `gh`, never on the Claude step: `./gradlew` and
   `git` (aliases) can run any command, so a `--allowedTools` list isn't a sandbox. claude-code-action
   brings its own token for pushing;
+- those jobs check out with `persist-credentials: false`: `actions/checkout` otherwise keeps the job's
+  `GITHUB_TOKEN` in a git credentials file that claude-code-action doesn't remove, so Claude's pushes go
+  out as `github-actions[bot]` (their PR runs wait for approval) and the code Claude runs can read the token;
 - workflows triggered by comments or labels put `concurrency` on the job, not the workflow: GitHub keeps
   one pending run per group, so a run skipped by `if` in a workflow-level group would cancel a queued one;
 - the judge runs from main via `workflow_run`, the fix agent only via `workflow_dispatch` (also for

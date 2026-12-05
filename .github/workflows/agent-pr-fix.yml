@@ -100,6 +100,10 @@ jobs:
         with:
           ref: ${{ steps.gate.outputs.branch }}
           fetch-depth: 0
+          # Don't leave this job's GITHUB_TOKEN in the git config: the Claude step's git would
+          # push with it (github-actions[bot], whose PR runs need approval) instead of the
+          # Claude App token, and the code it runs could read it.
+          persist-credentials: false
 
       # Main's helper scripts and output schema, never the PR's: this job holds a write token, and
       # the Claude App token can push .github/. Remote at main (see the action).
