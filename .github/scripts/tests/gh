@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Fake `gh` for the script tests: answers the read calls agent-judge.sh (and pr-threads.sh) make from
+# JSON files in $FIXTURES, applying --jq with the real jq like gh does. Mutating calls only reach it
+# outside PRINT_ONLY mode, so any call it doesn't know fails loudly.
+#
+# Fixture files (all optional, defaults in brackets): pr.json, reviews.json [[]], files.json [[]],
+# comments.json [[]], checks.json, runs.json, artifacts.json, compare.json, threads.json (GraphQL
+# response), review.json (the review artifact), failed.log [empty], merged.json [[]] (gh pr list
+# --state merged).
+set -euo pipefail
+: "${FIXTURES:?}"
+
+fx() { if [ -f "$FIXTURES/$1" ]; then cat "$FIXTURES/$1"; else printf '%s' "${2:-[]}"; fi; }
+out() {   # <json> : print it, filtered by --jq when given
+  if [ -n "$jq_expr" ]; then jq -r "$jq_expr" <<<"$1"; else printf '%s\n' "$1"; fi
+}
+
+# "api" takes the path as its first positional argument; the others have a subcommand.
+if [ "$1" = api ]; then cmd=api; shift; else cmd="$1 ${2:-}"; shift 2 || shift $#; fi
+jq_expr="" path="" method=GET include=false dir="" state=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --jq|-q) jq_expr=$2; shift 2 ;;
+    -X|--method) method=$2; shift 2 ;;
+    -i|--include) include=true; shift ;;
+    -D|--dir) dir=$2; shift 2 ;;
+    --state) state=$2; shift 2 ;;
+    --paginate|--failed|--log-failed) shift ;;
+    -R|--repo|-f|-F|--field|--raw-field|-n|--name|--search|--json|--limit|--job) shift 2 ;;
+    -*) shift ;;
+    *) [ -z "$path" ] && path=$1; shift ;;
+  esac
+done
+
+case "$cmd" in
+  api)
+    [ "$method" = GET ] || { echo "fake gh: unexpected $method $path" >&2; exit 1; }
+    if [ "$include" = true ]; then exit 0; fi   # token expiry check: no expiry header
+    case "$path" in
+      graphql) out "$(fx threads.json '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[]}}}}}')" ;;
+      repos/*/pulls/*/reviews) out "$(fx reviews.json)" ;;
+      repos/*/pulls/*/files) out "$(fx files.json)" ;;
+      repos/*/pulls/*) out "$(fx pr.json)" ;;
+      repos/*/issues/*/comments) out "$(fx comments.json)" ;;
+      repos/*/commits/*/check-runs*) out "$(fx checks.json)" ;;
+      repos/*/commits/*/pulls) out "$(fx commit-pulls.json)" ;;
+      repos/*/actions/workflows/ci.yml/runs*) out "$(fx runs.json)" ;;
+      repos/*/actions/runs/*/artifacts*) out "$(fx artifacts.json '{"artifacts":[]}')" ;;
+      repos/*/compare/*) out "$(fx compare.json '{"behind_by":0}')" ;;
+      *) echo "fake gh: no fixture for api $path" >&2; exit 1 ;;
+    esac ;;
+  "run download")
+    [ -f "$FIXTURES/review.json" ] || exit 1
+    mkdir -p "$dir"; cp "$FIXTURES/review.json" "$dir/review.json" ;;
+  "run view") fx failed.log "" ;;
+  "pr list")
+    if [ "$state" = merged ]; then out "$(fx merged.json)"; else out "[]"; fi ;;
+  "issue list") out "[]" ;;
+  *) echo "fake gh: unexpected command: $cmd" >&2; exit 1 ;;
+esac

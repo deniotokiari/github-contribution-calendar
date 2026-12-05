@@ -26,7 +26,7 @@ RUN_LINK=${RUN_LINK:-}
 MERGE_TOKEN=${MERGE_TOKEN:-}
 SCRIPTS=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=lib.sh
-source "$SCRIPTS/lib.sh"   # act (PRINT_ONLY), ci_run_for_sha, latest_review_artifact, marker_comment
+source "$SCRIPTS/lib.sh"   # act (PRINT_ONLY), ci_run_for_sha, latest_review_artifact, marker_comment, looks_flaky
 MARKER='<!-- claude-judge -->'
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -270,7 +270,7 @@ fi
 # 2. Flaky CI: one free re-run of the failed jobs before a fix round is spent.
 if [ "$ci_ok" != true ] && [ "$run_attempt" = 1 ]; then
   failed_log=$(gh run view "$run_id" -R "$REPO" --log-failed 2>/dev/null | tail -c 300000 || true)
-  if grep -qiE 'Could not (resolve|download|GET|HEAD)|Connection (reset|refused|timed out)|Read timed out|ETIMEDOUT|ECONNRESET|50[234] (Bad Gateway|Service Unavailable|Gateway Time)|lost communication with the server|runner has received a shutdown signal|Unable to (download|resolve) action' <<<"$failed_log"; then
+  if looks_flaky <<<"$failed_log"; then
     if [ "$MODE" = comment ]; then
       write_state "would re-run flaky CI" "$facts"
       exit 0
