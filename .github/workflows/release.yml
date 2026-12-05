@@ -41,6 +41,12 @@ jobs:
         id: resolve
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      # Fail before anything is tagged or uploaded: bump-version needs this key at the very end.
+      - name: Check bump deploy key
+        env:
+          BUMP_KEY: ${{ secrets.RELEASE_BUMP_DEPLOY_KEY }}
+        run: '[ -n "$BUMP_KEY" ] || { echo "::error::RELEASE_BUMP_DEPLOY_KEY secret is missing"; exit 1; }'
+
       - name: Read version
         id: version
         run: |
@@ -204,7 +210,7 @@ jobs:
     needs: [ prepare, release ]
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
       # Check out the current main, not the release commit: main may have moved during the release.
       # Push with the RELEASE_BUMP_DEPLOY_KEY deploy key: the main ruleset requires CI checks and only
