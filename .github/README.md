@@ -8,6 +8,7 @@
 | `agent-issue.yml` | Owner opens an issue, or adds `auto-fix` | Agent loop: Claude turns the issue into a fix PR, or declines with `needs-human` |
 | `agent-judge.yml` | CI finished on a PR, or manual | Agent loop: merges the PR, starts a fix round, or hands it to the owner (rules, no model) |
 | `agent-pr-fix.yml` | Dispatched by the judge, or owner's "Request changes" | Agent loop: Claude fixes open review threads, failed CI and conflicts on the PR branch |
+| `agent-audit.yml` | Mondays 05:00 UTC, or manual | Weekly audit of the agent loop: metrics, a re-review of every PR it merged by itself, anomalies; posts issues labeled `agent-audit` |
 | `claude-fix-ci.yml` | CI finished on `main`, or manual | Failure: Claude fixes it in a PR or opens an issue. Success with warnings: fixes what it can, opens issues for the rest |
 | `claude.yml` | `@claude` in issues, PR comments, reviews | Claude answers, investigates or opens a fix PR |
 | `release.yml` | Manual | Runs CI on main HEAD, tags `versionName`, builds a signed bundle, uploads to Google Play, bumps the patch version |
@@ -134,6 +135,24 @@ A hand-off adds `needs-human` to the PR and its "Fixes #n" issue, assigns the ow
   `gh workflow run agent-judge.yml -f pr=<n>` (add `-f force=true` to decide again on the same
   review result; remove `fix-round-*` labels to give more rounds).
 - Retry a declined issue: remove `needs-human` and `auto-fix`, then add `auto-fix` again.
+
+**Weekly audit** (`agent-audit.yml`). `.github/scripts/agent-audit-collect.sh` gathers the week:
+runs of the agent workflows, CI and Claude CI Fix (with Claude cost), in-scope PRs with the judge's
+decision and the review's risk, the diff and threads of every PR the loop merged by itself, open
+hand-offs, stuck PRs, CI on main, reverts and `MERGE_TOKEN` expiry. The metrics come from this
+script, not from the model. Claude then re-reviews each loop-merged PR and looks for anomalies
+(failed or long runs, round caps, avoidable hand-offs, wasted CI Fix runs, cost outliers, loop bugs).
+`.github/scripts/agent-audit-publish.sh` posts:
+
+- one summary issue, "Agent loop audit: <from> – <to>" (metrics table and analysis); the previous
+  summary is closed;
+- one `[audit] …` issue per finding (high/medium/low), assigned to the owner. A finding that matches
+  an open audit issue (same id) gets a "seen again" comment instead of a duplicate.
+
+The issues are created with `GITHUB_TOKEN`, so they never start the issue agent; add `auto-fix` to
+one to hand it to the loop. A week with no loop activity posts nothing. The collected data is kept as
+the `agent-audit-data-<attempt>` artifact for 30 days. Run it now: `gh workflow run agent-audit.yml`
+(add `-f days=14` for a longer window).
 
 **Safety.** The repo is public, so only text by the owner, `claude[bot]` and `github-actions[bot]`
 reaches an agent or the review; Dependabot release notes are marked untrusted. The judge runs from
