@@ -2,12 +2,12 @@ package pl.deniotokiari.githubcontributioncalendar.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import pl.deniotokiari.githubcontributioncalendar.analytics.AppAnalytics
+import pl.deniotokiari.githubcontributioncalendar.core.AppDispatchers
 import pl.deniotokiari.githubcontributioncalendar.core.fold
 import pl.deniotokiari.githubcontributioncalendar.core.successOrNull
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
@@ -25,6 +25,7 @@ class HomeViewModel(
     private val updateAllWidgetsUseCase: UpdateAllWidgetsUseCase,
     private val appAnalytics: AppAnalytics,
     private val logger: Logger,
+    private val dispatchers: AppDispatchers,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow<UiState>(UiState.Loading)
     val uiState: StateFlow<UiState>
@@ -33,7 +34,7 @@ class HomeViewModel(
     init {
         appAnalytics.trackHomeView()
 
-        viewModelScope.launch(Dispatchers.Default) {
+        viewModelScope.launch(dispatchers.background) {
             getAllWidgetsConfigurationsUseCase(Unit).collect { result ->
                 result.fold(
                     success = { items ->
@@ -64,7 +65,7 @@ class HomeViewModel(
             }
         }
 
-        viewModelScope.launch(Dispatchers.Default) {
+        viewModelScope.launch(dispatchers.background) {
             getAllContributionsUseCase(Unit).collect { result ->
                 result.fold(
                     success = { items ->
@@ -97,7 +98,7 @@ class HomeViewModel(
     }
 
     fun refreshUsersContributions() {
-        viewModelScope.launch(Dispatchers.Default) {
+        viewModelScope.launch(dispatchers.background) {
             _uiState.update { state ->
                 (state as? UiState.Content)?.copy(refreshing = true) ?: state
             }
