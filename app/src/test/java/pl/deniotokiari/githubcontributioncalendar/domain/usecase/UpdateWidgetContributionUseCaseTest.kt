@@ -103,9 +103,7 @@ class UpdateWidgetContributionUseCaseTest {
     }
 
     @Test
-    fun `given the glance ids can't be read, when invoked, then success is still returned`() = runTest {
-        // BUG #22: the getAllGlanceIds failure is discarded. Expect Failed once fixed.
-
+    fun `given the glance ids can't be read, when invoked, then the error is returned`() = runTest {
         // Given
         coEvery { widgetDataSource.getAllGlanceIds() } returns failedWith(failure)
 
@@ -113,13 +111,11 @@ class UpdateWidgetContributionUseCaseTest {
         val result = useCase(octo)
 
         // Then
-        assertEquals(Success(Unit), result)
+        assertSame(failure, (result as Failed).value.throwable)
     }
 
     @Test
-    fun `given the re-render fails, when invoked, then success is still returned`() = runTest {
-        // BUG #22: per-widget failures are discarded. Expect them surfaced once fixed.
-
+    fun `given the re-render fails, when invoked, then the error is returned`() = runTest {
         // Given
         coEvery { widgetDataSource.updateWidget(octoId) } returns failedWith(failure)
 
@@ -127,7 +123,37 @@ class UpdateWidgetContributionUseCaseTest {
         val result = useCase(octo)
 
         // Then
-        assertEquals(Success(Unit), result)
+        assertSame(failure, (result as Failed).value.throwable)
+    }
+
+    @Test
+    fun `given the widget state write fails, when invoked, then the error is returned`() = runTest {
+        // Given
+        coEvery { widgetDataSource.updateContributions(octoId, colors) } returns failedWith(failure)
+
+        // When
+        val result = useCase(octo)
+
+        // Then
+        assertSame(failure, (result as Failed).value.throwable)
+    }
+
+    @Test
+    fun `given one of the user's widgets fails, when invoked, then the other widgets are still updated`() = runTest {
+        // Given
+        val secondOctoId: GlanceId = mockk()
+        coEvery { widgetDataSource.getAllGlanceIds() } returns Success(listOf(octoId, secondOctoId))
+        coEvery { widgetDataSource.getUserName(secondOctoId) } returns Success(octo)
+        coEvery { widgetDataSource.updateContributions(secondOctoId, colors) } returns Success(Unit)
+        coEvery { widgetDataSource.updateWidget(secondOctoId) } returns Success(Unit)
+        coEvery { widgetDataSource.updateWidget(octoId) } returns failedWith(failure)
+
+        // When
+        val result = useCase(octo)
+
+        // Then
+        assertSame(failure, (result as Failed).value.throwable)
+        coVerify { widgetDataSource.updateContributions(secondOctoId, colors) }
+        coVerify { widgetDataSource.updateWidget(secondOctoId) }
     }
 }
-
