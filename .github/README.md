@@ -5,6 +5,9 @@
 | Workflow | Trigger | What it does |
 |---|---|---|
 | `ci.yml` (**CI**) | PRs, push to `main`, called by `release.yml` | `build` (`assembleDebug`) and `unit-tests` (`testDebugUnitTest`) in parallel; on PRs from this repo, a `review` job runs Claude after them |
+| `agent-issue.yml` | Owner opens an issue, or adds `auto-fix` | Agent loop: Claude turns the issue into a fix PR, or declines with `needs-human` |
+| `agent-judge.yml` | CI finished on a PR, or manual | Agent loop: merges the PR, starts a fix round, or hands it to the owner (rules, no model) |
+| `agent-pr-fix.yml` | Dispatched by the judge, or owner's "Request changes" | Agent loop: Claude fixes open review threads, failed CI and conflicts on the PR branch |
 | `claude-fix-ci.yml` | CI finished on `main`, or manual | Failure: Claude fixes it in a PR or opens an issue. Success with warnings: fixes what it can, opens issues for the rest |
 | `claude.yml` | `@claude` in issues, PR comments, reviews | Claude answers, investigates or opens a fix PR |
 | `release.yml` | Manual | Runs CI on main HEAD, tags `versionName`, builds a signed bundle, uploads to Google Play, bumps the patch version |
@@ -23,11 +26,16 @@ can't bypass rulesets on a personal repo.
 
 The `review` job posts one **Claude review** comment per PR and edits it on every push:
 summary, risk level (Low/Medium/High) with reasons, CI result, and findings grouped by Kotlin,
-Android/Compose/Glance, architecture and tests. Specific problems also get inline comments.
+Android/Compose/Glance, architecture and tests. Every blocker or should-fix finding is also posted
+as a review thread (on the line, or on the file when no changed line fits). On the next push the
+review re-checks the open threads: the ones that are fixed, or whose reply holds up, get a
+"Resolved: …" reply and are resolved; the rest stay open and aren't posted again. Only threads and
+replies by the owner, `claude[bot]` and `github-actions[bot]` count. The review also uploads its
+result as the `review-<attempt>` artifact for the agent judge.
 
 What it checks and how it rates risk is in [`review-guidelines.md`](review-guidelines.md). Edit that file
 to change the review; the workflow doesn't need to change. It's skipped for draft PRs, fork PRs and bot
-PRs, except Claude's own fix PRs (`claude[bot]`), which get checks and a review like any other PR.
+PRs, except Claude's PRs (`claude[bot]`) and Dependabot's, which get checks and a review like any other PR.
 
 ## Fork PRs
 
@@ -39,9 +47,14 @@ check are skipped. `release.yml` sets `require-config`, so a release fails rathe
 
 [`dependabot.yml`](dependabot.yml) opens update PRs every Monday: one grouped PR for all Gradle minor and
 patch updates (version catalog and Gradle wrapper), one PR per major update, and one grouped PR for
-GitHub Actions (workflows and the composite action). Dependabot PRs get no Actions secrets, so they run
-like fork PRs: `build` and `unit-tests` use the placeholder config, and the test report check and the
-review are skipped.
+GitHub Actions (workflows and the composite action). Runs started by Dependabot get the **Dependabot
+secrets** (a separate store), not the Actions secrets: `CONFIG`, `GOOGLE_SERVICES` and
+`CLAUDE_CODE_OAUTH_TOKEN` must be added there too, or the build uses the placeholder config and the
+review can't run. The test report check is skipped for them.
+
+In the agent loop: major updates go straight to the owner; `github-actions` updates change workflows,
+so they're High risk and go to the owner too; minor/patch Gradle groups are merged when clean, with
+at most one fix round.
 
 Many libraries are built with recent Kotlin metadata, so an update can fail to compile until Kotlin is
 bumped. A red CI on a Dependabot PR usually means that, not a broken library.
@@ -52,10 +65,80 @@ bumped. A red CI on a Dependabot PR usually means that, not a broken library.
 |---|---|---|
 | `GOOGLE_SERVICES` | all Gradle jobs | `app/google-services.json` |
 | `CONFIG` | all Gradle jobs | `local.properties` (`github.token`, `github.url`) |
-| `CLAUDE_CODE_OAUTH_TOKEN` | review, `claude.yml`, `claude-fix-ci.yml`, release notes | Claude Code OAuth token |
+| `CLAUDE_CODE_OAUTH_TOKEN` | review, `claude.yml`, `claude-fix-ci.yml`, agent loop, release notes | Claude Code OAuth token |
+| `MERGE_TOKEN` | `agent-judge.yml` (merge, update branch) | Owner's fine-grained PAT: this repo only, Contents and Pull requests read/write. Events from it start workflows, so CI and `claude-fix-ci.yml` run on main after an auto-merge. The judge opens an issue 14 days before it expires |
 | `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` | `release.yml` | Upload keystore and its credentials |
 | `PLAY_SERVICE_ACCOUNT_JSON` | `release.yml` | Google Play service account key |
 | `RELEASE_BUMP_DEPLOY_KEY` | `release.yml` (bump-version) | Private key of the write deploy key `release-version-bump` |
+
+## Agent loop
+
+Takes work from "issue opened" to "merged on main" without the owner, only for work the owner
+started or approved, and hands off with `needs-human` when it can't finish.
+
+```
+issue (owner's, or labeled auto-fix) ─▶ agent-issue ─▶ PR (claude/issue-<n>, label agent)
+PR (owner's, claude[bot]'s, Dependabot's) ─▶ CI: build, unit-tests, review ─▶ agent-judge
+agent-judge ─▶ merge │ update branch (re-runs CI) │ agent-pr-fix (push re-runs CI) │ needs-human
+```
+
+**Mode.** Repo variable `AGENT_LOOP_MODE` (Settings → Secrets and variables → Actions → Variables):
+
+| Mode | Issue agent | Judge | Fix agent |
+|---|---|---|---|
+| `off` or unset | off | off | off |
+| `comment` | on | posts its decision only | off |
+| `fix` | on | starts fix rounds and hand-offs; "would merge" instead of merging | on |
+| `merge` | on | full: merges | on |
+
+**Judge rules** (`.github/scripts/agent-judge.sh`, in order). It keeps one "Agent judge" comment per PR
+with its decision and the facts behind it.
+
+1. Skip: closed, draft, fork, author not the owner/`claude[bot]`/`dependabot[bot]`, labeled `hold` or
+   `needs-human`, CI not finished, or the owner's "Request changes" is on the current head.
+2. No valid review result for the current head → wait. Nothing is merged or fixed without one.
+   A PR that changes `.github/workflows/` never gets one (`claude-code-action` only runs workflow
+   files identical to main), so it's handed off instead.
+3. Risk = the review's risk, raised to High by paths: `.github/**`, manifest, R8 rules, `build-logic/`,
+   Gradle wrapper, `settings.gradle.kts`, GraphQL files, version/signing lines in
+   `app/build.gradle.kts`, or a Dependabot major update.
+4. Open findings = unresolved blocking threads (bot findings, and owner threads from "Request changes")
+   plus findings the review couldn't post as a thread.
+5. Dependabot major → hand off. Not clean and changes `.github/workflows/` → hand off (the fix agent
+   can't push there).
+6. CI failed with an infrastructure-looking log on the first attempt → re-run the failed jobs once.
+7. Clean (CI green, no open findings, mergeable) and not High: behind main → update the branch with
+   `MERGE_TOKEN` (CI runs again); else merge (merge commit, `--match-head-commit`, deletes `claude/*`
+   branches), unless 10 PRs were auto-merged in the last 24 h → hand off.
+8. Clean but High → hand off ("waiting for you").
+9. Not clean → next fix round (`fix-round-N` label, cap 3; 1 for Dependabot), or hand off at the cap.
+
+A hand-off adds `needs-human` to the PR and its "Fixes #n" issue, assigns the owner and says why.
+
+**Labels** (create them once with `.github/scripts/create-labels.sh`):
+
+| Label | Meaning |
+|---|---|
+| `auto-fix` | Owner approves an issue for the agent (needed for issues not opened by the owner) |
+| `agent` | PR opened by the issue agent (at most 3 open; further issues get a "queued" comment) |
+| `fix-round-1` … `fix-round-3` | Fix rounds done on the PR |
+| `needs-human` | The loop stopped; the owner must act |
+| `hold` | Owner's stop switch for one PR |
+
+**Owner controls**
+
+- Stop everything: set `AGENT_LOOP_MODE` to `off`. Stop one PR: add `hold`.
+- Ask for changes on a Claude or Dependabot PR: submit "Request changes". The fix agent runs at once
+  (no round, ignores the cap, clears `needs-human`). On your own PRs, comment `@claude …` instead.
+- Re-run the judge on a PR: remove `needs-human`/`hold`, then
+  `gh workflow run agent-judge.yml -f pr=<n>` (add `-f force=true` to decide again on the same
+  review result; remove `fix-round-*` labels to give more rounds).
+- Retry a declined issue: remove `needs-human` and `auto-fix`, then add `auto-fix` again.
+
+**Safety.** The repo is public, so only text by the owner, `claude[bot]` and `github-actions[bot]`
+reaches an agent or the review; Dependabot release notes are marked untrusted. The judge runs from
+main (`workflow_run`), never runs PR code, and is the only place `MERGE_TOKEN` is used. The owner's PAT
+bypasses the ruleset, so the judge checks `build` and `unit-tests` itself.
 
 ## Debugging
 
