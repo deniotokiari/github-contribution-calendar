@@ -8,6 +8,7 @@ import org.gradle.api.artifacts.dsl.DependencyHandler
 import org.gradle.kotlin.dsl.getByType
 
 const val BASE_PACKAGE_NAME = "pl.deniotokiari.githubcontributioncalendar"
+const val APPLICATION_ID = "pl.deniotokiari.commitgrid"
 
 fun DependencyHandler.testImplementation(dependencyNotation: Any): Dependency? =
     add("testImplementation", dependencyNotation)

@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.koin.core.component.KoinComponent
+import pl.deniotokiari.githubcontributioncalendar.R
 import org.koin.core.component.inject
 import pl.deniotokiari.githubcontributioncalendar.ui.theme.GitHubContributionCalendarTheme
 import pl.deniotokiari.githubcontributioncalendar.ui.viewmodel.AppWidgetConfigurationViewModel
@@ -91,7 +92,7 @@ class AppWidgetConfigurationActivity : ComponentActivity(), KoinComponent {
                         onValueChange = {
                             username = it.trim()
                         },
-                        label = { Text(text = "GitHub username") },
+                        label = { Text(text = stringResource(R.string.username)) },
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(

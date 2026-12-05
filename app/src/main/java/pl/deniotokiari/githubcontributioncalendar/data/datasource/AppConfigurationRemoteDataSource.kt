@@ -21,7 +21,17 @@ class AppConfigurationRemoteDataSource(
                 .build()
         )
 
+        // Used until the first fetch lands, so a widget added right after install still gets data.
+        remoteConfig.setDefaultsAsync(DEFAULTS)
+
         remoteConfig.fetchAndActivate()
+    }
+
+    private companion object {
+        val DEFAULTS: Map<String, Any> = mapOf(
+            "years" to 1L,
+            "repeat_interval" to 6L,
+        )
     }
 
     fun getRepeatInterval(): Long = remoteConfig.getLong("repeat_interval")

@@ -10,3 +10,7 @@
 .externalNativeBuild
 .cxx
 local.properties
+.claude.local.md
+.superpowers/
+design/v16/.venv/
+claude-output/

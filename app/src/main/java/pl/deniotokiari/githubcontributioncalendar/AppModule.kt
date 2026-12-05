@@ -72,10 +72,10 @@ private class FirebaseLogger : Logger {
 
 private class LogLogger : Logger {
     override fun message(message: String) {
-        Log.d("githubcontributioncalendar", message)
+        Log.d("commitgrid", message)
     }
 
     override fun error(error: Throwable) {
-        Log.e("githubcontributioncalendar", error.message, error)
+        Log.e("commitgrid", error.message, error)
     }
 }

@@ -6,6 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Android app (Kotlin, Jetpack Compose) that shows GitHub contribution calendars as home-screen widgets (Glance). Modules: `:app` and `:core:misc` (just the `Logger` interface).
 
+Published on Google Play as **Commit Grid Widget**, applicationId `pl.deniotokiari.commitgrid` (`APPLICATION_ID` in build-logic `Libs.kt`). The namespace and Kotlin packages stay `pl.deniotokiari.githubcontributioncalendar` (`BASE_PACKAGE_NAME`). The old listing under that id was removed after a GitHub trademark claim.
+
+**Brand rule:** nothing users see may use GitHub's name, logo, Octocat, github.com screenshots or Primer UI styling. That covers the app name, icon, strings, store title, descriptions, graphics and screenshots. The only exception is the disclaimer line in the long store description. Widget blocks keep the contribution colors the API returns; that's user data, not branding.
+
 ## Build setup
 
 The build requires two untracked files:
@@ -48,3 +52,10 @@ Layered clean architecture under `app/src/main/java/pl/deniotokiari/githubcontri
 - **UI**: single `MainActivity` with Compose Navigation (routes in `ui/navigation/`, screens in `ui/compose/`, Koin `viewModelOf` ViewModels). `LocalNavController` provides the nav controller.
 - `androidx/compose/material3/pullrefresh/` is a vendored copy of the AOSP pull-to-refresh for Material3, not app code.
 - Logging goes through `core.misc.Logger`: Logcat in debug, Crashlytics in release. Analytics and Crashlytics collection are disabled in debug builds.
+
+## Design
+
+- `design/v14/`, `design/v15/`: screenshots and feature graphics of the shipped app. `design/redesign-v15/DESIGN.md`: the GitHub Primer-based Light/Dark token spec for the redesign (Stitch project "Commit Grid Redesign v15").
+- The `design/redesign-v15/` redesign is **paused**: it copies GitHub's Primer styling, which breaks the brand rule.
+- `design/v16/`: the current store assets. `assets.py` generates the launcher icon (adaptive vector + mipmap PNGs; background white, or dark via `values-night`), the 512px store icon, the feature graphic and the framed screenshots. `store-listing.md` holds the store texts. `test_assets.py` checks the specs and the brand rule. Setup is in `design/v16/README.md`.
+- GitHub's API returns contribution colors from the light palette only. A dark theme needs a light→dark level mapping in code, not the API colors as-is.
