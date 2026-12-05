@@ -55,7 +55,6 @@ Layered clean architecture under `app/src/main/java/pl/deniotokiari/githubcontri
   - `AppConfigurationRemoteDataSource` reads Firebase Remote Config keys `years`, `repeat_interval` (hours) and `support_email`.
 - **Widget flow**: `AppWidgetReceiver` (Glance) → `AppWidgetConfigurationActivity`/`ViewModel` runs `SetUpWidgetUseCase` (fetch contributions → write Glance state + config store → update widget) and schedules `UpdateAppWidgetWorker`. The worker is a unique periodic WorkManager job that runs `UpdateAllWidgetsUseCase` on the Remote Config interval. WorkManager's default initializer is removed in the manifest, and workers are built by Koin's `workManagerFactory()` (`workerOf`).
 - **UI**: single `MainActivity` with Compose Navigation (routes in `ui/navigation/`, screens in `ui/compose/`, Koin `viewModelOf` ViewModels). `LocalNavController` provides the nav controller.
-- `androidx/compose/material3/pullrefresh/` is a vendored copy of the AOSP pull-to-refresh for Material3, not app code.
 - Logging goes through `core.misc.Logger`: Logcat in debug, Crashlytics in release. Analytics and Crashlytics collection are disabled in debug builds.
 
 ## Design

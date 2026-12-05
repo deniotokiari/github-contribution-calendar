@@ -84,5 +84,4 @@ Don't raise formatting, naming taste or anything a formatter would fix.
 ## Out of scope
 
 - Code the PR didn't change, unless the change makes it wrong.
-- The vendored `androidx/compose/material3/pullrefresh/` package.
 - Generated Apollo code.

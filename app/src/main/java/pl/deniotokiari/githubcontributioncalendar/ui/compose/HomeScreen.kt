@@ -23,9 +23,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pullrefresh.PullRefreshIndicator
-import androidx.compose.material3.pullrefresh.pullRefresh
-import androidx.compose.material3.pullrefresh.rememberPullRefreshState
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -87,16 +87,23 @@ private fun HomeItems(
     onRefresh: () -> Unit,
     onWidgetClick: (String, Int) -> Unit,
 ) {
-    val pullRefreshState = rememberPullRefreshState(
-        refreshing = uiState.refreshing,
-        onRefresh = { onRefresh() }
-    )
+    val pullToRefreshState = rememberPullToRefreshState()
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .pullRefresh(pullRefreshState),
-        contentAlignment = Alignment.Center
+    PullToRefreshBox(
+        isRefreshing = uiState.refreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
+        state = pullToRefreshState,
+        contentAlignment = Alignment.Center,
+        indicator = {
+            if (uiState.items.isNotEmpty()) {
+                PullToRefreshDefaults.Indicator(
+                    state = pullToRefreshState,
+                    isRefreshing = uiState.refreshing,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
+            }
+        }
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -132,14 +139,6 @@ private fun HomeItems(
                     }
                 }
             }
-        }
-
-        if (uiState.items.isNotEmpty()) {
-            PullRefreshIndicator(
-                refreshing = uiState.refreshing,
-                state = pullRefreshState,
-                modifier = Modifier.align(Alignment.TopCenter)
-            )
         }
     }
 }
