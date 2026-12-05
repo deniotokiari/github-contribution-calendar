@@ -1,0 +1,38 @@
+name: Agent judge on unlabel
+
+# The owner removed `hold` or `needs-human` from an in-scope PR: run agent-judge.yml on it again, so
+# the loop picks the PR back up without a manual `gh workflow run`. Like agent-pr-fix-on-review.yml,
+# this hop only dispatches (`actions: write`); the judge itself runs from main and re-checks the PR
+# (author, labels, CI, review). Labels removed with GITHUB_TOKEN (the fix agent clearing
+# needs-human) don't start workflows, so only the owner's own clicks get here.
+# A High-risk PR is handed off again: remove `needs-human` to retry the loop, merge to accept.
+
+on:
+  pull_request:
+    types: [ unlabeled ]
+
+permissions: {}
+
+jobs:
+  dispatch:
+    if: |
+      contains(fromJSON('["comment","fix","merge"]'), vars.AGENT_LOOP_MODE) &&
+      contains(fromJSON('["hold","needs-human"]'), github.event.label.name) &&
+      github.event.sender.login == github.repository_owner &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write   # dispatch agent-judge.yml
+    steps:
+      - name: Run the judge again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          REF: ${{ github.event.repository.default_branch }}
+          LABEL: ${{ github.event.label.name }}
+        run: |
+          gh workflow run agent-judge.yml -R "$REPO" --ref "$REF" -f pr="$PR"
+          echo "Dispatched agent-judge.yml for PR #$PR ($LABEL removed)."

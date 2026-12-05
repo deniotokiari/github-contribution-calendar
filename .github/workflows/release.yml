@@ -116,29 +116,28 @@ jobs:
       actions: read
       id-token: write
 
-  release:
-    name: Tag, sign and upload to Google Play
-    needs: [ prepare, ci ]
-    # `ci` is skipped when CI already passed on the commit: run then too, never after a failed CI.
-    if: ${{ !cancelled() && needs.prepare.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.ci.result) }}
+  # Release notes in their own job: Claude reads commits with a read-only token, not in the job that
+  # pushes the tag, and runs while CI builds. Never fails the release: an empty `notes` output means
+  # the release job falls back to the plain commit list.
+  notes:
+    name: Release notes
+    needs: prepare
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     permissions:
-      contents: write
+      contents: read
     env:
       SHA: ${{ needs.prepare.outputs.sha }}
       VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
       VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
+    outputs:
+      notes: ${{ steps.out.outputs.notes }}
     steps:
       - uses: actions/checkout@v7
+        if: inputs.release_notes == ''
         with:
           ref: ${{ needs.prepare.outputs.sha }}
           fetch-depth: 0
-
-      - name: Configure git
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - name: Find commit range for release notes
         id: range
@@ -147,7 +146,6 @@ jobs:
           prev=$(git describe --tags --abbrev=0 "$SHA^" 2>/dev/null || true)
           echo "range=${prev:+$prev..}$SHA" >> "$GITHUB_OUTPUT"
 
-      # Falls back to the plain commit list below if Claude fails or returns nothing.
       - name: Generate release notes with Claude
         id: claude_notes
         if: inputs.release_notes == ''
@@ -176,9 +174,45 @@ jobs:
             --allowedTools "Bash(git log:*),Bash(git diff:*),Bash(git show:*),Read"
             --json-schema '{"type":"object","properties":{"notes":{"type":"string","maxLength":500}},"required":["notes"]}'
 
-      - name: Write release notes
+      - name: Output notes
+        id: out
+        if: always()
         env:
           NOTES: ${{ inputs.release_notes || (steps.claude_notes.outputs.structured_output && fromJSON(steps.claude_notes.outputs.structured_output).notes) || '' }}
+        run: |
+          delim="NOTES_$(openssl rand -hex 8)"
+          printf 'notes<<%s\n%s\n%s\n' "$delim" "$NOTES" "$delim" >> "$GITHUB_OUTPUT"
+          printf -- '--- notes ---\n%s\n' "${NOTES:-(empty: the release job uses the commit list)}"
+
+  release:
+    name: Tag, sign and upload to Google Play
+    # `notes` never blocks: its result isn't checked below, only waited for.
+    needs: [ prepare, ci, notes ]
+    # `ci` is skipped when CI already passed on the commit: run then too, never after a failed CI.
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.ci.result) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      SHA: ${{ needs.prepare.outputs.sha }}
+      VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
+      VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Write release notes
+        # From the notes job (the input, or Claude's text); empty means the plain commit list.
+        env:
+          NOTES: ${{ needs.notes.outputs.notes }}
         run: |
           mkdir -p whatsnew
           if [ -z "$NOTES" ]; then

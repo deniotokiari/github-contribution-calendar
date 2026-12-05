@@ -4,16 +4,17 @@
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `ci.yml` (**CI**) | PRs, push to `main`, called by `release.yml` | `build` (`assembleDebug`) and `unit-tests` (`testDebugUnitTest`) in parallel; on PRs from this repo, a `review` job runs Claude after them |
+| `ci.yml` (**CI**) | PRs, push to `main`, called by `release.yml` | `build` (`assembleDebug`), `unit-tests` (`testDebugUnitTest`) and `lint` (`lintDebug`, not required, skipped in release calls) in parallel; on PRs from this repo, a `review` job runs Claude after build and tests |
 | `agent-issue.yml` | Owner opens an issue, or adds `auto-fix` | Agent loop: Claude turns the issue into a fix PR, or declines with `needs-human` |
 | `agent-judge.yml` | CI finished on a PR, or manual | Agent loop: merges the PR, starts a fix round, or hands it to the owner (rules, no model) |
 | `agent-pr-fix.yml` | Dispatched by the judge, by `agent-pr-fix-on-review.yml`, or by hand | Agent loop: Claude fixes open review threads, failed CI and conflicts on the PR branch |
+| `agent-judge-on-unlabel.yml` | Owner removes `hold` or `needs-human` from an in-scope PR | Dispatches `agent-judge.yml` for the PR, so the loop picks it up again |
 | `agent-pr-fix-on-review.yml` | Owner submits "Request changes" on an in-scope PR | Dispatches `agent-pr-fix.yml` with `reason=owner-review`, so the fix job runs from main, not the PR's merge ref |
 | `agent-audit.yml` | Mondays 05:00 UTC, or manual | Weekly audit of the agent loop: metrics, a re-review of every PR it merged by itself, anomalies; posts issues labeled `agent-audit` |
-| `claude-fix-ci.yml` | CI finished on `main`, or manual | Failure: Claude fixes it in a PR or opens an issue. Success with warnings: fixes what it can, opens issues for the rest |
+| `claude-fix-ci.yml` | CI finished on `main`, or manual | Failure: an infrastructure-looking failure on attempt 1 is re-run once; otherwise Claude fixes it in a PR or opens an issue. Success with warnings: fixes what it can, opens issues for the rest |
 | `claude.yml` | `@claude` in issues, PR comments, reviews, by someone with write access | Claude answers, investigates or opens a fix PR |
-| `release.yml` | Manual | Runs CI on main HEAD (skipped when `build` and `unit-tests` already passed on that commit), builds a signed bundle, uploads to Google Play, then tags `versionName` and bumps the patch version on main |
-| `lint.yml` (**Lint automation**) | PRs and pushes to `main` that change `.github/` | `actionlint` (with shellcheck on `run:` blocks), `shellcheck .github/scripts/*.sh`, Python syntax check. Not a required check |
+| `release.yml` | Manual | Runs CI on main HEAD (skipped when `build` and `unit-tests` already passed on that commit), writes release notes in a read-only job (Claude, or your input), builds a signed bundle, uploads to Google Play, then tags `versionName` and bumps the patch version on main |
+| `lint.yml` (**Lint automation**) | PRs and pushes to `main` that change `.github/` | `actionlint` (with shellcheck on `run:` blocks), shellcheck on `.github/scripts/` (tests included), the judge's decision tests, Python syntax check. Not a required check |
 
 Environment setup (config files from secrets, JDK 17, Android SDK, Gradle cache) lives in one composite
 action, `.github/actions/setup-android-env`, used by every workflow that runs Gradle.
@@ -156,7 +157,8 @@ with its decision and the facts behind it.
    edits without committing and `.github/scripts/post-suggestions.py` posts its edits as one-click
    suggested changes on the PR. Edits outside the PR's diff go in one comment to apply by hand.
    Commit them with "Commit suggestion" (or batch them into one commit).
-6. CI failed with an infrastructure-looking log on the first attempt → re-run the failed jobs once.
+6. CI failed with an infrastructure-looking log on the first attempt → re-run the failed jobs once
+   (`looks_flaky` in `lib.sh`, shared with `claude-fix-ci.yml`).
 7. Clean (CI green, no open findings, mergeable) and not High: behind main → update the branch with
    `MERGE_TOKEN` (CI runs again); else merge (merge commit, `--match-head-commit`, deletes `claude/*`
    branches), unless 10 PRs were auto-merged in the last 24 h → hand off.
@@ -180,7 +182,8 @@ A hand-off adds `needs-human` to the PR and its "Fixes #n" issue, assigns the ow
 - Stop everything: set `AGENT_LOOP_MODE` to `off`. Stop one PR: add `hold`.
 - Ask for changes on a Claude or Dependabot PR: submit "Request changes". `agent-pr-fix-on-review.yml`
   starts the fix agent at once (no round, ignores the cap, clears `needs-human`). On your own PRs, comment `@claude …` instead.
-- Re-run the judge on a PR: remove `needs-human`/`hold`, then
+- Re-run the judge on a PR: remove `needs-human` or `hold` (`agent-judge-on-unlabel.yml` runs the
+  judge for you; a High-risk PR is handed off again, so merge it yourself), or
   `gh workflow run agent-judge.yml -f pr=<n>` (add `-f force=true` to decide again on the same
   review result; remove `fix-round-*` labels to give more rounds).
 - Ask for suggestions on a workflow PR again (for example after your own push):
@@ -224,7 +227,7 @@ anyone signed in to GitHub can download the artifacts of a public repo.
 **Scripts.** The logic of the review's last steps, the fix agent's last step and the judge lives in
 `.github/scripts/` (`review-record.sh`, `review-summary.sh`, `pr-fix-finish.sh`, `agent-judge.sh`),
 not inline in the workflows, so it is shellchecked and can run locally. Shared lookups (latest CI run
-for a commit, latest `review-N` artifact, marker comment) and `act` are in `lib.sh`. With
+for a commit, latest `review-N` artifact, marker comment, `looks_flaky`) and `act` are in `lib.sh`. With
 `PRINT_ONLY=true` (`JUDGE_PRINT_ONLY=true` for the judge) a script reads from GitHub but prints the
 commands that would change something instead of running them, e.g.
 
@@ -232,3 +235,9 @@ commands that would change something instead of running them, e.g.
 REPO=deniotokiari/github-contribution-calendar OWNER=deniotokiari MODE=merge JUDGE_PRINT_ONLY=true \
   .github/scripts/agent-judge.sh <pr>
 ```
+
+**Judge tests.** `.github/scripts/tests/test-agent-judge.sh` runs the judge against fixtures, with
+`tests/gh` (a fake `gh` that answers from JSON files) first on `PATH` and `JUDGE_PRINT_ONLY=true`,
+and checks each case's decision (clean merge, update branch, path risk floor, flaky re-run, fix
+rounds and cap, Dependabot majors, suggest mode, missing review, merge cap, …). `lint.yml` runs it;
+run it locally before changing the judge, and add a case for every new rule.

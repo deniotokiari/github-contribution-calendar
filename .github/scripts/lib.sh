@@ -34,3 +34,10 @@ marker_comment() {
     --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | {id, body}" \
     | jq -cs '.[0] // empty'
 }
+
+# Does a failed-job log (stdin) look like infrastructure (network, downloads, runner) rather than the
+# code? Used by the judge and claude-fix-ci.yml to re-run failed jobs once before spending a fix round
+# or a Claude call. Exit status 0 = flaky.
+looks_flaky() {
+  grep -qiE 'Could not (resolve|download|GET|HEAD)|Connection (reset|refused|timed out)|Read timed out|ETIMEDOUT|ECONNRESET|50[234] (Bad Gateway|Service Unavailable|Gateway Time)|lost communication with the server|runner has received a shutdown signal|Unable to (download|resolve) action'
+}
