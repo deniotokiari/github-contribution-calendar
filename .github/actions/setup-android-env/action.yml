@@ -1,21 +1,24 @@
 name: Set up Android build environment
 description: >
-  Writes app/google-services.json and local.properties, then sets up JDK 17,
-  the Android SDK and Gradle (with caching). Check out the repo first.
-  Empty inputs (fork PRs get no secrets) fall back to a placeholder config
-  that is enough to compile and run unit tests.
+  Writes app/google-services.json, then sets up JDK 17, the Android SDK and Gradle
+  (with caching). Check out the repo first. An empty google-services input (fork PRs
+  get no secrets) falls back to a placeholder config that is enough to compile and
+  run unit tests. No local.properties is written: the SDK comes from ANDROID_HOME, and
+  the app reads the GitHub token from Remote Config at runtime, so the build holds no secret.
 
 inputs:
   google-services:
     description: Content of app/google-services.json (the GOOGLE_SERVICES secret)
     required: false
     default: ""
-  local-properties:
-    description: Content of local.properties (the CONFIG secret)
-    required: false
-    default: ""
   require-config:
-    description: Fail instead of using placeholders when a config input is empty (release builds)
+    description: Fail instead of using the placeholder when google-services is empty (release builds)
+    required: false
+    default: "false"
+  cache-read-only:
+    description: >
+      "true" never saves the Gradle Actions cache, even on main. Default: only main saves it.
+      The release job sets it: its R8 outputs (mapping.txt) must not reach a cache PRs can restore.
     required: false
     default: "false"
 
@@ -26,11 +29,10 @@ runs:
       shell: bash
       env:
         GOOGLE_SERVICES: ${{ inputs.google-services }}
-        LOCAL_PROPERTIES: ${{ inputs.local-properties }}
         REQUIRE_CONFIG: ${{ inputs.require-config }}
       run: |
-        if [ "$REQUIRE_CONFIG" = "true" ] && { [ -z "$GOOGLE_SERVICES" ] || [ -z "$LOCAL_PROPERTIES" ]; }; then
-          echo "::error::GOOGLE_SERVICES and CONFIG secrets are required here"
+        if [ "$REQUIRE_CONFIG" = "true" ] && [ -z "$GOOGLE_SERVICES" ]; then
+          echo "::error::The GOOGLE_SERVICES secret is required here"
           exit 1
         fi
         if [ -n "$GOOGLE_SERVICES" ]; then
@@ -38,12 +40,6 @@ runs:
         else
           echo "::notice::GOOGLE_SERVICES is empty, using ci/placeholder-google-services.json"
           cp ci/placeholder-google-services.json app/google-services.json
-        fi
-        if [ -n "$LOCAL_PROPERTIES" ]; then
-          printf '%s' "$LOCAL_PROPERTIES" > local.properties
-        else
-          echo "::notice::CONFIG is empty, using a placeholder local.properties"
-          printf 'github.token=\ngithub.url=https://api.github.com/graphql\n' > local.properties
         fi
         chmod +x ./gradlew
 
@@ -59,10 +55,7 @@ runs:
     - name: Set up Gradle
       uses: gradle/actions/setup-gradle@v6
       with:
-        # Only main writes the cache; PR runs reuse it without growing it.
-        cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-        # Never save Gradle's build cache (org.gradle.caching): its entries hold compiled
-        # BuildConfig.GITHUB_TOKEN from the CONFIG secret, and any PR's workflow (forks included)
-        # can restore main's Actions cache. The build cache stays a local-only speed-up.
-        gradle-home-cache-excludes: |
-          caches/build-cache-1
+        # Only main writes the cache (Gradle home, build cache included); PR runs reuse it without
+        # growing it. The build cache holds no secret: google-services.json values in generated
+        # resources are public client keys, the same as in the APK.
+        cache-read-only: ${{ inputs.cache-read-only == 'true' || github.ref != 'refs/heads/main' }}

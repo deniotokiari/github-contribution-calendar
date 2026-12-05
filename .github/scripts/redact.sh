@@ -4,8 +4,8 @@
 #
 #   redact.sh <file>
 #
-# Env (each optional): CONFIG (local.properties content: every value of 8+ characters is redacted),
-# GOOGLE_SERVICES (google-services.json: every string value of 20+ characters is redacted),
+# Env (each optional): GOOGLE_SERVICES (google-services.json: every string value of 20+ characters
+# is redacted),
 # REDACT_VALUES (extra values, one per line).
 # Token-shaped strings (GitHub, Anthropic, Google API keys, private keys) are redacted always.
 set -euo pipefail
@@ -16,7 +16,6 @@ file=${1:?usage: redact.sh <file>}
 values=$(mktemp)
 trap 'rm -f "$values"' EXIT
 {
-  printf '%s\n' "${CONFIG:-}" | sed -n 's/^[^#=]*=[[:space:]]*//p'
   printf '%s' "${GOOGLE_SERVICES:-}" | grep -oE '"[^"]{20,}"' | tr -d '"' || true
   printf '%s\n' "${REDACT_VALUES:-}"
 } | awk 'length($0) >= 8' | sort -u > "$values"

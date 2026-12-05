@@ -193,7 +193,6 @@ jobs:
         uses: deniotokiari/github-contribution-calendar/.github/actions/setup-android-env@main
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
-          local-properties: ${{ secrets.CONFIG }}
 
       - name: Fix with Claude
         id: claude
@@ -242,7 +241,6 @@ jobs:
         with:
           execution-file: ${{ steps.claude.outputs.execution_file }}
           name: fix
-          config: ${{ secrets.CONFIG }}
           google-services: ${{ secrets.GOOGLE_SERVICES }}
           redact-values: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 

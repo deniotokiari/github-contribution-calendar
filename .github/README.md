@@ -16,8 +16,16 @@
 | `release.yml` | Manual | Runs CI on main HEAD (skipped when `build` and `unit-tests` already passed on that commit), writes release notes in a read-only job (Claude, or your input), builds a signed bundle, uploads to Google Play, then tags `versionName` and bumps the patch version on main |
 | `lint.yml` (**Lint automation**) | PRs and pushes to `main` that change `.github/` | `actionlint` (with shellcheck on `run:` blocks), shellcheck on `.github/scripts/` (tests included), the judge's decision tests, Python syntax check. Not a required check |
 
-Environment setup (config files from secrets, JDK 17, Android SDK, Gradle cache) lives in one composite
-action, `.github/actions/setup-android-env`, used by every workflow that runs Gradle.
+Environment setup (`google-services.json` from its secret, JDK 17, Android SDK, Gradle cache) lives in one
+composite action, `.github/actions/setup-android-env`, used by every workflow that runs Gradle. CI writes no
+`local.properties`: the SDK comes from `ANDROID_HOME`, and the app reads the GitHub token from Remote Config
+at runtime, so no build input is secret.
+
+**Gradle cache.** Only runs on main save the Actions cache (Gradle home, including the build cache);
+PR runs, forks included, restore it read-only and get `FROM-CACHE` task hits. The release job doesn't
+save it (`cache-read-only: "true"`), so the R8 mapping file never reaches a cache PRs can restore. The
+configuration cache isn't saved: setup-gradle needs a `cache-encryption-key` secret for it, and the release
+job's entries would hold the signing passwords, for a few seconds of configuration time.
 
 **What runs from main, not from the PR.** The Claude App token can't push `.github/workflows/`, but it
 can push `.github/scripts/` and `.github/actions/`. So jobs that hold a write token never run those from
@@ -97,7 +105,7 @@ PRs, except Claude's PRs (`claude[bot]`) and Dependabot's, which get checks and 
 ## Fork PRs
 
 Forks don't get secrets. `build` and `unit-tests` still run, using `ci/placeholder-google-services.json`
-and an empty GitHub token, which is enough to compile and run unit tests. The review and the test report
+which is enough to compile and run unit tests. The review and the test report
 check are skipped. `release.yml` sets `require-config`, so a release fails rather than use placeholders.
 
 ## Dependabot
@@ -105,7 +113,7 @@ check are skipped. `release.yml` sets `require-config`, so a release fails rathe
 [`dependabot.yml`](dependabot.yml) opens update PRs every Monday: one grouped PR for all Gradle minor and
 patch updates (version catalog and Gradle wrapper), one PR per major update, and one grouped PR for
 GitHub Actions (workflows and the composite action). Runs started by Dependabot get the **Dependabot
-secrets** (a separate store), not the Actions secrets: `CONFIG`, `GOOGLE_SERVICES` and
+secrets** (a separate store), not the Actions secrets: `GOOGLE_SERVICES` and
 `CLAUDE_CODE_OAUTH_TOKEN` must be added there too, or the build uses the placeholder config and the
 review can't run. The test report check is skipped for them.
 
@@ -121,7 +129,6 @@ bumped. A red CI on a Dependabot PR usually means that, not a broken library.
 | Secret | Used by | Content |
 |---|---|---|
 | `GOOGLE_SERVICES` | all Gradle jobs | `app/google-services.json` |
-| `CONFIG` | all Gradle jobs | `local.properties` (no longer needs `github.*`; the app reads the token from Remote Config) |
 | `CLAUDE_CODE_OAUTH_TOKEN` | review, `claude.yml`, `claude-fix-ci.yml`, agent loop, release notes | Claude Code OAuth token |
 | `MERGE_TOKEN` | `agent-judge.yml` (merge, update branch) | Owner's fine-grained PAT: this repo only, Contents and Pull requests read/write. Events from it start workflows, so CI and `claude-fix-ci.yml` run on main after an auto-merge. The judge opens an issue 14 days before it expires |
 | `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` | `release.yml` | Upload keystore and its credentials |

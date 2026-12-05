@@ -17,10 +17,6 @@ inputs:
   name:
     description: Artifact name part, e.g. review, issue, fix, audit
     required: true
-  config:
-    description: local.properties content (the CONFIG secret); its values are redacted
-    required: false
-    default: ""
   google-services:
     description: google-services.json content (the GOOGLE_SERVICES secret); its long strings are redacted
     required: false
@@ -44,7 +40,6 @@ runs:
       env:
         FILE: ${{ inputs.execution-file }}
         NAME: ${{ inputs.name }}
-        CONFIG: ${{ inputs.config }}
         GOOGLE_SERVICES: ${{ inputs.google-services }}
         REDACT_VALUES: ${{ inputs.redact-values }}
       run: |

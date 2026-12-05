@@ -141,7 +141,6 @@ jobs:
         with:
           execution-file: ${{ steps.claude.outputs.execution_file }}
           name: audit
-          config: ${{ secrets.CONFIG }}
           google-services: ${{ secrets.GOOGLE_SERVICES }}
           redact-values: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
