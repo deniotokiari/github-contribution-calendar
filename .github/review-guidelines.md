@@ -4,6 +4,12 @@ The Claude review in `.github/workflows/ci.yml` follows this file. Edit it to ch
 looks for; no workflow change needed. Project facts (architecture, brand rule, build setup) are in
 `CLAUDE.md`.
 
+Your result also drives the agent loop: blocker and should-fix findings become review threads that
+block an automatic merge until they're resolved, and a High risk stops the merge for the owner. The
+judge raises risk to High on its own for paths it can recognize (workflows, manifest, R8 rules,
+build-logic, Gradle wrapper, GraphQL, version/signing lines, Dependabot majors); the rest of the
+rubric is yours to apply.
+
 ## Severity
 
 - **blocker**: will break users, data, the release or the brand rule. Must be fixed before merge.

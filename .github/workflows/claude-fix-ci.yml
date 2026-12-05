@@ -172,6 +172,11 @@ jobs:
                `gh pr list --label ${{ env.WARNINGS_LABEL }} --state open` and
                `gh issue list --label ${{ env.WARNINGS_LABEL }} --state open`, read the
                ones that look related, and leave out any problem they already cover.
+               Also run `gh pr list --label ${{ env.WARNINGS_LABEL }} --state merged --limit 10`
+               and read the ones merged in the last 7 days: if one of them was meant to fix a
+               problem that is still in this log, the fix didn't hold. Don't open another PR
+               for it (the agent loop could merge PRs like that forever); put it in the
+               needs-a-human group, linking the merged PR.
                If nothing is left, stop without changing anything.
             3. Sort each remaining problem into one of two groups:
                - Fixable: you can fix it in code or build scripts with a small, safe

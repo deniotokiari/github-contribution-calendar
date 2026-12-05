@@ -1,0 +1,66 @@
+name: Agent judge
+
+# Agent loop, step 3: after CI (build, unit-tests, review) finishes on an in-scope PR, decide by
+# plain rules whether to merge it, start a fix round (agent-pr-fix.yml), or hand it to the owner.
+# The rules are in .github/scripts/agent-judge.sh. Overview: .github/README.md ("Agent loop").
+#
+# workflow_run always runs this file as it is on main, so a PR can't change the job that holds
+# MERGE_TOKEN. The job checks out main's scripts only and never runs PR code.
+#
+# Re-run by hand: gh workflow run agent-judge.yml -f pr=<n> [-f force=true]
+
+on:
+  workflow_run:
+    workflows: [ CI ]
+    types: [ completed ]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR number
+        required: true
+        type: string
+      force:
+        description: Decide again even if this review result was already acted on
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: agent-judge-${{ inputs.pr || github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  judge:
+    if: |
+      contains(fromJSON('["comment","fix","merge"]'), vars.AGENT_LOOP_MODE) &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.conclusion != 'cancelled' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      actions: write   # download the review artifact, re-run flaky jobs, dispatch the fix agent
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Judge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGE_TOKEN: ${{ secrets.MERGE_TOKEN }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          MODE: ${{ vars.AGENT_LOOP_MODE }}
+          FORCE: ${{ inputs.force || 'false' }}
+          PR: ${{ inputs.pr || github.event.workflow_run.pull_requests[0].number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: .github/scripts/agent-judge.sh "$PR"
