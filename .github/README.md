@@ -1,124 +1,47 @@
-# GitHub Actions CI Setup
-
-This directory contains GitHub Actions workflows for continuous integration of the GitHub Contribution Calendar Android app.
+# GitHub Actions
 
 ## Workflows
 
-### 1. `build.yml` - Build Android App
-- **Triggers**: Push to main
-- **Actions**: Builds the Android app
-- **Notifications**: GitHub Actions UI notifications
+| Workflow | Trigger | What it does |
+|---|---|---|
+| `ci.yml` (**CI**) | PRs, push to `main`, called by `release.yml` | `build` (`assembleDebug`) and `unit-tests` (`testDebugUnitTest`) in parallel; on PRs from this repo, a `review` job runs Claude after them |
+| `claude-fix-ci.yml` | CI finished on `main`, or manual | Failure: Claude fixes it in a PR or opens an issue. Success with warnings: fixes what it can, opens issues for the rest |
+| `claude.yml` | `@claude` in issues, PR comments, reviews | Claude answers, investigates or opens a fix PR |
+| `release.yml` | Manual | Runs CI on main HEAD, tags `versionName`, builds a signed bundle, uploads to Google Play, bumps the patch version |
 
-### 2. `test.yml` - Run Unit Tests
-- **Triggers**: Push to main
-- **Actions**: Runs unit tests, generates test reports
-- **Notifications**: GitHub Actions UI notifications
+Environment setup (config files from secrets, JDK 17, Android SDK, Gradle cache) lives in one composite
+action, `.github/actions/setup-android-env`, used by every workflow that runs Gradle.
 
-## Required GitHub Secrets
+## Required checks
 
-To enable the workflows, you need to configure the following secrets in your GitHub repository:
+`main` has a ruleset that requires `build` and `unit-tests` to pass before a PR can merge. Admins and
+GitHub Actions (the release version bump) can still push to `main` directly.
 
-### Setting up GitHub Secrets
+## PR review
 
-1. Go to your GitHub repository
-2. Click on **Settings** tab
-3. In the left sidebar, click **Secrets and variables** → **Actions**
-4. Click **New repository secret** and add the following:
+The `review` job posts one **Claude review** comment per PR and edits it on every push:
+summary, risk level (Low/Medium/High) with reasons, CI result, and findings grouped by Kotlin,
+Android/Compose/Glance, architecture and tests. Specific problems also get inline comments.
 
-#### Required Secrets:
+What it checks and how it rates risk is in [`review-guidelines.md`](review-guidelines.md). Edit that file
+to change the review; the workflow doesn't need to change. It's skipped for draft PRs and fork PRs.
 
-| Secret Name | Description | Example |
-|-------------|-------------|---------|
-| `GOOGLE_SERVICES` | Complete content of google-services.json file | `{"project_info": {...}}` |
-| `CONFIG` | Complete content of local.properties file | `sdk.dir=/path/to/sdk` |
+## Fork PRs
 
-### How to Get the Secret Values:
+Forks don't get secrets. `build` and `unit-tests` still run, using `ci/placeholder-google-services.json`
+and an empty GitHub token, which is enough to compile and run unit tests. The review and the test report
+check are skipped. `release.yml` sets `require-config`, so a release fails rather than use placeholders.
 
-#### For `GOOGLE_SERVICES`:
-Copy the entire content of your `app/google-services.json` file and paste it as the secret value.
+## Secrets
 
-#### For `CONFIG`:
-Copy the entire content of your `local.properties` file and paste it as the secret value.
+| Secret | Used by | Content |
+|---|---|---|
+| `GOOGLE_SERVICES` | all Gradle jobs | `app/google-services.json` |
+| `CONFIG` | all Gradle jobs | `local.properties` (`github.token`, `github.url`) |
+| `CLAUDE_CODE_OAUTH_TOKEN` | review, `claude.yml`, `claude-fix-ci.yml`, release notes | Claude Code OAuth token |
+| `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` | `release.yml` | Upload keystore and its credentials |
+| `PLAY_SERVICE_ACCOUNT_JSON` | `release.yml` | Google Play service account key |
 
-## Workflow Features
+## Debugging
 
-### ✅ What Each Workflow Does:
-
-#### Build Workflow (`build.yml`)
-- ✅ Checks out code
-- ✅ Sets up Google Services (from secret)
-- ✅ Sets up Local Properties (from secret)
-- ✅ Sets up JDK 17 and Android SDK
-- ✅ Caches Gradle dependencies
-- ✅ Builds debug APK
-- ✅ Uploads build artifacts
-- ✅ Provides GitHub Actions UI notifications
-
-#### Test Workflow (`test.yml`)
-- ✅ Checks out code
-- ✅ Sets up Google Services (from secret)
-- ✅ Sets up Local Properties (from secret)
-- ✅ Sets up JDK 17 and Android SDK
-- ✅ Caches Gradle dependencies
-- ✅ Runs unit tests (83 tests)
-- ✅ Generates test reports
-- ✅ Uploads test results
-- ✅ Publishes test results
-- ✅ Provides GitHub Actions UI notifications
-
-### 📊 Test Coverage
-
-The workflows will run **83 unit tests** covering:
-- Core business logic (Result monad, extensions)
-- Data models (value classes, serialization)
-- Domain models (entities, error handling)
-- Analytics (user interaction tracking)
-- Use cases (business logic)
-
-### 📧 GitHub Actions Notifications
-
-You'll receive notifications in the GitHub Actions UI for:
-- ✅ **Success**: Build/test completion with links to results
-- ❌ **Failure**: Build/test failure with error details and logs
-- 📎 **Artifacts**: Links to download build outputs and test reports
-
-### 🚀 Performance
-
-- **Caching**: Gradle dependencies are cached for faster builds
-- **Parallel**: Tests and build run in the same job for efficiency
-- **Artifacts**: Build outputs and test reports are preserved for 7 days
-
-## Usage
-
-### Automatic Triggers
-- **Push to main**: All workflows run automatically
-- **Pull requests**: All workflows run for validation
-
-### Manual Triggers
-You can also trigger workflows manually:
-1. Go to **Actions** tab in your repository
-2. Select the workflow you want to run
-3. Click **Run workflow**
-
-### Monitoring
-- View workflow runs in the **Actions** tab
-- Check GitHub Actions notifications for status updates
-- Download artifacts from completed runs
-
-## Troubleshooting
-
-### Common Issues:
-
-1. **Build fails**: Check Android SDK setup and dependencies
-2. **Tests fail**: Review test logs in the Actions tab
-3. **Gradle cache issues**: Clear cache by updating the cache key
-4. **Secrets not found**: Ensure `GOOGLE_SERVICES` and `CONFIG` secrets are configured
-5. **Google Services error**: Verify the `GOOGLE_SERVICES` secret contains valid JSON
-6. **Local Properties error**: Verify the `CONFIG` secret contains valid properties
-7. **"Resource not accessible by integration"**: This is fixed by the permissions in the workflow files
-
-### Getting Help:
-- Check the Actions tab for detailed logs
-- Review the test reports in artifacts
-- Check the workflow files for configuration details
-- Verify all required secrets are configured in repository settings
+`gh run list` and `gh run view <run-id> --log-failed`. Logs need auth.

@@ -1,0 +1,88 @@
+# PR review guidelines
+
+The Claude review in `.github/workflows/ci.yml` follows this file. Edit it to change what the review
+looks for; no workflow change needed. Project facts (architecture, brand rule, build setup) are in
+`CLAUDE.md`.
+
+## Severity
+
+- **blocker**: will break users, data, the release or the brand rule. Must be fixed before merge.
+- **should-fix**: a real defect or a design problem that will cost later. Fix now unless there's a reason.
+- **consider**: a worthwhile improvement; fine to skip.
+
+Don't raise formatting, naming taste or anything a formatter would fix.
+
+## Risk rubric
+
+- **Low**: docs, tests, refactors with no behavior change and good test coverage, isolated UI tweaks.
+- **Medium**: new behavior in one layer, dependency minor/patch bumps, new screens, changes to error
+  handling, anything without tests that touches data or domain code.
+- **High**: anything on this list:
+  - Widget state vs DataStore drift: Glance widget state (`AppWidget.*_KEY`) and the DataStores are two
+    copies; a change that updates one but not the other.
+  - DataStore key or format changes (`"<userName>:<widgetId>"`, serialized config/colors) without a
+    migration: existing installs lose widgets or crash on upgrade.
+  - WorkManager: unique periodic work name, policy, interval or constraints; workers that can't be built
+    by Koin's `workManagerFactory()`.
+  - GraphQL query, schema or Remote Config keys (`years`, `repeat_interval`, `support_email`) and their
+    defaults.
+  - R8/ProGuard and kotlinx.serialization: classes that need keep rules, renamed serialized fields.
+  - Manifest: permissions, exported components, receivers, initializers.
+  - Background work, network or wakeups that cost battery or data.
+  - Major dependency upgrades, Gradle/AGP/Kotlin version changes, build-logic changes.
+  - Release signing, `versionCode`/`versionName`, CI workflows.
+  - Anything users see that could break the brand rule.
+
+## Kotlin
+
+- Null safety: no `!!` on values that can be null at runtime; no platform types leaking.
+- Prefer immutable data (`val`, read-only collections, `data class`/`value class`) and exhaustive `when`
+  over sealed types.
+- No swallowed exceptions; `runCatching` must not hide `CancellationException` in suspend code.
+- Extension functions and scope functions used for clarity, not cleverness.
+
+## Coroutines and Flow
+
+- Structured concurrency: no `GlobalScope`, no unscoped `CoroutineScope()`; ViewModels use
+  `viewModelScope`, workers use `CoroutineWorker`.
+- Dispatchers: blocking IO off the main thread; dispatchers injected where tests need control.
+- Flows collected lifecycle-aware in UI (`collectAsStateWithLifecycle`); `stateIn`/`shareIn` with a
+  sensible `SharingStarted`.
+- Cancellation respected; no `runBlocking` in app code.
+
+## Android, Compose and Glance
+
+- Compose: state hoisted, stable parameters, no work or allocation in composition that belongs in
+  `remember`/ViewModel, side effects in the right effect API, previews still compile.
+- Lifecycle and configuration changes: state survives rotation/process death where users would expect it.
+- Glance: widget updates go through the widget state and trigger a re-render; sizes, empty and error
+  states handled; no heavy work in `provideGlance`.
+- Strings in resources, not hardcoded; content descriptions for icons; dark theme (API colors are the
+  light palette only, see CLAUDE.md).
+- No context or view leaks (activities held in singletons, Koin `single` holding an Activity).
+
+## Architecture and patterns
+
+- Layers: UI → domain (use cases) → data. UI doesn't call data sources; domain doesn't import Android or
+  data types.
+- Errors: no exceptions across layers. Data returns `Result<V, DataError>` via `runCatching { }.fold(…)`;
+  domain maps to `DomainError`; chain with `flatMap`/`mapSuccess`/`mapFailure`/`fold`.
+- Use cases implement `UseCase`/`FlowUseCase`, do one thing, and are registered in `domainModule`.
+- Koin: new classes wired in the right module (`appModule`, `dataModule`, `domainModule`, `workModule`,
+  `uiModule`), correct scope (`single` vs `factory`), ViewModels via `viewModelOf`.
+- SOLID and DRY within reason: a class with one reason to change, dependencies on abstractions where tests
+  need them, no copy-paste of logic that already exists. Don't push abstraction the change doesn't need.
+- Logging through `core.misc.Logger`, never `println`/`Log` directly.
+
+## Tests
+
+- New or changed behavior in domain/data code has unit tests (JUnit4, MockK, Turbine, coroutines-test).
+- Tests check behavior, not implementation details; one reason to fail each.
+- Tests aren't weakened, skipped or deleted to make CI pass.
+- Coroutine tests use `runTest` and test dispatchers, no real delays.
+
+## Out of scope
+
+- Code the PR didn't change, unless the change makes it wrong.
+- The vendored `androidx/compose/material3/pullrefresh/` package.
+- Generated Apollo code.

@@ -1,6 +1,6 @@
 name: Claude CI Fix
 
-# After Build or Unit Tests finish on main, Claude reads the run's log.
+# After CI finishes on main, Claude reads the run's log.
 # - Failed run: fix the cause on a new branch and open a PR.
 # - Successful run with warnings: fix what it can in one PR, and open an issue
 #   for each warning that needs a human (workflow edits, product decisions...).
@@ -8,8 +8,9 @@ name: Claude CI Fix
 
 on:
   workflow_run:
-    workflows: [ "Build Android App", "Run Unit Tests" ]
+    workflows: [ "CI" ]
     types: [ completed ]
+    branches: [ main ]
   workflow_dispatch:
     inputs:
       run_id:
@@ -26,9 +27,14 @@ concurrency:
 
 jobs:
   fix:
+    # Only CI runs from pushes to this repo's main. CI also runs on PRs (forks
+    # included), and a workflow_run job gets secrets and a write token, so a
+    # fork PR from its own `main` branch must never get here.
     if: |
       github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.head_branch == 'main' &&
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_branch == 'main' &&
        (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'success'))
     runs-on: ubuntu-latest
     permissions:
@@ -103,36 +109,13 @@ jobs:
             echo "MODE=none" >> "$GITHUB_ENV"
           fi
 
-      # Same setup as build.yml so Claude can reproduce and verify with Gradle.
-      - name: Setup Google Services
+      # Same environment as ci.yml so Claude can reproduce and verify with Gradle.
+      - name: Set up Android build environment
         if: env.MODE != 'none'
-        run: echo '${{ secrets.GOOGLE_SERVICES }}' > app/google-services.json
-
-      - name: Setup Local Properties
-        if: env.MODE != 'none'
-        run: echo '${{ secrets.CONFIG }}' > local.properties
-
-      - name: Set up JDK 17
-        if: env.MODE != 'none'
-        uses: actions/setup-java@v6
+        uses: ./.github/actions/setup-android-env
         with:
-          java-version: '17'
-          distribution: 'temurin'
-
-      - name: Setup Android SDK
-        if: env.MODE != 'none'
-        uses: android-actions/setup-android@v4
-
-      - name: Cache Gradle packages
-        if: env.MODE != 'none'
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-
+          google-services: ${{ secrets.GOOGLE_SERVICES }}
+          local-properties: ${{ secrets.CONFIG }}
 
       - name: Fix failure with Claude
         if: env.MODE == 'failure'

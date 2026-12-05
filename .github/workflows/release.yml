@@ -51,9 +51,9 @@ jobs:
           echo "version_code=$code" >> "$GITHUB_OUTPUT"
           echo "Releasing $name ($code) from $(git rev-parse HEAD)"
 
-  test:
+  ci:
     needs: prepare
-    uses: ./.github/workflows/test.yml
+    uses: ./.github/workflows/ci.yml
     with:
       ref: ${{ needs.prepare.outputs.sha }}
     secrets: inherit
@@ -61,17 +61,13 @@ jobs:
       contents: read
       checks: write
       pull-requests: write
-
-  build:
-    needs: prepare
-    uses: ./.github/workflows/build.yml
-    with:
-      ref: ${{ needs.prepare.outputs.sha }}
-    secrets: inherit
+      issues: write
+      actions: read
+      id-token: write
 
   release:
     name: Tag, sign and upload to Google Play
-    needs: [ prepare, test, build ]
+    needs: [ prepare, ci ]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -154,12 +150,6 @@ jobs:
           printf '%s' "$NOTES" | head -c 500 > whatsnew/whatsnew-en-US
           echo "--- whatsnew-en-US ---"; cat whatsnew/whatsnew-en-US
 
-      - name: Setup Google Services
-        run: echo '${{ secrets.GOOGLE_SERVICES }}' > app/google-services.json
-
-      - name: Setup Local Properties
-        run: echo '${{ secrets.CONFIG }}' > local.properties
-
       - name: Decode keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
@@ -168,24 +158,11 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
           echo "RELEASE_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v6
+      - uses: ./.github/actions/setup-android-env
         with:
-          java-version: '17'
-          distribution: 'temurin'
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
-
-      - name: Cache Gradle packages
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-
+          google-services: ${{ secrets.GOOGLE_SERVICES }}
+          local-properties: ${{ secrets.CONFIG }}
+          require-config: "true"
 
       - name: Build signed release bundle
         env:
@@ -193,9 +170,8 @@ jobs:
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
-          chmod +x ./gradlew
           ./gradlew :app:bundleRelease
-          jarsigner -verify app/build/outputs/bundle/release/app-release.aab | grep -q "^jar verified" \
+          grep -q "^jar verified" <<< "$(jarsigner -verify app/build/outputs/bundle/release/app-release.aab)" \
             || { echo "::error::AAB is not signed"; exit 1; }
 
       - name: Upload bundle artifact
