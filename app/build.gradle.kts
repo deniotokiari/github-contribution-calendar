@@ -47,6 +47,7 @@ dependencies {
     implementation(libs.firebase.config)
     implementation(libs.firebase.crashlytics)
     implementation(libs.kotlin.serialization)
+    implementation(libs.kotlinx.coroutines.android)
     implementation(libs.lifecycle.runtime.ktx)
     implementation(libs.material3)
     implementation(libs.navigation.compose)
