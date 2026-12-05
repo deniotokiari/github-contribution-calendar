@@ -33,7 +33,7 @@ class AppAnalyticsTest {
     }
 
     @Test
-    fun `given a configuration, when trackWidgetConfigUpdate, then widget_update is sent with the user and config`() {
+    fun `given a configuration, when trackWidgetConfigUpdate, then widget_update is sent with the user and config as ints`() {
         // Given
         val config = WidgetConfiguration(padding = Padding(5), opacity = Opacity(80), blockSize = BlockSize(30))
 
@@ -46,9 +46,9 @@ class AppAnalyticsTest {
                 "widget_update",
                 mapOf(
                     "user" to "octo",
-                    "block_size" to config.blockSize,
-                    "padding" to config.padding,
-                    "opacity" to config.opacity,
+                    "block_size" to 30,
+                    "padding" to 5,
+                    "opacity" to 80,
                 ),
             )
         }

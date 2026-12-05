@@ -54,9 +54,8 @@ class FirebaseAnalyticsImplTest {
     }
 
     @Test
-    fun `given a value class value, when track, then it is silently dropped`() {
-        // BUG #21: widget_update sends BlockSize/Padding/Opacity, which no branch handles.
-        // Expect putInt("block_size", 30) once fixed.
+    fun `given a value of an unsupported type, when track, then it is dropped and the event is still logged`() {
+        // Callers must unwrap value classes (see AppAnalytics.trackWidgetConfigUpdate, #21).
 
         // When
         analytics.track("widget_update", mapOf("block_size" to BlockSize(30)))

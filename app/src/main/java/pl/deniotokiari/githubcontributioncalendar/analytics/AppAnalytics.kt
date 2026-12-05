@@ -18,9 +18,9 @@ class AppAnalytics(
             "widget_update",
             mapOf(
                 "user" to userName,
-                "block_size" to config.blockSize,
-                "padding" to config.padding,
-                "opacity" to config.opacity
+                "block_size" to config.blockSize.value,
+                "padding" to config.padding.value,
+                "opacity" to config.opacity.value
             )
         )
     }
