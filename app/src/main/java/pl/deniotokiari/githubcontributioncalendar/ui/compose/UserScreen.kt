@@ -158,9 +158,12 @@ private fun ConfigSlider(
     Slider(
         state = state,
         onValueChange = {
+            // Compare with the state, not the captured value: the state is always current,
+            // the captured value can lag a frame behind during a fast drag.
+            val oldValue = state.value.roundToInt()
             state.value = it
             val newValue = it.roundToInt()
-            if (newValue != value) onValueChange(newValue)
+            if (newValue != oldValue) onValueChange(newValue)
         }
     )
 }
