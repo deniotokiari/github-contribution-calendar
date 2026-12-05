@@ -50,3 +50,8 @@ Questions or ideas? Use "Contact via email" in the app.
 - App icon: `out/icon-512.png`
 - Feature graphic: `out/feature-graphic.png`
 - Phone screenshots: `out/screenshot-*.png` (captions in `screens/captions.json`)
+
+## Privacy policy
+
+URL for Play Console: https://deniotokiari.github.io/commit-grid-widget/privacy-policy
+Source: `privacy-policy.md` (published from the repo deniotokiari/commit-grid-widget).
