@@ -58,6 +58,10 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || 'main' }}
           fetch-depth: 0
+          # Don't leave this job's GITHUB_TOKEN in the git config: the Claude step's git would
+          # push with it (github-actions[bot], whose PR runs need approval) instead of the
+          # Claude App token, and the code it runs could read it.
+          persist-credentials: false
 
       # Sets MODE to failure, warnings or none. Steps below are skipped for none,
       # so a clean successful run costs no Claude call.
