@@ -25,6 +25,8 @@ concurrency:
   group: claude-fix-ci-${{ github.event.workflow_run.conclusion == 'success' && 'warnings' || github.event.workflow_run.head_sha || inputs.run_id }}
   cancel-in-progress: false
 
+permissions: {}
+
 jobs:
   fix:
     # Only CI runs from pushes to this repo's main. CI also runs on PRs (forks
@@ -37,6 +39,7 @@ jobs:
        github.event.workflow_run.head_branch == 'main' &&
        (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'success'))
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: write
       pull-requests: write

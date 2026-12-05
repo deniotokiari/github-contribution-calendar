@@ -25,6 +25,7 @@ jobs:
       ((github.event.action == 'opened' && github.event.issue.user.login == github.repository_owner) ||
        (github.event.action == 'labeled' && github.event.label.name == 'auto-fix' && github.event.sender.login == github.repository_owner))
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: write
       pull-requests: write
