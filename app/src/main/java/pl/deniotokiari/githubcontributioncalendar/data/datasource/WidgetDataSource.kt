@@ -3,7 +3,6 @@ package pl.deniotokiari.githubcontributioncalendar.data.datasource
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.glance.GlanceId
-import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.appwidget.updateAll
@@ -19,11 +18,11 @@ import pl.deniotokiari.githubcontributioncalendar.ui.widget.AppWidget
 
 class WidgetDataSource(
     private val context: Context,
-    private val glanceAppWidgetManager: GlanceAppWidgetManager,
+    private val glanceIdProvider: GlanceIdProvider,
     private val widget: AppWidget
 ) {
     suspend fun getGlanceId(widgetId: WidgetId): Result<GlanceId, DataError> = runCatching {
-        glanceAppWidgetManager.getGlanceIds(widget::class.java).forEach { id ->
+        glanceIdProvider.getGlanceIds().forEach { id ->
             val preferences = widget.getAppWidgetState<Preferences>(context, id)
 
             if (preferences[AppWidget.WIDGET_ID_KEY] == widgetId.value) {
@@ -31,7 +30,7 @@ class WidgetDataSource(
             }
         }
 
-        glanceAppWidgetManager.getGlanceIdBy(widgetId.value)
+        glanceIdProvider.getGlanceIdBy(widgetId.value)
     }.fold(
         onSuccess = { it.success() },
         onFailure = { it.asFailed(::DataError) }
@@ -70,7 +69,7 @@ class WidgetDataSource(
     )
 
     suspend fun getAllGlanceIds(): Result<List<GlanceId>, DataError> = runCatching {
-        glanceAppWidgetManager.getGlanceIds(widget::class.java)
+        glanceIdProvider.getGlanceIds()
     }.fold(
         onSuccess = { it.success() },
         onFailure = { it.asFailed(::DataError) }
