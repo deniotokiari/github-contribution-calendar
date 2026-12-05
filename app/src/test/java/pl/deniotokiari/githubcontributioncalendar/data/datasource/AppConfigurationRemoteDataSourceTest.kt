@@ -10,16 +10,33 @@ import org.junit.Test
 
 class AppConfigurationRemoteDataSourceTest {
 
-    @Test
-    fun `registers in-app defaults so a first widget has data before the fetch lands`() {
-        val defaults = slot<Map<String, Any>>()
-        val remoteConfig = mockk<FirebaseRemoteConfig>(relaxed = true)
-        every { remoteConfig.setDefaultsAsync(capture(defaults)) } returns mockk(relaxed = true)
+    private val defaults = slot<Map<String, Any>>()
+    private val remoteConfig = mockk<FirebaseRemoteConfig>(relaxed = true) {
+        every { setDefaultsAsync(capture(defaults)) } returns mockk(relaxed = true)
+    }
 
+    @Test
+    fun `given a new data source, when created, then in-app defaults are registered and a fetch starts`() {
+        // When
         AppConfigurationRemoteDataSource(remoteConfig)
 
-        verify { remoteConfig.setDefaultsAsync(any<Map<String, Any>>()) }
+        // Then
         assertEquals(1L, defaults.captured["years"])
         assertEquals(6L, defaults.captured["repeat_interval"])
+        verify { remoteConfig.fetchAndActivate() }
+    }
+
+    @Test
+    fun `given remote values, when read, then each getter returns its key`() {
+        // Given
+        every { remoteConfig.getLong("years") } returns 3L
+        every { remoteConfig.getLong("repeat_interval") } returns 12L
+        every { remoteConfig.getString("support_email") } returns "support@example.com"
+        val dataSource = AppConfigurationRemoteDataSource(remoteConfig)
+
+        // Then
+        assertEquals(3, dataSource.getYears())
+        assertEquals(12L, dataSource.getRepeatInterval())
+        assertEquals("support@example.com", dataSource.getSupportEmail())
     }
 }

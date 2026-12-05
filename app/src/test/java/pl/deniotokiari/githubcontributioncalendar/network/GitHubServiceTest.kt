@@ -27,46 +27,57 @@ class GitHubServiceTest {
     private val range = LocalDateTime.of(2026, 1, 1, 0, 0) to LocalDateTime.of(2026, 12, 5, 0, 0)
 
     @Test
-    fun `contribution days are flattened into one color list across weeks`() = runTest {
+    fun `given a calendar with several weeks, when queried, then days are flattened into one color list`() = runTest {
+        // Given
         val dataSource = dataSourceRespondingWith { it.data(data(listOf("#a1", "#a2"), listOf("#b1"))) }
 
+        // When
         val result = dataSource.getUserContributions(UserName("someone"), listOf(range))
 
+        // Then
         assertEquals(Success(Contributions(listOf("#a1", "#a2", "#b1"))), result)
     }
 
     @Test
-    fun `partial data with errors is still used`() = runTest {
+    fun `given partial data with errors, when queried, then the data is still used`() = runTest {
+        // Given
         val dataSource = dataSourceRespondingWith {
             it.data(data(listOf("#a1")))
                 .errors(listOf(Error.Builder("Something was partially unavailable").build()))
         }
 
+        // When
         val result = dataSource.getUserContributions(UserName("someone"), listOf(range))
 
+        // Then
         assertEquals(Success(Contributions(listOf("#a1"))), result)
     }
 
     @Test
-    fun `network failure reaches the data source as a DataError with the real exception`() = runTest {
+    fun `given a network failure, when queried, then a DataError carries the real exception`() = runTest {
         val failure = ApolloNetworkException("connection reset")
         val dataSource = dataSourceRespondingWith { it.exception(failure) }
 
+        // When
         val result = dataSource.getUserContributions(UserName("someone"), listOf(range))
 
+        // Then
         assertTrue(result is Failed<*>)
         val throwable = ((result as Failed<*>).value as DataError).throwable
         assertTrue("got $throwable", throwable === failure)
     }
 
     @Test
-    fun `errors-only response reaches the data source as a DataError`() = runTest {
+    fun `given an errors-only response, when queried, then a DataError carries the GraphQL error`() = runTest {
+        // Given
         val dataSource = dataSourceRespondingWith {
             it.errors(listOf(Error.Builder("Could not resolve to a User").build()))
         }
 
+        // When
         val result = dataSource.getUserContributions(UserName("someone"), listOf(range))
 
+        // Then
         assertTrue(result is Failed<*>)
         val throwable = ((result as Failed<*>).value as DataError).throwable
         assertTrue("got $throwable", throwable is IllegalStateException)
@@ -74,14 +85,17 @@ class GitHubServiceTest {
     }
 
     @Test
-    fun `unknown user reports the GraphQL error`() = runTest {
+    fun `given an unknown user, when queried, then a DataError carries the GraphQL error`() = runTest {
+        // Given
         val dataSource = dataSourceRespondingWith {
             it.data(QueryUserContributionQuery.Data(user = null))
                 .errors(listOf(Error.Builder("Could not resolve to a User with the login of 'someone'.").build()))
         }
 
+        // When
         val result = dataSource.getUserContributions(UserName("someone"), listOf(range))
 
+        // Then
         assertTrue(result is Failed<*>)
         val throwable = ((result as Failed<*>).value as DataError).throwable
         assertTrue("got $throwable", throwable.message.orEmpty().contains("Could not resolve to a User"))

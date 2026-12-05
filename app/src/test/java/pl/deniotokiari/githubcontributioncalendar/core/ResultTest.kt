@@ -1,253 +1,149 @@
 package pl.deniotokiari.githubcontributioncalendar.core
 
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class ResultTest {
 
-    @Test
-    fun `success should create Success result`() {
-        // Given
-        val value = "test"
+    private val success: Result<Int, String> = 5.success()
+    private val failed: Result<Int, String> = "error".failed()
 
+    @Test
+    fun `given a Success, when folded, then the success branch is used`() {
         // When
-        val result = value.success()
+        val folded = success.fold(success = { "success: $it" }, failed = { "failed: $it" })
 
         // Then
-        assertEquals(value, result.value)
+        assertEquals("success: 5", folded)
     }
 
     @Test
-    fun `failed should create Failed result`() {
-        // Given
-        val error = "error"
-
+    fun `given a Failed, when folded, then the failed branch is used`() {
         // When
-        val result = error.failed()
-
-        // Then
-        assertEquals(error, result.value)
-    }
-
-    @Test
-    fun `fold should call success function for Success result`() {
-        // Given
-        val value = "test"
-        val result: Result<String, String> = value.success()
-
-        // When
-        val folded = result.fold(
-            success = { "success: $it" },
-            failed = { "failed: $it" }
-        )
-
-        // Then
-        assertEquals("success: test", folded)
-    }
-
-    @Test
-    fun `fold should call failed function for Failed result`() {
-        // Given
-        val error = "error"
-        val result: Result<String, String> = error.failed()
-
-        // When
-        val folded = result.fold(
-            success = { "success: $it" },
-            failed = { "failed: $it" }
-        )
+        val folded = failed.fold(success = { "success: $it" }, failed = { "failed: $it" })
 
         // Then
         assertEquals("failed: error", folded)
     }
 
     @Test
-    fun `flatMap should transform Success result`() {
-        // Given
-        val value = 5
-        val result: Result<Int, String> = value.success()
-
+    fun `given a Success, when flatMapped, then the next result is returned`() {
         // When
-        val mapped = result.flatMap { Success(it * 2) }
+        val result = success.flatMap { "next failed: $it".failed() }
 
         // Then
-        assertTrue(mapped is Success)
-        assertEquals(10, (mapped as Success).value)
+        assertEquals(Failed("next failed: 5"), result)
     }
 
     @Test
-    fun `flatMap should return Failed result unchanged`() {
-        // Given
-        val error = "error"
-        val result: Result<Int, String> = error.failed()
-
+    fun `given a Failed, when flatMapped, then next is not called and the error is kept`() {
         // When
-        val mapped = result.flatMap { Success(it * 2) }
+        val result = failed.flatMap<Int, String, Int> { error("next must not be called") }
 
         // Then
-        assertTrue(mapped is Failed)
-        assertEquals(error, (mapped as Failed).value)
+        assertEquals(Failed("error"), result)
     }
 
     @Test
-    fun `mapSuccess should transform Success result`() {
-        // Given
-        val value = 5
-        val result: Result<Int, String> = value.success()
-
+    fun `given a Success, when mapSuccess, then the value is transformed`() {
         // When
-        val mapped = result.mapSuccess { it * 2 }
+        val result = success.mapSuccess { it * 2 }
 
         // Then
-        assertTrue(mapped is Success)
-        assertEquals(10, (mapped as Success).value)
+        assertEquals(Success(10), result)
     }
 
     @Test
-    fun `mapSuccess should return Failed result unchanged`() {
-        // Given
-        val error = "error"
-        val result: Result<Int, String> = error.failed()
-
+    fun `given a Failed, when mapSuccess, then the block is not called and the error is kept`() {
         // When
-        val mapped = result.mapSuccess { it * 2 }
+        val result = failed.mapSuccess<Int, String, Int> { error("block must not be called") }
 
         // Then
-        assertTrue(mapped is Failed)
-        assertEquals(error, (mapped as Failed).value)
+        assertEquals(Failed("error"), result)
     }
 
     @Test
-    fun `mapFailure should transform Failed result`() {
-        // Given
-        val error = "error"
-        val result: Result<Int, String> = error.failed()
-
+    fun `given a Failed, when mapFailure, then the error is transformed`() {
         // When
-        val mapped = result.mapFailure { "transformed: $it" }
+        val result = failed.mapFailure { "transformed: $it" }
 
         // Then
-        assertTrue(mapped is Failed)
-        assertEquals("transformed: error", (mapped as Failed).value)
+        assertEquals(Failed("transformed: error"), result)
     }
 
     @Test
-    fun `mapFailure should return Success result unchanged`() {
-        // Given
-        val value = 5
-        val result: Result<Int, String> = value.success()
-
+    fun `given a Success, when mapFailure, then the block is not called and the value is kept`() {
         // When
-        val mapped = result.mapFailure { "transformed: $it" }
+        val result = success.mapFailure<Int, String, String> { error("block must not be called") }
 
         // Then
-        assertTrue(mapped is Success)
-        assertEquals(value, (mapped as Success).value)
+        assertEquals(Success(5), result)
     }
 
     @Test
-    fun `successOrNull should return value for Success result`() {
-        // Given
-        val value = "test"
-        val result: Result<String, String> = value.success()
-
-        // When
-        val extracted = result.successOrNull()
-
+    fun `given a Success, when successOrNull and failedOrNull, then value and null are returned`() {
         // Then
-        assertEquals(value, extracted)
+        assertEquals(5, success.successOrNull())
+        assertNull(success.failedOrNull())
     }
 
     @Test
-    fun `successOrNull should return null for Failed result`() {
-        // Given
-        val error = "error"
-        val result: Result<String, String> = error.failed()
-
-        // When
-        val extracted = result.successOrNull()
-
+    fun `given a Failed, when successOrNull and failedOrNull, then null and error are returned`() {
         // Then
-        assertNull(extracted)
+        assertNull(failed.successOrNull())
+        assertEquals("error", failed.failedOrNull())
     }
 
     @Test
-    fun `failedOrNull should return error for Failed result`() {
+    fun `given two Successes, when combined, then transform receives both values`() {
         // Given
-        val error = "error"
-        val result: Result<String, String> = error.failed()
+        val other: Result<String, String> = "test".success()
 
         // When
-        val extracted = result.failedOrNull()
+        val combined = combineResult(success, other) { num, str -> "$str: $num" }
 
         // Then
-        assertEquals(error, extracted)
+        assertEquals(Success("test: 5"), combined)
     }
 
     @Test
-    fun `failedOrNull should return null for Success result`() {
-        // Given
-        val value = "test"
-        val result: Result<String, String> = value.success()
-
+    fun `given the first result Failed, when combined, then its error is returned`() {
         // When
-        val extracted = result.failedOrNull()
+        val combined = combineResult(failed, "test".success()) { num, str -> "$str: $num" }
 
         // Then
-        assertNull(extracted)
+        assertEquals(Failed("error"), combined)
     }
 
     @Test
-    fun `combineResult should combine two Success results`() {
-        // Given
-        val result1: Result<Int, String> = 5.success()
-        val result2: Result<String, String> = "test".success()
-
+    fun `given the second result Failed, when combined, then its error is returned`() {
         // When
-        val combined = combineResult(result1, result2) { num, str -> "$str: $num" }
+        val combined = combineResult(success, "error2".failed()) { num, str -> "$str: $num" }
 
         // Then
-        assertTrue(combined is Success)
-        assertEquals("test: 5", (combined as Success).value)
+        assertEquals(Failed("error2"), combined)
     }
 
     @Test
-    fun `combineResult should return Failed if first result is Failed`() {
-        // Given
-        val result1: Result<Int, String> = "error1".failed()
-        val result2: Result<String, String> = "test".success()
-
+    fun `given both results Failed, when combined, then the first error wins`() {
         // When
-        val combined = combineResult(result1, result2) { num, str -> "$str: $num" }
+        val combined = combineResult(failed, "error2".failed()) { num: Int, str: String -> "$str: $num" }
 
         // Then
-        assertTrue(combined is Failed)
-        assertEquals("error1", (combined as Failed).value)
+        assertEquals(Failed("error"), combined)
     }
 
     @Test
-    fun `combineResult should return Failed if second result is Failed`() {
-        // Given
-        val result1: Result<Int, String> = 5.success()
-        val result2: Result<String, String> = "error2".failed()
-
-        // When
-        val combined = combineResult(result1, result2) { num, str -> "$str: $num" }
-
-        // Then
-        assertTrue(combined is Failed)
-        assertEquals("error2", (combined as Failed).value)
-    }
-
-    @Test
-    fun `asFailed should create Failed result from Throwable`() {
+    fun `given a throwable, when asFailed, then the constructor wraps it in a Failed`() {
         // Given
         val throwable = RuntimeException("test error")
 
         // When
-        val result = throwable.asFailed { pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError(it) }
+        val result = throwable.asFailed { it }
 
         // Then
-        assertEquals(throwable, result.value.throwable)
+        assertSame(throwable, result.value)
     }
 }
