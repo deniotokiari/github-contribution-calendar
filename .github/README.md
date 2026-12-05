@@ -23,9 +23,10 @@ action, `.github/actions/setup-android-env`, used by every workflow that runs Gr
 can push `.github/scripts/` and `.github/actions/`. So jobs that hold a write token never run those from
 the PR (or from the agent's edits mid-run):
 - the review and the fix agent run their scripts (`pr-threads.sh`, `review-record.sh`,
-  `review-summary.sh`, `pr-fix-finish.sh`, `post-suggestions.py`) from a copy of the default branch's
-  `.github/scripts/` (`git archive origin/main`, step "Take helper scripts from main"). A change to
-  them is used by the review of the PR that makes it only after it merges;
+  `review-summary.sh`, `pr-fix-finish.sh`, `post-suggestions.py`) from a copy of main's
+  `.github/scripts/` made by the remote action `…/.github/actions/agent-prep@main` (step "Load main's
+  scripts and schema"; path in `MAIN_SCRIPTS`). A change to them is used by the review of the PR that
+  makes it only after it merges;
 - the transcript action `.github/actions/claude-transcript` is used remotely,
   `deniotokiari/github-contribution-calendar/.github/actions/claude-transcript@main`, so the action and the
   `redact.sh` it runs are downloaded from main when the job starts. A change to either takes effect only
@@ -41,9 +42,14 @@ the PR (or from the agent's edits mid-run):
   one pending run per group, so a run skipped by `if` in a workflow-level group would cancel a queued one;
 - the judge runs from main via `workflow_run`, the fix agent only via `workflow_dispatch` (also for
   owner reviews), and the review reads main's `CLAUDE.md` and `review-guidelines.md`;
-- the agents' structured-output schemas live in `.github/schemas/` and are read from the default
-  branch (`git show origin/main:…`, step "Load the output schema"). `lint.yml` checks they are valid
-  JSON without single quotes (they go inside `'…'` in `claude_args`).
+- the agents' structured-output schemas live in `.github/schemas/` and come from main through the same
+  `agent-prep` action (`with: schema: <name>`, output `steps.prep.outputs.schema`). It fails on a
+  missing or invalid schema, and `lint.yml` checks they are valid JSON without single quotes (they go
+  inside `'…'` in `claude_args`).
+
+A remote action is downloaded with its whole repo at main, which is why `agent-prep` and
+`claude-transcript` read main's `.github/scripts/` and `.github/schemas/` from `$GITHUB_ACTION_PATH/../..`.
+A PR that adds or renames such an action can't use it in its own run (it isn't on main yet).
 
 ## Action pinning
 

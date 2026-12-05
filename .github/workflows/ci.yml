@@ -247,17 +247,14 @@ jobs:
           done
           git status --short
 
-      # Helper scripts that run with this job's write token come from the default branch, never from
-      # the PR (or the agent's edits): the Claude App token can push .github/scripts/.
-      - name: Take helper scripts from main
-        env:
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          dir="$RUNNER_TEMP/main-scripts"
-          mkdir -p "$dir"
-          git archive "origin/$DEFAULT_BRANCH" .github/scripts | tar -x -C "$dir" --strip-components=2
-          echo "MAIN_SCRIPTS=$dir" >> "$GITHUB_ENV"
-          ls "$dir"
+      # Main's helper scripts and output schema, never the PR's: this job holds a write token, and
+      # the Claude App token can push .github/. Remote at main (see the action).
+      - name: Load main's scripts and schema
+        id: prep
+        uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main
+        with:
+          schema: review
+          scripts: "true"
 
       # Earlier findings live in review threads. Only threads and replies by the owner,
       # claude[bot] and github-actions[bot] are kept: on a public repo anyone can reply on a
@@ -276,18 +273,6 @@ jobs:
           source "$MAIN_SCRIPTS/lib.sh"
           marker_comment "$PR" "$MARKER" | jq -r '.body // ""' > "$dir/previous-summary.md"
           echo "threads: $(jq length "$dir/threads.json"), open blocking: $(jq length "$dir/tracked.json")"
-
-      # The structured-output schema, read from the default branch: a PR can't change the contract
-      # of its own run. Must not contain single quotes (it goes inside '…' in claude_args).
-      - name: Load the output schema
-        id: schema
-        env:
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        # Two commands, not a pipe: run steps use `bash -e` without pipefail, so a missing file would
-        # otherwise pass an empty schema to Claude without failing.
-        run: |
-          schema=$(git show "origin/$DEFAULT_BRANCH:.github/schemas/review.json")
-          echo "json=$(jq -ce . <<<"$schema")" >> "$GITHUB_OUTPUT"
 
       - name: Review with Claude
         id: claude
@@ -365,7 +350,7 @@ jobs:
           claude_args: |
             --max-turns 40
             --allowedTools "Read,Glob,Grep,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(git log:*),Bash(git diff:*),Bash(git show:*)"
-            --json-schema '${{ steps.schema.outputs.json }}'
+            --json-schema '${{ steps.prep.outputs.schema }}'
 
       # The full Claude transcript, for auditing what the agent did.
       # Remote at main, not ./: the PR or the agent can't change the action or the redact.sh it runs.
