@@ -152,7 +152,7 @@ jobs:
         id: claude_notes
         if: inputs.release_notes == ''
         continue-on-error: true
-        uses: anthropics/claude-code-action@v1
+        uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
@@ -222,17 +222,17 @@ jobs:
           grep -q "^jar verified" <<< "$(jarsigner -verify app/build/outputs/bundle/release/app-release.aab)" \
             || { echo "::error::AAB is not signed"; exit 1; }
 
+      # The bundle only: anyone signed in to GitHub can download a public repo's artifacts, and the R8
+      # mapping file would de-obfuscate the app. Play gets it below (mappingFile) for crash reports.
       - name: Upload bundle artifact
         uses: actions/upload-artifact@v7
         with:
           name: release-${{ env.VERSION_NAME }}
-          path: |
-            app/build/outputs/bundle/release/app-release.aab
-            app/build/outputs/mapping/release/mapping.txt
+          path: app/build/outputs/bundle/release/app-release.aab
           retention-days: 30
 
       - name: Upload to Google Play
-        uses: r0adkll/upload-google-play@v1
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: pl.deniotokiari.commitgrid
