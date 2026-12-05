@@ -184,7 +184,7 @@ if [ "$review_ok" != true ]; then
     hand_off "This PR changes \`.github/workflows/\`, so the Claude review can't run on it (the action only runs workflow files identical to main). Review and merge it yourself."
     exit 0
   fi
-  write_state "waiting: review unavailable" "No valid review result for \`${head:0:7}\` (CI run [$run_id]($(jq -r .html_url <<<"$run_json"))). Nothing is merged or fixed without one. Re-run the review job, or run \`gh workflow run agent-judge.yml -f pr=$pr\` once it has a result."
+  write_state "waiting: review unavailable" "No valid review result for \`${head:0:7}\` (CI run [$run_id]($(jq -r .html_url <<<"$run_json"))). Nothing is merged or fixed without one. Re-run the review job: the judge runs again when it finishes."
   exit 0
 fi
 review="$WORK/review/review.json"
@@ -284,13 +284,10 @@ if [ "$ci_ok" != true ] && [ "$run_attempt" = 1 ]; then
       write_state "would re-run flaky CI" "$facts"
       exit 0
     fi
+    # The re-run's completion fires workflow_run again (attempt 2), which runs the judge: no need
+    # to wait for it here or dispatch the judge by hand.
     act gh run rerun "$run_id" -R "$REPO" --failed
-    write_state "re-running flaky CI" "The failure looks like infrastructure (network, download, runner), so the failed jobs run once more before a fix round."$'\n\n'"$facts"
-    if [ "$PRINT_ONLY" != true ]; then
-      sleep 30
-      gh run watch "$run_id" -R "$REPO" --interval 30 >/dev/null 2>&1 || true
-      gh workflow run agent-judge.yml -R "$REPO" -f pr="$pr"
-    fi
+    write_state "re-running flaky CI" "The failure looks like infrastructure (network, download, runner), so the failed jobs run once more before a fix round. The judge runs again when they finish."$'\n\n'"$facts"
     exit 0
   fi
 fi
