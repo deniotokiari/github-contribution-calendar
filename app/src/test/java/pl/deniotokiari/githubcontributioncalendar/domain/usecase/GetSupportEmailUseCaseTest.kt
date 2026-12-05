@@ -1,87 +1,44 @@
 package pl.deniotokiari.githubcontributioncalendar.domain.usecase
 
-import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.*
-import org.junit.Before
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
 import pl.deniotokiari.githubcontributioncalendar.core.Failed
 import pl.deniotokiari.githubcontributioncalendar.core.Success
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
 import pl.deniotokiari.githubcontributioncalendar.data.repository.AppConfigurationRepository
-import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
 import pl.deniotokiari.githubcontributioncalendar.domain.model.Email
 
 class GetSupportEmailUseCaseTest {
 
-    private lateinit var appConfigurationRepository: AppConfigurationRepository
-    private lateinit var useCase: GetSupportEmailUseCase
-
-    @Before
-    fun setUp() {
-        appConfigurationRepository = mockk()
-        useCase = GetSupportEmailUseCase(appConfigurationRepository)
-    }
+    private val appConfigurationRepository: AppConfigurationRepository = mockk()
+    private val useCase = GetSupportEmailUseCase(appConfigurationRepository)
 
     @Test
-    fun `should return success with email when repository returns success`() = runTest {
+    fun `given the repository has an email, when invoked, then it is returned as Email`() = runTest {
         // Given
-        val emailString = "support@example.com"
-        coEvery { appConfigurationRepository.getSupportEmail() } returns Success(emailString)
+        every { appConfigurationRepository.getSupportEmail() } returns Success("support@example.com")
 
         // When
         val result = useCase(Unit)
 
         // Then
-        assertTrue(result is Success)
-        val email = (result as Success).value
-        assertEquals(emailString, email.value)
+        assertEquals(Success(Email("support@example.com")), result)
     }
 
     @Test
-    fun `should return failed with domain error when repository returns failed`() = runTest {
+    fun `given the repository fails, when invoked, then a DomainError with the same throwable is returned`() = runTest {
         // Given
         val throwable = RuntimeException("Network error")
-        val dataError = DataError(throwable)
-        coEvery { appConfigurationRepository.getSupportEmail() } returns Failed(dataError)
+        every { appConfigurationRepository.getSupportEmail() } returns Failed(DataError(throwable))
 
         // When
         val result = useCase(Unit)
 
         // Then
-        assertTrue(result is Failed)
-        val domainError = (result as Failed).value
-        assertEquals(throwable, domainError.throwable)
-    }
-
-    @Test
-    fun `should handle empty email string`() = runTest {
-        // Given
-        val emptyEmail = ""
-        coEvery { appConfigurationRepository.getSupportEmail() } returns Success(emptyEmail)
-
-        // When
-        val result = useCase(Unit)
-
-        // Then
-        assertTrue(result is Success)
-        val email = (result as Success).value
-        assertEquals(emptyEmail, email.value)
-    }
-
-    @Test
-    fun `should handle long email string`() = runTest {
-        // Given
-        val longEmail = "very.long.email.address@very.long.domain.name.com"
-        coEvery { appConfigurationRepository.getSupportEmail() } returns Success(longEmail)
-
-        // When
-        val result = useCase(Unit)
-
-        // Then
-        assertTrue(result is Success)
-        val email = (result as Success).value
-        assertEquals(longEmail, email.value)
+        assertSame(throwable, (result as Failed).value.throwable)
     }
 }

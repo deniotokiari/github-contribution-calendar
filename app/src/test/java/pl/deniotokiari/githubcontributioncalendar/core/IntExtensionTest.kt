@@ -1,175 +1,52 @@
 package pl.deniotokiari.githubcontributioncalendar.core
 
-import org.junit.Assert.*
+import android.content.res.Resources
+import android.util.DisplayMetrics
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Test
 
 class IntExtensionTest {
 
-    @Test
-    fun `coerceIn should return value when within range`() {
-        // Given
-        val value = 5
-        val min = 0
-        val max = 10
+    private val displayMetrics = DisplayMetrics()
 
-        // When
-        val result = value.coerceIn(min, max)
+    @Before
+    fun setUp() {
+        mockkStatic(Resources::class)
+        every { Resources.getSystem() } returns mockk { every { displayMetrics } returns this@IntExtensionTest.displayMetrics }
+    }
 
-        // Then
-        assertEquals(5, result)
+    @After
+    fun tearDown() {
+        unmockkStatic(Resources::class)
     }
 
     @Test
-    fun `coerceIn should return min when value is below minimum`() {
+    fun `given a 2x density, when px, then dp are doubled`() {
         // Given
-        val value = -5
-        val min = 0
-        val max = 10
+        displayMetrics.density = 2f
 
         // When
-        val result = value.coerceIn(min, max)
+        val px = 40.px
 
         // Then
-        assertEquals(0, result)
+        assertEquals(80, px)
     }
 
     @Test
-    fun `coerceIn should return max when value is above maximum`() {
+    fun `given a fractional density, when px, then the result is truncated`() {
         // Given
-        val value = 15
-        val min = 0
-        val max = 10
+        displayMetrics.density = 2.625f
 
         // When
-        val result = value.coerceIn(min, max)
+        val px = 3.px
 
         // Then
-        assertEquals(10, result)
-    }
-
-    @Test
-    fun `coerceIn should return min when value equals minimum`() {
-        // Given
-        val value = 0
-        val min = 0
-        val max = 10
-
-        // When
-        val result = value.coerceIn(min, max)
-
-        // Then
-        assertEquals(0, result)
-    }
-
-    @Test
-    fun `coerceIn should return max when value equals maximum`() {
-        // Given
-        val value = 10
-        val min = 0
-        val max = 10
-
-        // When
-        val result = value.coerceIn(min, max)
-
-        // Then
-        assertEquals(10, result)
-    }
-
-    @Test
-    fun `coerceIn should handle negative range`() {
-        // Given
-        val value = -3
-        val min = -10
-        val max = -1
-
-        // When
-        val result = value.coerceIn(min, max)
-
-        // Then
-        assertEquals(-3, result)
-    }
-
-    @Test
-    fun `coerceIn should handle value below negative range`() {
-        // Given
-        val value = -15
-        val min = -10
-        val max = -1
-
-        // When
-        val result = value.coerceIn(min, max)
-
-        // Then
-        assertEquals(-10, result)
-    }
-
-    @Test
-    fun `coerceIn should handle value above negative range`() {
-        // Given
-        val value = 5
-        val min = -10
-        val max = -1
-
-        // When
-        val result = value.coerceIn(min, max)
-
-        // Then
-        assertEquals(-1, result)
-    }
-
-    @Test
-    fun `coerceIn should handle zero range`() {
-        // Given
-        val value = 5
-        val min = 0
-        val max = 0
-
-        // When
-        val result = value.coerceIn(min, max)
-
-        // Then
-        assertEquals(0, result)
-    }
-
-    @Test
-    fun `coerceIn should handle same min and max values`() {
-        // Given
-        val value = 5
-        val min = 5
-        val max = 5
-
-        // When
-        val result = value.coerceIn(min, max)
-
-        // Then
-        assertEquals(5, result)
-    }
-
-    @Test
-    fun `coerceIn should handle large values`() {
-        // Given
-        val value = 1000000
-        val min = 0
-        val max = 100
-
-        // When
-        val result = value.coerceIn(min, max)
-
-        // Then
-        assertEquals(100, result)
-    }
-
-    @Test
-    fun `coerceIn should handle very small values`() {
-        // Given
-        val value = -1000000
-        val min = 0
-        val max = 100
-
-        // When
-        val result = value.coerceIn(min, max)
-
-        // Then
-        assertEquals(0, result)
+        assertEquals(7, px)
     }
 }

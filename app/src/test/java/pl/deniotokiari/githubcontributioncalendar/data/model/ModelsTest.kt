@@ -1,196 +1,125 @@
 package pl.deniotokiari.githubcontributioncalendar.data.model
 
-import org.junit.Assert.*
+import android.graphics.Color
+import io.mockk.every
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModelsTest {
 
     @Test
-    fun `UserName should wrap string value`() {
-        // Given
-        val username = "testuser"
-
-        // When
-        val userName = UserName(username)
-
-        // Then
-        assertEquals(username, userName.value)
-    }
-
-    @Test
-    fun `Year should wrap int value`() {
-        // Given
-        val year = 2024
-
-        // When
-        val yearValue = Year(year)
-
-        // Then
-        assertEquals(year, yearValue.value)
-    }
-
-    @Test
-    fun `WidgetId should wrap int value`() {
-        // Given
-        val id = 123
-
-        // When
-        val widgetId = WidgetId(id)
-
-        // Then
-        assertEquals(id, widgetId.value)
-    }
-
-    @Test
-    fun `Contributions isEmpty should return true for empty list`() {
-        // Given
-        val contributions = Contributions(emptyList())
-
-        // When
-        val isEmpty = contributions.isEmpty()
-
-        // Then
-        assertTrue(isEmpty)
-    }
-
-    @Test
-    fun `Contributions isEmpty should return false for non-empty list`() {
-        // Given
-        val contributions = Contributions(listOf("#000000", "#ffffff"))
-
-        // When
-        val isEmpty = contributions.isEmpty()
-
-        // Then
-        assertFalse(isEmpty)
-    }
-
-
-    @Test
-    fun `Contributions toLocalModel should join colors with comma`() {
+    fun `given colors, when Contributions toLocalModel, then they are joined with commas`() {
         // Given
         val contributions = Contributions(listOf("#000000", "#ffffff", "#ff0000"))
 
         // When
-        val localModel = contributions.toLocalModel()
+        val model = contributions.toLocalModel()
 
         // Then
-        assertEquals("#000000,#ffffff,#ff0000", localModel)
+        assertEquals("#000000,#ffffff,#ff0000", model)
     }
 
     @Test
-    fun `Contributions fromLocalModel should split comma-separated colors`() {
-        // Given
-        val localModel = "#000000,#ffffff,#ff0000"
-
+    fun `given a comma separated model, when Contributions fromLocalModel, then colors are split in order`() {
         // When
-        val contributions = Contributions.fromLocalModel(localModel)
+        val contributions = Contributions.fromLocalModel("#000000,#ffffff,#ff0000")
 
         // Then
         assertEquals(listOf("#000000", "#ffffff", "#ff0000"), contributions.colors)
     }
 
     @Test
-    fun `Padding should wrap int value`() {
+    fun `given empty contributions, when round-tripped through the local model, then they are not empty`() {
+        // BUG #20: "" splits into [""], so an empty grid comes back as one blank color.
+        // Flip to assertTrue once fixed.
+
         // Given
-        val padding = 10
+        val empty = Contributions(emptyList())
 
         // When
-        val paddingValue = Padding(padding)
+        val restored = Contributions.fromLocalModel(empty.toLocalModel())
 
         // Then
-        assertEquals(padding, paddingValue.value)
+        assertFalse(restored.isEmpty())
+        assertEquals(listOf(""), restored.colors)
+    }
+
+    @Test(expected = NullPointerException::class)
+    fun `given a null model, when Contributions fromLocalModel, then it throws`() {
+        // When
+        Contributions.fromLocalModel(null)
     }
 
     @Test
-    fun `Opacity should wrap int value`() {
+    fun `given hex colors, when asIntColors, then each is parsed by Color parseColor`() {
         // Given
-        val opacity = 80
+        mockkStatic(Color::class)
+        every { Color.parseColor("#000000") } returns 1
+        every { Color.parseColor("#ffffff") } returns 2
 
-        // When
-        val opacityValue = Opacity(opacity)
+        try {
+            // When
+            val colors = Contributions(listOf("#000000", "#ffffff")).asIntColors()
 
-        // Then
-        assertEquals(opacity, opacityValue.value)
+            // Then
+            assertEquals(listOf(1, 2), colors)
+        } finally {
+            unmockkStatic(Color::class)
+        }
     }
 
     @Test
-    fun `BlockSize should wrap int value`() {
-        // Given
-        val blockSize = 30
-
-        // When
-        val blockSizeValue = BlockSize(blockSize)
-
+    fun `given colors or none, when isEmpty, then it reflects the list`() {
         // Then
-        assertEquals(blockSize, blockSizeValue.value)
+        assertTrue(Contributions(emptyList()).isEmpty())
+        assertFalse(Contributions(listOf("#000000")).isEmpty())
     }
 
     @Test
-    fun `WidgetConfiguration should contain all properties`() {
+    fun `given a configuration, when round-tripped through the local model, then it is unchanged`() {
         // Given
-        val padding = Padding(10)
-        val opacity = Opacity(80)
-        val blockSize = BlockSize(30)
+        val config = WidgetConfiguration(padding = Padding(1), opacity = Opacity(120), blockSize = BlockSize(33))
 
         // When
-        val config = WidgetConfiguration(padding, opacity, blockSize)
+        val model = config.toLocalModel()
+        val restored = WidgetConfiguration.fromLocalModel(model)
 
         // Then
-        assertEquals(padding, config.padding)
-        assertEquals(opacity, config.opacity)
-        assertEquals(blockSize, config.blockSize)
+        assertEquals("1:120:33", model)
+        assertEquals(config, restored)
+    }
+
+    @Test(expected = IndexOutOfBoundsException::class)
+    fun `given a model with missing parts, when WidgetConfiguration fromLocalModel, then it throws`() {
+        // When
+        WidgetConfiguration.fromLocalModel("1:120")
+    }
+
+    @Test(expected = NumberFormatException::class)
+    fun `given a non-numeric model, when WidgetConfiguration fromLocalModel, then it throws`() {
+        // When
+        WidgetConfiguration.fromLocalModel("a:b:c")
+    }
+
+    @Test(expected = NullPointerException::class)
+    fun `given a null model, when WidgetConfiguration fromLocalModel, then it throws`() {
+        // When
+        WidgetConfiguration.fromLocalModel(null)
     }
 
     @Test
-    fun `WidgetConfiguration toLocalModel should format correctly`() {
-        // Given
-        val config = WidgetConfiguration(
-            padding = Padding(10),
-            opacity = Opacity(80),
-            blockSize = BlockSize(30)
-        )
-
-        // When
-        val localModel = config.toLocalModel()
-
-        // Then
-        assertEquals("10:80:30", localModel)
-    }
-
-    @Test
-    fun `WidgetConfiguration fromLocalModel should parse correctly`() {
-        // Given
-        val localModel = "10:80:30"
-
-        // When
-        val config = WidgetConfiguration.fromLocalModel(localModel)
-
-        // Then
-        assertEquals(Padding(10), config.padding)
-        assertEquals(Opacity(80), config.opacity)
-        assertEquals(BlockSize(30), config.blockSize)
-    }
-
-    @Test
-    fun `WidgetConfiguration default should have correct values`() {
+    fun `given nothing, when WidgetConfiguration default, then it uses the default constants within bounds`() {
         // When
         val config = WidgetConfiguration.default()
 
         // Then
-        assertEquals(Padding(2), config.padding)
-        assertEquals(Opacity(255), config.opacity)
-        assertEquals(BlockSize(40), config.blockSize)
-    }
-
-    @Test
-    fun `WidgetConfiguration constants should have correct values`() {
-        // Then
-        assertEquals(20, WidgetConfiguration.BLOCK_SIZE_MIN)
-        assertEquals(60, WidgetConfiguration.BLOCK_SIZE_MAX)
-        assertEquals(90, WidgetConfiguration.OPACITY_MIN)
-        assertEquals(255, WidgetConfiguration.OPACITY_MAX)
-        assertEquals(0, WidgetConfiguration.PADDING_MIN)
-        assertEquals(4, WidgetConfiguration.PADDING_MAX)
+        assertEquals(WidgetConfiguration(Padding(2), Opacity(255), BlockSize(40)), config)
+        assertTrue(config.padding.value in WidgetConfiguration.PADDING_MIN..WidgetConfiguration.PADDING_MAX)
+        assertTrue(config.opacity.value in WidgetConfiguration.OPACITY_MIN..WidgetConfiguration.OPACITY_MAX)
+        assertTrue(config.blockSize.value in WidgetConfiguration.BLOCK_SIZE_MIN..WidgetConfiguration.BLOCK_SIZE_MAX)
     }
 }
