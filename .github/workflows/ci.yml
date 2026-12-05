@@ -82,10 +82,10 @@ jobs:
             **/build/test-results/
           retention-days: 7
 
-      # Fork PRs get a read-only token and can't create check runs.
+      # Fork and Dependabot PRs get a read-only token and can't create check runs.
       - name: Publish test report
         uses: dorny/test-reporter@v3
-        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: always() && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         with:
           name: Unit test report
           path: '**/build/test-results/testDebugUnitTest/TEST-*.xml'
