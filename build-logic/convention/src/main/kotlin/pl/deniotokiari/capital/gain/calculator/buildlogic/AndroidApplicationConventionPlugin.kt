@@ -22,6 +22,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
         extensions.configure<ApplicationExtension> {
             namespace = BASE_PACKAGE_NAME
             compileSdk = libs.findVersion("compile-sdk").get().requiredVersion.toInt()
+            compileSdkMinor = libs.findVersion("compile-sdk-minor").get().requiredVersion.toInt()
 
             defaultConfig {
                 applicationId = APPLICATION_ID
