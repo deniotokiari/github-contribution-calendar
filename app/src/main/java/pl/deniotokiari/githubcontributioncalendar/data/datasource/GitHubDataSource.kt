@@ -21,7 +21,8 @@ import java.time.format.DateTimeFormatter
 private val formatter = DateTimeFormatter.ISO_DATE_TIME
 
 class GitHubRemoteDataSource(
-    private val gitHubService: GitHubService
+    private val gitHubService: GitHubService,
+    private val appConfiguration: AppConfigurationRemoteDataSource
 ) {
     fun getDateRangesFor(
         years: Year,
@@ -47,6 +48,10 @@ class GitHubRemoteDataSource(
         userName: UserName,
         dateRanges: List<Pair<LocalDateTime, LocalDateTime>>
     ): Result<Contributions, DataError> = runCatching {
+        // On a fresh install the first fetch may not have landed yet. Never send an unauthenticated request.
+        appConfiguration.awaitActivation()
+        check(appConfiguration.getGitHubToken().isNotEmpty()) { "GitHub token is not available in Remote Config" }
+
         dateRanges.map { (from, to) ->
             val result = gitHubService.queryUserContribution(
                 username = userName.value,

@@ -118,7 +118,7 @@ bumped. A red CI on a Dependabot PR usually means that, not a broken library.
 | Secret | Used by | Content |
 |---|---|---|
 | `GOOGLE_SERVICES` | all Gradle jobs | `app/google-services.json` |
-| `CONFIG` | all Gradle jobs | `local.properties` (`github.token`, `github.url`) |
+| `CONFIG` | all Gradle jobs | `local.properties` (no longer needs `github.*`; the app reads the token from Remote Config) |
 | `CLAUDE_CODE_OAUTH_TOKEN` | review, `claude.yml`, `claude-fix-ci.yml`, agent loop, release notes | Claude Code OAuth token |
 | `MERGE_TOKEN` | `agent-judge.yml` (merge, update branch) | Owner's fine-grained PAT: this repo only, Contents and Pull requests read/write. Events from it start workflows, so CI and `claude-fix-ci.yml` run on main after an auto-merge. The judge opens an issue 14 days before it expires |
 | `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` | `release.yml` | Upload keystore and its credentials |

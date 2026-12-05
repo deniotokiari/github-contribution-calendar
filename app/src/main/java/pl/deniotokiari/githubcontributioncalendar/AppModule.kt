@@ -26,8 +26,9 @@ import pl.deniotokiari.githubcontributioncalendar.analytics.FirebaseAnalyticsImp
 import pl.deniotokiari.githubcontributioncalendar.core.AppDispatchers
 import pl.deniotokiari.githubcontributioncalendar.core.ApplicationScope
 import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
+import pl.deniotokiari.githubcontributioncalendar.data.datasource.AppConfigurationRemoteDataSource
 import pl.deniotokiari.githubcontributioncalendar.network.GitHubService
-import pl.deniotokiari.githubcontributioncalendar.network.apolloClient
+import pl.deniotokiari.githubcontributioncalendar.network.createApolloClient
 import pl.deniotokiari.githubcontributioncalendar.ui.widget.AppWidget
 
 // Koin qualifiers and DataStore file names (persisted on devices: never change the values)
@@ -40,7 +41,13 @@ private const val LOG_TAG = "commitgrid"
 value class PackageName(val value: String)
 
 val appModule = module {
-    single { apolloClient }
+    single {
+        val appConfiguration = get<AppConfigurationRemoteDataSource>()
+        createApolloClient(
+            tokenProvider = appConfiguration::getGitHubToken,
+            urlProvider = appConfiguration::getGitHubUrl
+        )
+    }
     single { Firebase.analytics }
     single { FirebaseRemoteConfig.getInstance() }
     singleOf(::FirebaseAnalyticsImpl) bind Analytics::class

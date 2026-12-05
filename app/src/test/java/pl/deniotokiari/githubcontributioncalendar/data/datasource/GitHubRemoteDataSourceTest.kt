@@ -3,6 +3,7 @@ package pl.deniotokiari.githubcontributioncalendar.data.datasource
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -21,10 +22,27 @@ import java.time.LocalDateTime
 class GitHubRemoteDataSourceTest {
 
     private val gitHubService: GitHubService = mockk()
-    private val dataSource = GitHubRemoteDataSource(gitHubService)
+    private val appConfiguration: AppConfigurationRemoteDataSource = mockk {
+        coEvery { awaitActivation(any()) } returns Unit
+        every { getGitHubToken() } returns "token"
+    }
+    private val dataSource = GitHubRemoteDataSource(gitHubService, appConfiguration)
 
     private val now = LocalDateTime.of(2026, 12, 5, 10, 30)
     private val user = UserName("octo")
+
+    @Test
+    fun `given no GitHub token, when getUserContributions, then Failed and no request is sent`() = runTest {
+        // Given
+        every { appConfiguration.getGitHubToken() } returns ""
+
+        // When
+        val result = dataSource.getUserContributions(user, listOf(now to now))
+
+        // Then
+        assertTrue(result is Failed)
+        coVerify(exactly = 0) { gitHubService.queryUserContribution(any(), any(), any()) }
+    }
 
     @Test
     fun `given one year, when getDateRangesFor, then a single range runs from January 1st to now`() {
