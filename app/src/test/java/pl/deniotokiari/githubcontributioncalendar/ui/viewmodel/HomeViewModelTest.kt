@@ -7,6 +7,7 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -17,6 +18,7 @@ import org.junit.Rule
 import org.junit.Test
 import pl.deniotokiari.githubcontributioncalendar.analytics.AppAnalytics
 import pl.deniotokiari.githubcontributioncalendar.core.Failed
+import pl.deniotokiari.githubcontributioncalendar.core.Result
 import pl.deniotokiari.githubcontributioncalendar.core.Success
 import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
@@ -138,10 +140,8 @@ class HomeViewModelTest {
         }
 
     @Test
-    fun `given no widgets but cached contributions, when loaded, then Content without items is shown`() =
+    fun `given no widgets but cached contributions, when loaded, then state is Empty`() =
         runTest(mainDispatcherRule.dispatcher) {
-            // BUG #24: the contributions collector overwrites Empty with Content. Expect Empty once fixed.
-
             // Given
             givenConfigurations()
             givenContributions(octo to octoColors)
@@ -151,16 +151,12 @@ class HomeViewModelTest {
             advanceUntilIdle()
 
             // Then
-            val content = viewModel.uiState.value as UiState.Content
-            assertTrue(with(content) { items }.isEmpty())
+            assertEquals(UiState.Empty, viewModel.uiState.value)
         }
 
     @Test
-    fun `given widgets but no cached contributions, when loaded, then state is Empty`() =
+    fun `given widgets but no cached contributions, when loaded, then Content shows them with empty grids`() =
         runTest(mainDispatcherRule.dispatcher) {
-            // BUG #24: either stream being empty turns the whole screen Empty.
-            // Expect Content with empty grids once fixed.
-
             // Given
             givenConfigurations(Triple(octo, WidgetId(12), config))
             givenContributions()
@@ -170,7 +166,55 @@ class HomeViewModelTest {
             advanceUntilIdle()
 
             // Then
-            assertEquals(UiState.Empty, viewModel.uiState.value)
+            val content = viewModel.uiState.value as UiState.Content
+            assertEquals(
+                listOf(UiState.Widget("octo", 12, config, Contributions(emptyList()))),
+                with(content) { items },
+            )
+        }
+
+    @Test
+    fun `given widgets but the contributions stream fails, when loaded, then the error is logged and Content shows empty grids`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // Given
+            givenConfigurations(Triple(octo, WidgetId(12), config))
+            every { getAllContributionsUseCase(Unit) } returns flowOf(Failed(DomainError(failure)))
+
+            // When
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+
+            // Then
+            verify { logger.error(failure) }
+            val content = viewModel.uiState.value as UiState.Content
+            assertEquals(
+                listOf(UiState.Widget("octo", 12, config, Contributions(emptyList()))),
+                with(content) { items },
+            )
+        }
+
+    @Test
+    fun `given Content, when the contributions stream later emits an empty list, then the widgets stay with empty grids`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // Given
+            givenConfigurations(Triple(octo, WidgetId(12), config))
+            val contributions = MutableStateFlow<Result<List<Pair<UserName, Contributions>>, DomainError>>(
+                Success(listOf(octo to octoColors)),
+            )
+            every { getAllContributionsUseCase(Unit) } returns contributions
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+
+            // When
+            contributions.value = Success(emptyList())
+            advanceUntilIdle()
+
+            // Then
+            val content = viewModel.uiState.value as UiState.Content
+            assertEquals(
+                listOf(UiState.Widget("octo", 12, config, Contributions(emptyList()))),
+                with(content) { items },
+            )
         }
 
     @Test

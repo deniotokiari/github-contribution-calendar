@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import pl.deniotokiari.githubcontributioncalendar.analytics.AppAnalytics
@@ -35,64 +36,40 @@ class HomeViewModel(
         appAnalytics.trackHomeView()
 
         viewModelScope.launch(dispatchers.background) {
-            getAllWidgetsConfigurationsUseCase(Unit).collect { result ->
-                result.fold(
-                    success = { items ->
-                        val configurations = items.associate { (userName, widgetId, config) ->
-                            (widgetId to userName) to config
-                        }
+            combine(
+                getAllWidgetsConfigurationsUseCase(Unit),
+                getAllContributionsUseCase(Unit),
+            ) { configurationsResult, contributionsResult ->
+                // Missing contributions only mean empty grids; missing configurations mean nothing to show.
+                val contributions = contributionsResult.fold(
+                    success = { items -> items.associate { (userName, colors) -> userName to colors } },
+                    failed = { error ->
+                        logger.error(error.throwable)
+                        emptyMap()
+                    },
+                )
 
-                        if (configurations.isEmpty()) {
-                            _uiState.update { UiState.Empty }
-                        } else {
-                            _uiState.update { state ->
-                                (state as? UiState.Content)?.copy(
-                                    configurations = configurations,
-                                ) ?: UiState.Content(
-                                    configurations = configurations,
-                                    contributions = emptyMap(),
-                                    refreshing = false,
-                                )
-                            }
-                        }
+                configurationsResult.fold(
+                    success = { items ->
+                        items.associate { (userName, widgetId, config) -> (widgetId to userName) to config }
                     },
                     failed = { error ->
                         logger.error(error.throwable)
-
-                        _uiState.update { UiState.Empty }
+                        emptyMap()
                     },
-                )
-            }
-        }
-
-        viewModelScope.launch(dispatchers.background) {
-            getAllContributionsUseCase(Unit).collect { result ->
-                result.fold(
-                    success = { items ->
-                        val contributions = items.associate { (userName, contributions) ->
-                            userName to contributions
-                        }
-
-                        if (contributions.isEmpty()) {
-                            _uiState.update { UiState.Empty }
-                        } else {
-                            _uiState.update { state ->
-                                (state as? UiState.Content)?.copy(
-                                    contributions = contributions,
-                                ) ?: UiState.Content(
-                                    contributions = contributions,
-                                    configurations = emptyMap(),
-                                    refreshing = false,
-                                )
-                            }
-                        }
-                    },
-                    failed = { error ->
-                        logger.error(error.throwable)
-
-                        _uiState.update { UiState.Empty }
-                    },
-                )
+                ) to contributions
+            }.collect { (configurations, contributions) ->
+                _uiState.update { state ->
+                    if (configurations.isEmpty()) {
+                        UiState.Empty
+                    } else {
+                        UiState.Content(
+                            configurations = configurations,
+                            contributions = contributions,
+                            refreshing = (state as? UiState.Content)?.refreshing ?: false,
+                        )
+                    }
+                }
             }
         }
     }
