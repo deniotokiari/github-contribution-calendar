@@ -10,7 +10,7 @@
 | `agent-pr-fix.yml` | Dispatched by the judge, or owner's "Request changes" | Agent loop: Claude fixes open review threads, failed CI and conflicts on the PR branch |
 | `agent-audit.yml` | Mondays 05:00 UTC, or manual | Weekly audit of the agent loop: metrics, a re-review of every PR it merged by itself, anomalies; posts issues labeled `agent-audit` |
 | `claude-fix-ci.yml` | CI finished on `main`, or manual | Failure: Claude fixes it in a PR or opens an issue. Success with warnings: fixes what it can, opens issues for the rest |
-| `claude.yml` | `@claude` in issues, PR comments, reviews | Claude answers, investigates or opens a fix PR |
+| `claude.yml` | `@claude` in issues, PR comments, reviews, by someone with write access | Claude answers, investigates or opens a fix PR |
 | `release.yml` | Manual | Runs CI on main HEAD, tags `versionName`, builds a signed bundle, uploads to Google Play, bumps the patch version |
 | `lint.yml` (**Lint automation**) | PRs and pushes to `main` that change `.github/` | `actionlint` (with shellcheck on `run:` blocks), `shellcheck .github/scripts/*.sh`, Python syntax check. Not a required check |
 
@@ -103,7 +103,7 @@ with its decision and the facts behind it.
 2. No valid review result for the current head → wait. Nothing is merged or fixed without one.
    A PR that changes `.github/workflows/` never gets one (`claude-code-action` only runs workflow
    files identical to main), so it's handed off instead.
-3. Risk = the review's risk, raised to High by paths: `.github/**`, manifest, R8 rules, `build-logic/`,
+3. Risk = the review's risk, raised to High by paths: `.github/**`, `CLAUDE.md`, manifest, R8 rules, `build-logic/`,
    Gradle wrapper, `settings.gradle.kts`, GraphQL files, version/signing lines in
    `app/build.gradle.kts`, or a Dependabot major update.
 4. Open findings = unresolved blocking threads (bot findings, and owner threads from "Request changes")

@@ -6,7 +6,7 @@ looks for; no workflow change needed. Project facts (architecture, brand rule, b
 
 Your result also drives the agent loop: blocker and should-fix findings become review threads that
 block an automatic merge until they're resolved, and a High risk stops the merge for the owner. The
-judge raises risk to High on its own for paths it can recognize (workflows, manifest, R8 rules,
+judge raises risk to High on its own for paths it can recognize (`.github/`, `CLAUDE.md`, manifest, R8 rules,
 build-logic, Gradle wrapper, GraphQL, version/signing lines, Dependabot majors); the rest of the
 rubric is yours to apply.
 
@@ -36,7 +36,8 @@ Don't raise formatting, naming taste or anything a formatter would fix.
   - Manifest: permissions, exported components, receivers, initializers.
   - Background work, network or wakeups that cost battery or data.
   - Major dependency upgrades, Gradle/AGP/Kotlin version changes, build-logic changes.
-  - Release signing, `versionCode`/`versionName`, CI workflows.
+  - Release signing, `versionCode`/`versionName`, CI workflows, `CLAUDE.md` (it steers the agents and
+    this review).
   - Anything users see that could break the brand rule.
 
 ## Kotlin
