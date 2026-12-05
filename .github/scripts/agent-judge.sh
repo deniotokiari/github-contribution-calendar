@@ -25,16 +25,13 @@ PRINT_ONLY=${JUDGE_PRINT_ONLY:-false}
 RUN_LINK=${RUN_LINK:-}
 MERGE_TOKEN=${MERGE_TOKEN:-}
 SCRIPTS=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=lib.sh
+source "$SCRIPTS/lib.sh"   # act (PRINT_ONLY), ci_run_for_sha, latest_review_artifact, marker_comment
 MARKER='<!-- claude-judge -->'
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 log() { echo "judge: $*" >&2; }
-
-# Commands that change something go through here.
-act() {
-  if [ "$PRINT_ONLY" = true ]; then echo "  would run: $*" >&2; else "$@"; fi
-}
 
 case "$MODE" in comment|fix|merge) ;; *) log "mode '$MODE': nothing to do"; exit 0 ;; esac
 
@@ -51,11 +48,7 @@ fi
 KEY=""
 head=""
 
-state_comment() {
-  gh api --paginate "repos/$REPO/issues/$pr/comments" \
-    --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$MARKER\"))) | {id, body}" \
-    | jq -s '.[0] // empty'
-}
+state_comment() { marker_comment "$pr" "$MARKER"; }
 
 write_state() {
   local action=$1 text=$2 state body id
@@ -153,8 +146,7 @@ tests=$(jq -r 'map(select(.name == "unit-tests"))[0].conclusion' <<<"$checks")
 ci_ok=false
 [ "$build" = success ] && [ "$tests" = success ] && ci_ok=true
 
-run_json=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&per_page=1" \
-  --jq '.workflow_runs[0] // empty')
+run_json=$(ci_run_for_sha "$head")
 [ -n "$run_json" ] || { log "no CI run for ${head:0:7}"; exit 0; }
 run_id=$(jq -r .id <<<"$run_json")
 run_attempt=$(jq -r .run_attempt <<<"$run_json")
@@ -162,8 +154,7 @@ run_attempt=$(jq -r .run_attempt <<<"$run_json")
 
 # ---------------------------------------------------------------- facts: review result
 # Fail closed: no valid review for this exact head means no merge, no round, no label.
-artifact=$(gh api "repos/$REPO/actions/runs/$run_id/artifacts?per_page=100" \
-  --jq '[.artifacts[] | select(.name | test("^review-[0-9]+$")) | {name, n: (.name | ltrimstr("review-") | tonumber)}] | max_by(.n) | .name // empty')
+artifact=$(latest_review_artifact "$run_id")
 KEY="$head:$run_id:${artifact:-none}"
 
 prev_key=$(jq -r '.key // ""' <<<"${prev_state:-null}" 2>/dev/null || true)
