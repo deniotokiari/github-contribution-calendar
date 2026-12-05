@@ -83,6 +83,15 @@ jobs:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
           local-properties: ${{ secrets.CONFIG }}
 
+      # The structured-output schema, read from the default branch: a PR can't change the contract
+      # of its own run. Must not contain single quotes (it goes inside '…' in claude_args).
+      - name: Load the output schema
+        id: schema
+        if: steps.gate.outputs.go == 'true'
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: echo "json=$(git show "origin/$DEFAULT_BRANCH:.github/schemas/issue.json" | jq -c .)" >> "$GITHUB_OUTPUT"
+
       - name: Fix with Claude
         id: claude
         if: steps.gate.outputs.go == 'true'
@@ -118,7 +127,7 @@ jobs:
           claude_args: |
             --max-turns 80
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git:*),Bash(./gradlew:*),Bash(gh pr create:*)"
-            --json-schema '{"type":"object","properties":{"action":{"type":"string","enum":["pr","decline"]},"comment":{"type":"string"}},"required":["action","comment"]}'
+            --json-schema '${{ steps.schema.outputs.json }}'
 
       # The full Claude transcript, for auditing what the agent did.
       # Remote at main, not ./: the PR or the agent can't change the action or the redact.sh it runs.

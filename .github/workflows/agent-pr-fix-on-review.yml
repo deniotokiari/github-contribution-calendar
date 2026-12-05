@@ -1,0 +1,36 @@
+name: Agent PR fix on review
+
+# The owner submitted "Request changes" on an in-scope PR: start agent-pr-fix.yml with
+# reason=owner-review. A pull_request_review workflow runs from the PR's merge ref, so a PR could
+# change it; this hop keeps that part tiny (one dispatch, `actions: write` only) while the fix job,
+# with its write token and secrets, always runs from main. agent-pr-fix.yml checks the PR again
+# (open, same repo, author, `hold`). Overview: .github/README.md ("Agent loop").
+
+on:
+  pull_request_review:
+    types: [ submitted ]
+
+permissions: {}
+
+jobs:
+  dispatch:
+    if: |
+      contains(fromJSON('["fix","merge"]'), vars.AGENT_LOOP_MODE) &&
+      github.event.review.state == 'changes_requested' &&
+      github.event.review.user.login == github.repository_owner &&
+      !contains(github.event.review.body, '@claude') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write   # dispatch agent-pr-fix.yml
+    steps:
+      - name: Start the fix agent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          REF: ${{ github.event.repository.default_branch }}
+        run: |
+          gh workflow run agent-pr-fix.yml -R "$REPO" --ref "$REF" -f pr="$PR" -f reason=owner-review
+          echo "Dispatched agent-pr-fix.yml for PR #$PR (owner-review)."
