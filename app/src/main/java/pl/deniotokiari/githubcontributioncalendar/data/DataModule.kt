@@ -6,9 +6,11 @@ import org.koin.dsl.bind
 import org.koin.dsl.module
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.AndroidBitmapDataSource
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.AppConfigurationRemoteDataSource
+import pl.deniotokiari.githubcontributioncalendar.data.datasource.AppWidgetGlanceIdProvider
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.BitmapDataSource
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.GitHubLocalDataSource
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.GitHubRemoteDataSource
+import pl.deniotokiari.githubcontributioncalendar.data.datasource.GlanceIdProvider
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.WidgetConfigurationDataStore
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.WidgetDataSource
 import pl.deniotokiari.githubcontributioncalendar.data.repository.AndroidBitmapRepository
@@ -25,6 +27,7 @@ val dataModule = module {
     factoryOf(::GitHubRemoteDataSource)
     factory { GitHubLocalDataSource(get(named("contribution"))) }
     factory { WidgetConfigurationDataStore(get(named("widgetConfiguration"))) }
+    factoryOf(::AppWidgetGlanceIdProvider) bind GlanceIdProvider::class
     factoryOf(::WidgetDataSource)
 
     // repository

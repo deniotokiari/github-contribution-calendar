@@ -1,0 +1,111 @@
+package pl.deniotokiari.githubcontributioncalendar.data.datasource
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.preferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
+import io.mockk.coEvery
+import io.mockk.mockk
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import pl.deniotokiari.githubcontributioncalendar.core.Failed
+import pl.deniotokiari.githubcontributioncalendar.core.Success
+import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
+import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
+import pl.deniotokiari.githubcontributioncalendar.testutil.givenEditsApplyTo
+import pl.deniotokiari.githubcontributioncalendar.testutil.givenStored
+
+class GitHubLocalDataSourceTest {
+
+    private val dataStore: DataStore<Preferences> = mockk()
+    private val dataSource = GitHubLocalDataSource(dataStore)
+
+    private val octoKey = stringPreferencesKey("octo")
+    private val monaKey = stringPreferencesKey("mona")
+
+    @Test
+    fun `given two cached users, when allContributions, then each user is paired with its colors`() = runTest {
+        // Given
+        dataStore.givenStored(preferencesOf(octoKey to "#a,#b", monaKey to "#c"))
+
+        // When
+        val result = dataSource.allContributions().first()
+
+        // Then
+        assertEquals(
+            setOf("octo" to Contributions(listOf("#a", "#b")), "mona" to Contributions(listOf("#c"))),
+            (result as Success).value.toSet(),
+        )
+    }
+
+    @Test
+    fun `given a cached user, when contributions, then the colors are returned`() = runTest {
+        // Given
+        dataStore.givenStored(preferencesOf(octoKey to "#a,#b"))
+
+        // When
+        val result = dataSource.contributions(UserName("octo")).first()
+
+        // Then
+        assertEquals(Success(Contributions(listOf("#a", "#b"))), result)
+    }
+
+    @Test
+    fun `given an uncached user, when contributions, then a DataError is returned`() = runTest {
+        // Given
+        dataStore.givenStored(preferencesOf(monaKey to "#c"))
+
+        // When
+        val result = dataSource.contributions(UserName("octo")).first()
+
+        // Then
+        assertTrue(result is Failed)
+    }
+
+    @Test
+    fun `given contributions, when addContributions, then they are stored comma separated under the user name`() =
+        runTest {
+            // Given
+            val written = dataStore.givenEditsApplyTo(preferencesOf(monaKey to "#c"))
+
+            // When
+            val result = dataSource.addContributions(UserName("octo"), Contributions(listOf("#a", "#b")))
+
+            // Then
+            assertEquals(Success(Unit), result)
+            assertEquals(preferencesOf(monaKey to "#c", octoKey to "#a,#b"), written())
+        }
+
+    @Test
+    fun `given a cached user, when removeContributions, then only that key is removed`() = runTest {
+        // Given
+        val written = dataStore.givenEditsApplyTo(preferencesOf(octoKey to "#a", monaKey to "#c"))
+
+        // When
+        val result = dataSource.removeContributions(UserName("octo"))
+
+        // Then
+        assertEquals(Success(Unit), result)
+        assertEquals(preferencesOf(monaKey to "#c"), written())
+    }
+
+    @Test
+    fun `given the store fails to write, when addContributions or removeContributions, then the DataError keeps the exception`() =
+        runTest {
+            // Given
+            val failure = java.io.IOException("disk full")
+            coEvery { dataStore.updateData(any()) } throws failure
+
+            // When
+            val added = dataSource.addContributions(UserName("octo"), Contributions(listOf("#a")))
+            val removed = dataSource.removeContributions(UserName("octo"))
+
+            // Then
+            assertSame(failure, (added as Failed).value.throwable)
+            assertSame(failure, (removed as Failed).value.throwable)
+        }
+}
