@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
 package pl.deniotokiari.githubcontributioncalendar.ui.viewmodel
 
 import android.os.PowerManager
