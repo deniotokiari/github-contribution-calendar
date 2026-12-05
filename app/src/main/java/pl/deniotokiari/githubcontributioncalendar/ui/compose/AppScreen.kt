@@ -10,6 +10,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.util.Consumer
@@ -53,7 +58,14 @@ fun AppScreen() = GitHubContributionCalendarTheme {
 
         val context = (LocalActivity.current as? ComponentActivity)
 
-        handleNavigation(context?.intent, navController)
+        var initialIntentHandled by rememberSaveable { mutableStateOf(false) }
+
+        LaunchedEffect(Unit) {
+            if (!initialIntentHandled) {
+                initialIntentHandled = true
+                handleNavigation(context?.intent, navController)
+            }
+        }
 
         DisposableEffect(Unit) {
             val listener = Consumer<Intent> { intent ->
