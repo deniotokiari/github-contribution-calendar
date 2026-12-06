@@ -1,11 +1,11 @@
 package pl.deniotokiari.githubcontributioncalendar.data.datasource
 
-import com.google.firebase.remoteconfig.BuildConfig
 import com.google.firebase.remoteconfig.FirebaseRemoteConfig
 import com.google.firebase.remoteconfig.FirebaseRemoteConfigSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import pl.deniotokiari.githubcontributioncalendar.BuildConfig
 import kotlin.coroutines.resume
 
 class AppConfigurationRemoteDataSource(
@@ -17,11 +17,11 @@ class AppConfigurationRemoteDataSource(
         remoteConfig.setConfigSettingsAsync(
             FirebaseRemoteConfigSettings
                 .Builder()
-                .setFetchTimeoutInSeconds(
+                .setMinimumFetchIntervalInSeconds(
                     if (BuildConfig.DEBUG) {
                         0
                     } else {
-                        3600
+                        MIN_FETCH_INTERVAL_SECONDS
                     }
                 )
                 .build()
@@ -52,6 +52,7 @@ class AppConfigurationRemoteDataSource(
 
     private companion object {
         const val ACTIVATION_TIMEOUT_MS = 10_000L
+        const val MIN_FETCH_INTERVAL_SECONDS = 3600L
 
         // No default for github_token: it must not be in the APK.
         val DEFAULTS: Map<String, Any> = mapOf(

@@ -1,6 +1,7 @@
 package pl.deniotokiari.githubcontributioncalendar.data.datasource
 
 import com.google.firebase.remoteconfig.FirebaseRemoteConfig
+import com.google.firebase.remoteconfig.FirebaseRemoteConfigSettings
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -8,6 +9,7 @@ import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
+import pl.deniotokiari.githubcontributioncalendar.BuildConfig
 
 class AppConfigurationRemoteDataSourceTest {
 
@@ -27,6 +29,21 @@ class AppConfigurationRemoteDataSourceTest {
         assertEquals("https://api.github.com/graphql", defaults.captured["github_url"])
         assertFalse(defaults.captured.containsKey("github_token"))
         verify { remoteConfig.fetchAndActivate() }
+    }
+
+    @Test
+    fun `given a new data source, when created, then the minimum fetch interval is set and the fetch timeout is left at its default`() {
+        // Given
+        val settings = slot<FirebaseRemoteConfigSettings>()
+        every { remoteConfig.setConfigSettingsAsync(capture(settings)) } returns mockk(relaxed = true)
+
+        // When
+        AppConfigurationRemoteDataSource(remoteConfig)
+
+        // Then
+        val expected = if (BuildConfig.DEBUG) 0L else 3600L
+        assertEquals(expected, settings.captured.minimumFetchIntervalInSeconds)
+        assertEquals(60L, settings.captured.fetchTimeoutInSeconds)
     }
 
     @Test
