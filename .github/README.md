@@ -5,7 +5,8 @@
 | Workflow | Trigger | What it does |
 |---|---|---|
 | `ci.yml` (**CI**) | PRs, push to `main`, called by `release.yml` | `build` (`assembleDebug`), `unit-tests` (`testDebugUnitTest`) in parallel, plus `lint` (`lintDebug`) on push to `main` only (not required; claude-fix-ci.yml fixes what it finds); on PRs from this repo, a `review` job runs Claude after build and tests |
-| `agent-issue.yml` | Owner opens an issue, or adds `auto-fix` | Agent loop: Claude turns the issue into a fix PR, or declines with `needs-human` |
+| `agent-issue.yml` | Owner opens an issue, or adds `auto-fix`; or dispatched (by the drip) | Agent loop: Claude turns the issue into a fix PR, or declines with `needs-human` |
+| `agent-issue-drip.yml` | Daily 06:00 UTC, an agent PR closed, manual, or `workflow_call` | Agent loop: dispatches `agent-issue.yml` for queued weekly-review bundle issues while agent slots are free; closes a bundle as not planned when its agent PR was closed unmerged |
 | `agent-judge.yml` | CI finished on a PR, or manual | Agent loop: merges the PR, starts a fix round, or hands it to the owner (rules, no model) |
 | `agent-pr-fix.yml` | Dispatched by the judge, by `agent-pr-fix-on-review.yml`, or by hand | Agent loop: Claude fixes open review threads, failed CI and conflicts on the PR branch |
 | `agent-judge-on-unlabel.yml` | Owner removes `hold` or `needs-human` from an in-scope PR | Dispatches `agent-judge.yml` for the PR, so the loop picks it up again |
@@ -14,7 +15,7 @@
 | `claude-fix-ci.yml` | CI finished on `main`, or manual | Failure: an infrastructure-looking failure on attempt 1 is re-run once; otherwise Claude fixes it in a PR or opens an issue. Success with warnings: fixes what it can, opens issues for the rest |
 | `claude.yml` | `@claude` in issues, PR comments, reviews, by someone with write access | Claude answers, investigates or opens a fix PR |
 | `release.yml` | Manual | Runs CI on main HEAD (skipped when `build` and `unit-tests` already passed on that commit), writes release notes in a read-only job (Claude, or your input), builds a signed bundle, uploads to Google Play, then tags `versionName` and bumps the patch version on main |
-| `lint.yml` (**Lint automation**) | PRs and pushes to `main` that change `.github/` | `actionlint` (with shellcheck on `run:` blocks), shellcheck on `.github/scripts/` (tests included), the judge's decision tests, Python syntax check. Not a required check |
+| `lint.yml` (**Lint automation**) | PRs and pushes to `main` that change `.github/` | `actionlint` (with shellcheck on `run:` blocks), shellcheck on `.github/scripts/` (tests included), the judge's decision tests and the weekly-review tests (`tests/test-weekly-review.sh`), Python syntax check. Not a required check |
 
 Environment setup (`google-services.json` from its secret, JDK 17, Android SDK, Gradle cache) lives in one
 composite action, `.github/actions/setup-android-env`, used by every workflow that runs Gradle. CI writes no
@@ -43,6 +44,8 @@ the PR (or from the agent's edits mid-run):
   check out PR code with a write token: the fix agent (PR branch) and `claude.yml` (merge ref on review
   events). `ci.yml`'s `build`/`unit-tests` use the local copy on purpose, so a PR that changes the action
   is tested with its change (they hold a read-only token);
+- `agent-issue-drip.yml` runs `agent-issue-drip.sh` from main via `agent-prep` (`scripts: "true"`) with no
+  checkout, so a PR's edits to the script never run with its write token;
 - `GH_TOKEN` is set only on the steps that call `gh`, never on the Claude step: `./gradlew` and
   `git` (aliases) can run any command, so a `--allowedTools` list isn't a sandbox. claude-code-action
   brings its own token for pushing;
@@ -183,12 +186,32 @@ with its decision and the facts behind it.
 
 A hand-off adds `needs-human` to the PR and its "Fixes #n" issue, assigns the owner and says why.
 
+**Weekly-review bundles and the drip.** `agent-issue.yml` also runs on dispatch
+(`gh workflow run agent-issue.yml -f issue=<n>`). The gate accepts a dispatched issue only if it is a
+`weekly-review` issue filed by `github-actions[bot]`, the owner's, or labeled `auto-fix`; otherwise
+it stops. The weekly review files bundles labeled `weekly-review` and `queued` instead of
+starting the agent on all of them. `agent-issue-drip.yml` (daily, when an agent PR closes, or
+manual) dispatches the oldest queued bundles into the free slots: 3 minus open `agent` PRs minus
+active (queued or in progress) `agent-issue.yml` runs. It removes `queued` first, then waits (up to
+60 s, then a warning) until its dispatched runs show in the run list, so the next drip counts them.
+If the agent loop is full when a dispatched bundle's run starts, the gate puts `queued` back (no
+comment); the cap backstop only applies once the PRs exist, which is why the drip counts runs. Other
+dispatch stops (issue closed, `needs-human`, a PR already open, `@claude`, not eligible) don't re-add
+`queued`. Dispatch needs `AGENT_LOOP_MODE` `comment`/`fix`/`merge`; rejection runs in every mode. If
+the loop was turned off while a bundle was dispatched, re-add `queued` after turning it back on.
+When a bundle's agent PR is closed without merging, the drip closes the issue as not planned; a PR
+closed by `GITHUB_TOKEN` fires no event, so that case isn't auto-rejected. Re-queue a bundle: reopen
+a rejected one first, then add `queued`.
+
 **Labels** (create them once with `.github/scripts/create-labels.sh`):
 
 | Label | Meaning |
 |---|---|
 | `auto-fix` | Owner approves an issue for the agent (needed for issues not opened by the owner) |
 | `agent` | PR opened by the issue agent (at most 3 open; further issues get a "queued" comment) |
+| `weekly-review` | Issue filed by the weekly project review (a bundle for the agent) |
+| `weekly-review-summary` | The weekly review's summary issue |
+| `queued` | Weekly-review bundle waiting for a free agent slot; the drip removes it on dispatch |
 | `fix-round-1` … `fix-round-3` | Fix rounds done on the PR |
 | `needs-human` | The loop stopped; the owner must act |
 | `hold` | Owner's stop switch for one PR |
