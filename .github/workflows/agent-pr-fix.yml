@@ -167,6 +167,11 @@ jobs:
               jq '.unposted // []' "$dir/review/review.json" > "$dir/unposted.json"
             fi
           fi
+          # The UI-test gap: same rule (main's script) as the judge, which counts it as open.
+          gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | {filename}' | jq -s . \
+            | "$MAIN_SCRIPTS/ui-test-gap.sh" > "$dir/gap.json"
+          jq -s '.[0] + .[1]' "$dir/unposted.json" "$dir/gap.json" > "$dir/unposted.tmp"
+          mv "$dir/unposted.tmp" "$dir/unposted.json"
 
           {
             gh api --paginate "repos/$REPO/pulls/$PR/reviews" \
@@ -176,7 +181,7 @@ jobs:
           } > "$dir/owner.md"
 
           gh api "repos/$REPO/commits/$HEAD/check-runs?filter=latest&per_page=100" \
-            --jq '.check_runs[] | select(.name == "build" or .name == "unit-tests") | "\(.name): \(.conclusion // .status)"' > "$dir/ci.txt"
+            --jq '.check_runs[] | select(.name == "build" or .name == "unit-tests" or .name == "android-test") | "\(.name): \(.conclusion // .status)"' > "$dir/ci.txt"
           : > "$dir/failed.log"
           if grep -qvE ': success$' "$dir/ci.txt" && [ -n "$RUN_ID" ]; then
             gh run view "$RUN_ID" --log-failed | tail -c 200000 > "$dir/failed.log" || true
