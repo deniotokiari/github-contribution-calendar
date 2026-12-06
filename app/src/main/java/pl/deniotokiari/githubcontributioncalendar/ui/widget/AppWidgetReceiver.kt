@@ -26,8 +26,14 @@ class AppWidgetReceiver : GlanceAppWidgetReceiver(), KoinComponent {
 
         when (intent.action) {
             ACTION_CONFIGURE_LATEST -> {
-                val widgetId = AppWidgetManager.getInstance(context)
-                    .getAppWidgetIds(ComponentName(context, AppWidgetReceiver::class.java)).lastOrNull()
+                val widgetId = selectWidgetId(
+                    extraId = intent.getIntExtra(
+                        AppWidgetManager.EXTRA_APPWIDGET_ID,
+                        AppWidgetManager.INVALID_APPWIDGET_ID
+                    ),
+                    allIds = AppWidgetManager.getInstance(context)
+                        .getAppWidgetIds(ComponentName(context, AppWidgetReceiver::class.java))
+                )
 
                 if (widgetId != null) {
                     val configIntent = Intent(context, AppWidgetConfigurationActivity::class.java)
@@ -44,5 +50,12 @@ class AppWidgetReceiver : GlanceAppWidgetReceiver(), KoinComponent {
 
     companion object {
         const val ACTION_CONFIGURE_LATEST = "ACTION_CONFIGURE_LATEST"
+
+        /**
+         * Prefers the id the system put into the pin callback; only when it's missing falls back
+         * to the last known id, which isn't guaranteed to be the newest.
+         */
+        internal fun selectWidgetId(extraId: Int, allIds: IntArray): Int? =
+            if (extraId != AppWidgetManager.INVALID_APPWIDGET_ID) extraId else allIds.lastOrNull()
     }
 }

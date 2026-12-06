@@ -5,4 +5,5 @@
     android:configure="pl.deniotokiari.githubcontributioncalendar.ui.activity.AppWidgetConfigurationActivity"
     android:updatePeriodMillis="0"
     android:previewImage="@mipmap/img"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:widgetCategory="home_screen" />

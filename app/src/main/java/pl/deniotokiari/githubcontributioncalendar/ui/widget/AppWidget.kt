@@ -1,6 +1,8 @@
 package pl.deniotokiari.githubcontributioncalendar.ui.widget
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.content.ComponentName
 import android.util.Log
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -22,6 +24,7 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.CircularProgressIndicator
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.AppWidgetId
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.getAppWidgetState
@@ -50,6 +53,7 @@ import pl.deniotokiari.githubcontributioncalendar.data.repository.BitmapReposito
 import pl.deniotokiari.githubcontributioncalendar.domain.model.WidgetIdentifiers
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RemoveWidgetDataUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RefreshContributionsUseCase
+import pl.deniotokiari.githubcontributioncalendar.ui.activity.AppWidgetConfigurationActivity
 import pl.deniotokiari.githubcontributioncalendar.ui.activity.MainActivity
 import kotlin.math.roundToInt
 
@@ -100,6 +104,32 @@ class AppWidget : GlanceAppWidget(
         ) {
             Text(
                 text = stringResource(id = R.string.no_data_for, userName),
+                style = TextDefaults.defaultTextStyle.copy(textAlign = TextAlign.Center)
+            )
+        }
+    }
+
+    @GlanceComposable
+    @Composable
+    private fun SetUp(context: Context, glanceId: GlanceId) {
+        // Glance copies action parameters into the intent extras by key name.
+        val params = actionParametersOf(
+            ActionParameters.Key<Int>(AppWidgetManager.EXTRA_APPWIDGET_ID) to (glanceId as AppWidgetId).appWidgetId
+        )
+
+        Box(
+            modifier = GlanceModifier.fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .clickable(
+                    actionStartActivity(
+                        ComponentName(context, AppWidgetConfigurationActivity::class.java),
+                        params
+                    )
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = stringResource(id = R.string.widget_tap_to_set_up),
                 style = TextDefaults.defaultTextStyle.copy(textAlign = TextAlign.Center)
             )
         }
@@ -226,6 +256,9 @@ class AppWidget : GlanceAppWidget(
                         bitmapRepository = get()
                     )
                 }
+            } else if (username == null) {
+                // Not configured yet (e.g. the configuration activity start was blocked).
+                SetUp(context = context, glanceId = id)
             } else {
                 Loading()
             }

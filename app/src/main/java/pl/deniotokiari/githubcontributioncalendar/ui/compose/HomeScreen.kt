@@ -205,7 +205,9 @@ private fun addWidget(context: Context) {
                 Intent(context, AppWidgetReceiver::class.java).apply {
                     action = AppWidgetReceiver.ACTION_CONFIGURE_LATEST
                 },
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                // Mutable on purpose: the system adds EXTRA_APPWIDGET_ID to this callback. The
+                // intent is explicit (targets our receiver), so mutability is safe.
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
             )
         )
     } else {
