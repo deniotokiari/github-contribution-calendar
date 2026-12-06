@@ -7,29 +7,24 @@ import com.google.firebase.crashlytics.crashlytics
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.workmanager.koin.workManagerFactory
 import org.koin.core.context.startKoin
-import pl.deniotokiari.githubcontributioncalendar.data.dataModule
-import pl.deniotokiari.githubcontributioncalendar.domain.domainModule
-import pl.deniotokiari.githubcontributioncalendar.ui.uiModule
-import pl.deniotokiari.githubcontributioncalendar.work.workModule
 
 class GitHubContributionCalendarApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 
-        Firebase.crashlytics.isCrashlyticsCollectionEnabled = !BuildConfig.DEBUG
-        Firebase.analytics.setAnalyticsCollectionEnabled(!BuildConfig.DEBUG)
+        setFirebaseCollectionEnabled(!BuildConfig.DEBUG)
 
         startKoin {
             androidContext(this@GitHubContributionCalendarApplication)
             workManagerFactory()
 
-            modules(
-                appModule,
-                dataModule,
-                domainModule,
-                workModule,
-                uiModule,
-            )
+            modules(appModules)
         }
     }
+}
+
+/** Turns Crashlytics and Analytics collection on or off (local flags only, no network). */
+fun setFirebaseCollectionEnabled(enabled: Boolean) {
+    Firebase.crashlytics.isCrashlyticsCollectionEnabled = enabled
+    Firebase.analytics.setAnalyticsCollectionEnabled(enabled)
 }

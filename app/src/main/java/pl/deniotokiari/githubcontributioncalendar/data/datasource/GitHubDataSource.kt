@@ -22,18 +22,30 @@ import java.time.format.DateTimeFormatter
 private val formatter = DateTimeFormatter.ISO_DATE_TIME
 private const val DAYS_PER_RANGE = 365L
 
-class GitHubRemoteDataSource(
+interface GitHubRemoteDataSource {
+    fun getDateRangesFor(
+        years: Year,
+        now: LocalDateTime = LocalDateTime.now(),
+    ): Result<List<Pair<LocalDateTime, LocalDateTime>>, DataError>
+
+    suspend fun getUserContributions(
+        userName: UserName,
+        dateRanges: List<Pair<LocalDateTime, LocalDateTime>>,
+    ): Result<Contributions, DataError>
+}
+
+class ApolloGitHubRemoteDataSource(
     private val gitHubService: GitHubService,
     private val appConfiguration: AppConfigurationRemoteDataSource,
-) {
+) : GitHubRemoteDataSource {
     /**
      * Rolling windows of 365 days (the API's one-year limit), oldest first. The last one ends at [now]; each
      * earlier one ends right before the next one starts, so the ranges are contiguous and never overlap.
      * Timestamps are formatted without an offset, which GitHub reads as UTC.
      */
-    fun getDateRangesFor(
+    override fun getDateRangesFor(
         years: Year,
-        now: LocalDateTime = LocalDateTime.now(),
+        now: LocalDateTime,
     ): Result<List<Pair<LocalDateTime, LocalDateTime>>, DataError> =
         catchingData {
             val lastFrom = now.minusDays(DAYS_PER_RANGE - 1).with(LocalTime.MIN)
@@ -47,7 +59,7 @@ class GitHubRemoteDataSource(
             }
         }.mapSuccess { it.toList() }
 
-    suspend fun getUserContributions(
+    override suspend fun getUserContributions(
         userName: UserName,
         dateRanges: List<Pair<LocalDateTime, LocalDateTime>>,
     ): Result<Contributions, DataError> =

@@ -7,9 +7,11 @@ import org.koin.dsl.module
 import pl.deniotokiari.githubcontributioncalendar.CONTRIBUTION_STORE
 import pl.deniotokiari.githubcontributioncalendar.WIDGET_CONFIGURATION_STORE
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.AndroidBitmapDataSource
+import pl.deniotokiari.githubcontributioncalendar.data.datasource.ApolloGitHubRemoteDataSource
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.AppConfigurationRemoteDataSource
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.AppWidgetGlanceIdProvider
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.BitmapDataSource
+import pl.deniotokiari.githubcontributioncalendar.data.datasource.FirebaseAppConfigurationRemoteDataSource
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.GitHubLocalDataSource
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.GitHubRemoteDataSource
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.GlanceIdProvider
@@ -24,11 +26,11 @@ import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetReposito
 val dataModule =
     module {
         // dataSource
-        single {
-            AppConfigurationRemoteDataSource(get())
+        single<AppConfigurationRemoteDataSource> {
+            FirebaseAppConfigurationRemoteDataSource(get())
         }
         factoryOf(::AndroidBitmapDataSource) bind BitmapDataSource::class
-        factoryOf(::GitHubRemoteDataSource)
+        factoryOf(::ApolloGitHubRemoteDataSource) bind GitHubRemoteDataSource::class
         factory { GitHubLocalDataSource(get(named(CONTRIBUTION_STORE)), get()) }
         factory { WidgetConfigurationDataStore(get(named(WIDGET_CONFIGURATION_STORE)), get()) }
         factoryOf(::AppWidgetGlanceIdProvider) bind GlanceIdProvider::class

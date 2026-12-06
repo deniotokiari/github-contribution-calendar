@@ -11,7 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 import pl.deniotokiari.githubcontributioncalendar.BuildConfig
 
-class AppConfigurationRemoteDataSourceTest {
+class FirebaseAppConfigurationRemoteDataSourceTest {
     private val defaults = slot<Map<String, Any>>()
     private val remoteConfig =
         mockk<FirebaseRemoteConfig>(relaxed = true) {
@@ -21,7 +21,7 @@ class AppConfigurationRemoteDataSourceTest {
     @Test
     fun `given a new data source, when created, then in-app defaults are registered and a fetch starts`() {
         // When
-        AppConfigurationRemoteDataSource(remoteConfig)
+        FirebaseAppConfigurationRemoteDataSource(remoteConfig)
 
         // Then
         assertEquals(1L, defaults.captured["years"])
@@ -38,7 +38,7 @@ class AppConfigurationRemoteDataSourceTest {
         every { remoteConfig.setConfigSettingsAsync(capture(settings)) } returns mockk(relaxed = true)
 
         // When
-        AppConfigurationRemoteDataSource(remoteConfig)
+        FirebaseAppConfigurationRemoteDataSource(remoteConfig)
 
         // Then
         val expected = if (BuildConfig.DEBUG) 0L else 3600L
@@ -54,7 +54,7 @@ class AppConfigurationRemoteDataSourceTest {
         every { remoteConfig.getString("support_email") } returns "support@example.com"
         every { remoteConfig.getString("github_token") } returns "secret"
         every { remoteConfig.getString("github_url") } returns "https://example.com/graphql"
-        val dataSource = AppConfigurationRemoteDataSource(remoteConfig)
+        val dataSource = FirebaseAppConfigurationRemoteDataSource(remoteConfig)
 
         // Then
         assertEquals(3, dataSource.getYears())

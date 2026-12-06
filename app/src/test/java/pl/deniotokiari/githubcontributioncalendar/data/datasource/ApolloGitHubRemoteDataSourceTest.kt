@@ -20,14 +20,14 @@ import pl.deniotokiari.githubcontributioncalendar.network.GitHubService
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
-class GitHubRemoteDataSourceTest {
+class ApolloGitHubRemoteDataSourceTest {
     private val gitHubService: GitHubService = mockk()
     private val appConfiguration: AppConfigurationRemoteDataSource =
         mockk {
             coEvery { awaitActivation(any()) } returns Unit
             every { getGitHubToken() } returns "token"
         }
-    private val dataSource = GitHubRemoteDataSource(gitHubService, appConfiguration)
+    private val dataSource = ApolloGitHubRemoteDataSource(gitHubService, appConfiguration)
 
     private val now = LocalDateTime.of(2026, 12, 5, 10, 30)
     private val user = UserName("octo")
