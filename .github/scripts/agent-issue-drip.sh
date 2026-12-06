@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Hands queued weekly-review bundle issues to the issue agent (agent-issue-drip.yml), a few at a time
+# so the agent loop keeps free slots for other work. Also closes a bundle as not planned when its
+# agent PR was closed without merging.
+#
+#   agent-issue-drip.sh
+#
+# Env: REPO, MODE (AGENT_LOOP_MODE), GH_TOKEN; EVENT_HEAD_REF and EVENT_MERGED on the pull_request
+# event only; PRINT_ONLY ("true": print mutations, change nothing).
+# shellcheck disable=SC2016 # Markdown backticks in single quotes
+set -euo pipefail
+
+here=$(dirname "$0")
+# shellcheck source=lib.sh
+source "$here/lib.sh"
+# shellcheck source=weekly-review-lib.sh
+source "$here/weekly-review-lib.sh"
+
+: "${REPO:?}"
+MODE=${MODE:-off}
+CAP=3
+
+# ---------------------------------------------------------------- rejected bundle
+if [ -n "${EVENT_HEAD_REF:-}" ]; then
+  n=$(wr_rejected_issue "$EVENT_HEAD_REF" "${EVENT_MERGED:-false}")
+  if [ -n "$n" ]; then
+    labels=$(gh issue view "$n" -R "$REPO" --json state,labels \
+      --jq 'if .state == "OPEN" then [.labels[].name] | join(",") else "" end' || true)
+    if [[ ",$labels," == *,weekly-review,* ]]; then
+      act gh issue close "$n" -R "$REPO" --reason "not planned" \
+        --comment "Rejected: the agent PR (\`$EVENT_HEAD_REF\`) was closed without merging. Reopen this issue and add \`queued\` to retry."
+      echo "closed #$n as not planned"
+    fi
+  fi
+fi
+
+# ---------------------------------------------------------------- drip
+case "$MODE" in
+  comment | fix | merge) ;;
+  *) echo "AGENT_LOOP_MODE is '$MODE': nothing to dispatch"; exit 0 ;;
+esac
+
+prs=$(gh pr list -R "$REPO" --label agent --state open --json number --jq length)
+queued=$(gh run list -R "$REPO" -w agent-issue.yml -s queued --json databaseId --jq length)
+running=$(gh run list -R "$REPO" -w agent-issue.yml -s in_progress --json databaseId --jq length)
+for v in "$prs" "$queued" "$running"; do
+  [[ $v =~ ^[0-9]+$ ]] || { echo "::error::unexpected count from gh: '$v'" >&2; exit 1; }
+done
+runs=$((queued + running))
+
+free=$(wr_free_agent_slots "$CAP" "$prs" "$runs")
+echo "open agent PRs: $prs, active issue runs: $runs, free slots: $free"
+[ "$free" -gt 0 ] || { echo "no free slots"; exit 0; }
+
+issues=$(mktemp)
+trap 'rm -f "$issues"' EXIT
+gh issue list -R "$REPO" --label weekly-review --state open -L 100 --json number,createdAt,labels \
+  --jq '[.[] | {number, created_at: .createdAt, labels}]' >"$issues"
+
+picks=$(wr_drip_pick "$free" "$issues")
+[ -n "$picks" ] || { echo "nothing to dispatch"; exit 0; }
+
+while IFS= read -r n; do
+  act gh issue edit "$n" -R "$REPO" --remove-label queued
+  act gh workflow run agent-issue.yml -R "$REPO" -f issue="$n"
+  echo "dispatched #$n"
+done <<<"$picks"

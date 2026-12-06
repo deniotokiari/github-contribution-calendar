@@ -1,0 +1,51 @@
+name: Agent issue drip
+
+# Hands queued weekly-review bundle issues (labels `weekly-review` + `queued`) to the issue agent
+# (agent-issue.yml) whenever the agent loop has free slots, oldest first. When an agent PR for a
+# bundle is closed without merging, closes the bundle as not planned. Runs daily, on every closed
+# PR, on demand, and as a callable workflow.
+#
+# The script comes from main (agent-prep@main), never from a PR: this job holds a write token and a
+# PR's changes to .github/scripts/ must not run with it. There is no checkout. Overview:
+# .github/README.md.
+
+on:
+  pull_request:
+    types: [closed]
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  drip:
+    # On pull_request only for the agent's own same-repo branches.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'claude/issue-'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: agent-issue-drip
+      cancel-in-progress: false
+    permissions:
+      issues: write
+      actions: write
+      pull-requests: read
+    steps:
+      - uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main
+        with:
+          scripts: "true"
+
+      - name: Drip queued weekly-review issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          MODE: ${{ vars.AGENT_LOOP_MODE }}
+          EVENT_HEAD_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || '' }}
+          EVENT_MERGED: ${{ github.event_name == 'pull_request' && toJSON(github.event.pull_request.merged) || '' }}
+        run: |
+          "$MAIN_SCRIPTS/agent-issue-drip.sh"

@@ -59,6 +59,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: .github/scripts/tests/test-agent-judge.sh
 
+      - name: Weekly review tests
+        if: ${{ !cancelled() }}
+        run: .github/scripts/tests/test-weekly-review.sh
+
       - name: Python syntax
         if: ${{ !cancelled() }}
         run: python3 -m py_compile .github/scripts/*.py
