@@ -8,10 +8,11 @@
 #   REPO, OWNER        owner/name and the owner's login
 #   GH_TOKEN           GITHUB_TOKEN: reads, labels, comments, dispatch, rerun
 #   MERGE_TOKEN        the owner's fine-grained PAT: merge and update-branch only (events from it
-#                      start workflows, so CI and claude-fix-ci still run on main)
+#                      start workflows, so CI still runs on main)
 #   MODE               AGENT_LOOP_MODE: off | comment | fix | merge
 #   FORCE              "true": re-decide even if this review result was already acted on
-#   MERGE_CAP          max auto-merges per 24 h (default 10)
+#   MERGE_CAP          max auto-merges per 24 h (default 4)
+#   DIFF_LIMIT         changed lines outside tests above which a PR is High risk (default 400)
 #   RUN_LINK           link to this judge run, shown in the state comment
 #   JUDGE_PRINT_ONLY   "true": print the decision and the commands, change nothing (local testing)
 # shellcheck disable=SC2016 # backticks in single quotes are Markdown, not command substitution
@@ -20,13 +21,14 @@ set -euo pipefail
 : "${REPO:?}" "${OWNER:?}"
 MODE=${MODE:-off}
 FORCE=${FORCE:-false}
-MERGE_CAP=${MERGE_CAP:-10}
+MERGE_CAP=${MERGE_CAP:-4}
+DIFF_LIMIT=${DIFF_LIMIT:-400}
 PRINT_ONLY=${JUDGE_PRINT_ONLY:-false}
 RUN_LINK=${RUN_LINK:-}
 MERGE_TOKEN=${MERGE_TOKEN:-}
 SCRIPTS=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=lib.sh
-source "$SCRIPTS/lib.sh"   # act (PRINT_ONLY), ci_run_for_sha, latest_review_artifact, marker_comment, looks_flaky
+source "$SCRIPTS/lib.sh"   # act (PRINT_ONLY), ci_run_for_sha, ci_jobs, latest_review_artifact, review_digest, sha256_of, marker_comment, looks_flaky
 MARKER='<!-- claude-judge -->'
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -136,22 +138,25 @@ if [ "$owner_review" = "CHANGES_REQUESTED $head" ]; then
 fi
 
 # ---------------------------------------------------------------- facts: CI
-checks=$(gh api "repos/$REPO/commits/$head/check-runs?filter=latest&per_page=100" \
-  --jq '[.check_runs[] | select(.name == "build" or .name == "unit-tests" or .name == "android-test") | {name, status, conclusion}]')
-if [ "$(jq '[.[] | select(.status == "completed")] | length' <<<"$checks")" -lt 3 ]; then
-  log "CI not finished on ${head:0:7}"; exit 0
-fi
-build=$(jq -r 'map(select(.name == "build"))[0].conclusion' <<<"$checks")
-tests=$(jq -r 'map(select(.name == "unit-tests"))[0].conclusion' <<<"$checks")
-ui_tests=$(jq -r 'map(select(.name == "android-test"))[0].conclusion' <<<"$checks")
-ci_ok=false
-[ "$build" = success ] && [ "$tests" = success ] && [ "$ui_tests" = success ] && ci_ok=true
-
+# From the jobs of this head's CI run, not from check runs by name: the build and test jobs run PR
+# code, and any token with `checks: write` can create a check run called "build".
 run_json=$(ci_run_for_sha "$head")
 [ -n "$run_json" ] || { log "no CI run for ${head:0:7}"; exit 0; }
 run_id=$(jq -r .id <<<"$run_json")
 run_attempt=$(jq -r .run_attempt <<<"$run_json")
+jobs=$(ci_jobs "$run_id")
+if [ "$(jq '[.[] | select(.name == "build" or .name == "unit-tests" or .name == "android-test" or .name == "lint") | select(.status == "completed")] | length' <<<"$jobs")" -lt 4 ]; then
+  log "CI not finished on ${head:0:7}"; exit 0
+fi
 [ "$(jq -r .status <<<"$run_json")" = completed ] || { log "CI run $run_id still running"; exit 0; }
+job_conclusion() { jq -r --arg n "$1" 'map(select(.name == $n))[0].conclusion // "missing"' <<<"$jobs"; }
+build=$(job_conclusion build)
+tests=$(job_conclusion unit-tests)
+ui_tests=$(job_conclusion android-test)
+lint=$(job_conclusion lint)
+review_job=$(job_conclusion review)
+ci_ok=false
+[ "$build" = success ] && [ "$tests" = success ] && [ "$ui_tests" = success ] && [ "$lint" = success ] && ci_ok=true
 
 # ---------------------------------------------------------------- facts: review result
 # Fail closed: no valid review for this exact head means no merge, no round, no label.
@@ -164,16 +169,26 @@ if [ "$FORCE" != true ] && [ "$prev_key" = "$KEY" ] && [ "$prev_action" = "fix r
   log "a fix round was already started for $KEY"; exit 0
 fi
 
+# The artifact counts only if the review job succeeded and the file's sha256 matches the digest that
+# job wrote into its summary comment (review-summary.sh). Any job of the run can upload an artifact
+# named review-<n>, and the build and test jobs run PR code; only the review job can write comments.
 review_ok=false
-if [ -n "$artifact" ] && gh run download "$run_id" -R "$REPO" -n "$artifact" -D "$WORK/review" >/dev/null 2>&1 \
+if [ -n "$artifact" ] && [ "$review_job" = success ] \
+   && gh run download "$run_id" -R "$REPO" -n "$artifact" -D "$WORK/review" >/dev/null 2>&1 \
    && jq -e --arg h "$head" --argjson p "$pr" '.ok == true and .head_sha == $h and .pr == $p' "$WORK/review/review.json" >/dev/null 2>&1; then
-  review_ok=true
+  digest=$(review_digest "$pr")
+  if [ "$digest" = "$head $(sha256_of "$WORK/review/review.json")" ]; then
+    review_ok=true
+  else
+    log "the review artifact doesn't match the digest in the review comment (${digest:-none})"
+  fi
 fi
 if [ "$review_ok" != true ]; then
-  # claude-code-action refuses to run on a PR that changes workflow files (they must match main),
-  # so such a PR never gets a review: hand it to the owner instead of waiting forever.
+  # A PR that changes workflow files may have no review: claude-code-action refuses one whose
+  # workflows differ from main when it mints a Claude App token (the review job passes github_token,
+  # so it normally runs). Hand it to the owner instead of waiting forever.
   if grep -q '^\.github/workflows/' <<<"$(gh api --paginate "repos/$REPO/pulls/$pr/files" --jq '.[].filename')"; then
-    hand_off "This PR changes \`.github/workflows/\`, so the Claude review can't run on it (the action only runs workflow files identical to main). Review and merge it yourself."
+    hand_off "This PR changes \`.github/workflows/\` and has no valid Claude review result. Review and merge it yourself."
     exit 0
   fi
   write_state "waiting: review unavailable" "No valid review result for \`${head:0:7}\` (CI run [$run_id]($(jq -r .html_url <<<"$run_json"))). Nothing is merged or fixed without one. Re-run the review job: the judge runs again when it finishes."
@@ -183,11 +198,11 @@ review="$WORK/review/review.json"
 review_risk=$(jq -r .risk "$review")
 review_risk_reason=$(jq -r '.risk_reason // ""' "$review")
 
-# ---------------------------------------------------------------- facts: path risk floor
-# Parts of the High-risk rubric that show in the file list. The review can raise risk; it can't
-# lower it below this.
-gh api --paginate "repos/$REPO/pulls/$pr/files" --jq '.[] | {filename, status, patch}' | jq -s . > "$WORK/files.json"
-path_reasons=$(jq -r '
+# ---------------------------------------------------------------- facts: risk floor
+# Parts of the High-risk rubric that show in the file list and the patches, found without a model.
+# The review can raise risk; it can't lower it below this.
+gh api --paginate "repos/$REPO/pulls/$pr/files" --jq '.[] | {filename, status, additions, deletions, patch}' | jq -s . > "$WORK/files.json"
+path_reasons=$(jq -r --arg author "$author" '
   .[] | .filename as $f
   | if   ($f | test("^\\.github/"))                         then "`\($f)`: CI / repo automation"
     elif ($f == "CLAUDE.md")                                then "`\($f)`: agent and review instructions"
@@ -199,7 +214,30 @@ path_reasons=$(jq -r '
     elif ($f | test("^app/src/main/graphql/"))              then "`\($f)`: GraphQL query/schema"
     elif ($f == "app/build.gradle.kts" and ((.patch // "") | test("(?m)^[-+].*(versionCode|versionName|signing)")))
                                                             then "`\($f)`: version or signing"
+    elif ($f == "gradle.properties")                        then "`\($f)`: Gradle properties"
+    elif ($f == "gradle/libs.versions.toml" and $author != "dependabot[bot]")
+                                                            then "`\($f)`: dependency versions"
+    elif ($f | test("(^|/)build\\.gradle\\.kts$")) and ((.patch // "")
+          | test("(?m)^\\+.*\\b([a-zA-Z]*[iI]mplementation|api|compileOnly|runtimeOnly|classpath|ksp|kapt|alias|id|maven|mavenCentral|google|repositories)\\s*[({]"))
+                                                            then "`\($f)`: adds a dependency, plugin or repository"
     else empty end' "$WORK/files.json")
+
+# Quality gates (no model): fewer tests, ignored tests, a large change. Each one raises the risk to
+# High, so the owner decides.
+gate_reasons=$(jq -r --argjson limit "$DIFF_LIMIT" '
+  def is_test: test("^(app|core/[^/]+)/src/(test|androidTest)/");
+  def count($re): [.[] | select(.filename | is_test) | (.patch // "") | scan($re)] | length;
+  count("(?m)^-\\s*@Test\\b") as $removed | count("(?m)^\\+\\s*@Test\\b") as $added
+  | [.[] | select((.filename | is_test) and .status == "removed") | .filename] as $deleted
+  | [.[] | select((.patch // "") | test("(?m)^\\+.*@(Ignore|Disabled)\\b")) | .filename] as $ignored
+  | ([.[] | select((.filename | is_test | not) and (.filename | test("\\.md$") | not))
+         | (.additions // 0) + (.deletions // 0)] | add // 0) as $lines
+  | (if $removed > $added then "tests: \($removed) `@Test` removed, \($added) added" else empty end),
+    (if ($deleted | length) > 0 then "test files deleted: \($deleted | join(", "))" else empty end),
+    (if ($ignored | length) > 0 then "adds `@Ignore`/`@Disabled`: \($ignored | join(", "))" else empty end),
+    (if $lines > $limit then "large change: \($lines) lines outside tests (limit \($limit))" else empty end)
+  ' "$WORK/files.json")
+[ -n "$gate_reasons" ] && path_reasons=$(printf '%s\n%s' "$path_reasons" "$gate_reasons" | sed '/^$/d')
 touches_workflows=false
 jq -e 'any(.[]; .filename | startswith(".github/workflows/"))' "$WORK/files.json" >/dev/null && touches_workflows=true
 
@@ -238,7 +276,7 @@ done
 behind=$(gh api "repos/$REPO/compare/$base...$head" --jq .behind_by)
 
 facts=$(
-  printf -- '- CI: build **%s**, unit-tests **%s**, android-test **%s**\n' "$build" "$tests" "$ui_tests"
+  printf -- '- CI: build **%s**, unit-tests **%s**, android-test **%s**, lint **%s**\n' "$build" "$tests" "$ui_tests" "$lint"
   printf -- '- Open blocking findings: **%s**\n' "$open"
   jq -r '.[] | "  - \(.severity // "owner") `\(.path):\(.line // "file")` \(.body | sub("^\\s*\\*\\*[^*]+\\*\\*\\s*"; "") | split("\n")[0] | .[0:140])"' "$WORK/open.json"
   jq -r '.[] | "  - \(.severity) `\(.path):\(.line // "file")` \(.body | split("\n")[0] | .[0:140])"' "$WORK/unposted.json"
@@ -349,7 +387,12 @@ fi
 round=$(grep -oE '^fix-round-[0-9]+$' <<<"$labels" | grep -oE '[0-9]+' | sort -n | tail -n1 || true)
 round=${round:-0}
 cap=3
-[ "$author" = "dependabot[bot]" ] && cap=1   # majors were handed off above; red minor/patch PRs rarely fix in one go
+# No fix rounds on Dependabot PRs: a round runs the new dependency's code next to a push token, and red
+# minor/patch PRs rarely fix in one round anyway (majors were handed off above).
+if [ "$author" = "dependabot[bot]" ]; then
+  hand_off "Dependabot PR not clean. The loop runs no fix rounds on Dependabot PRs: usually Kotlin needs a bump first (see .github/README.md, Dependabot). Submit \"Request changes\" to start the fix agent anyway."$'\n\n'"$facts"
+  exit 0
+fi
 if [ "$round" -ge "$cap" ]; then
   hand_off "Still not clean after $round fix round(s) (cap $cap)."$'\n\n'"$facts"
   exit 0

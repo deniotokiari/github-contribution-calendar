@@ -1,0 +1,18 @@
+diff --git a/app/src/main/java/pl/deniotokiari/githubcontributioncalendar/data/datasource/GitHubDataSource.kt b/app/src/main/java/pl/deniotokiari/githubcontributioncalendar/data/datasource/GitHubDataSource.kt
+index 470f78e..29a41f3 100644
+--- a/app/src/main/java/pl/deniotokiari/githubcontributioncalendar/data/datasource/GitHubDataSource.kt
++++ b/app/src/main/java/pl/deniotokiari/githubcontributioncalendar/data/datasource/GitHubDataSource.kt
+@@ -48,11 +48,11 @@ class ApolloGitHubRemoteDataSource(
+         now: LocalDateTime,
+     ): Result<List<Pair<LocalDateTime, LocalDateTime>>, DataError> =
+         catchingData {
+-            val lastFrom = now.minusDays(DAYS_PER_RANGE - 1).with(LocalTime.MIN)
++            val lastRangeStart = now.minusDays(DAYS_PER_RANGE - 1).with(LocalTime.MIN)
+ 
+             Array<Pair<LocalDateTime, LocalDateTime>>(years.value) {
+                 val age = (years.value - it - 1).toLong()
+-                val from = lastFrom.minusDays(DAYS_PER_RANGE * age)
++                val from = lastRangeStart.minusDays(DAYS_PER_RANGE * age)
+                 val to = if (age == 0L) now else from.plusDays(DAYS_PER_RANGE).minusNanos(1)
+ 
+                 Pair(from, to)

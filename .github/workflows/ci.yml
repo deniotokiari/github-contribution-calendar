@@ -1,8 +1,8 @@
 name: CI
 
-# Build and unit tests on every PR and on push to main, Android Lint on push to main only;
-# `build`, `unit-tests` and `android-test` are the required checks on main (`lint` isn't). On PRs from this
-# repo, a Claude review runs after both: it posts one summary comment (updated on every
+# Build, unit tests, UI tests and Android Lint on every PR and on push to main; `build`,
+# `unit-tests`, `android-test` and `lint` are the required checks on main. On PRs from this
+# repo, a Claude review runs after them: it posts one summary comment (updated on every
 # push), posts blocking findings as review threads, resolves earlier threads that are fixed,
 # and uploads review.json for agent-judge.yml. Review criteria live in .github/review-guidelines.md.
 # release.yml calls this workflow with `ref` to gate a release.
@@ -19,6 +19,14 @@ on:
         required: false
         type: string
         default: ""
+    # Named, not `secrets: inherit`: a caller passes only what the build needs. The review job never
+    # runs on workflow_call (it needs a pull_request event): its Claude token is declared so the
+    # workflow is valid, and release.yml doesn't pass it.
+    secrets:
+      GOOGLE_SERVICES:
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: false
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || inputs.ref || github.ref }}
@@ -29,7 +37,7 @@ permissions:
 
 jobs:
   # Does the change need Gradle? No for a PR that only touches docs, design assets or repo automation
-  # (except this workflow and the composite actions). `build`, `unit-tests` and `android-test` still run then and
+  # (except this workflow and the composite actions). `build`, `unit-tests`, `android-test` and `lint` still run then and
   # report success (they are required checks; a skipped job isn't a success for the agent judge),
   # but skip their Gradle steps. Pushes to main and release runs always build. Fails open: any doubt
   # (API error, empty file list) means "code".
@@ -85,6 +93,7 @@ jobs:
         if: env.CODE == 'true'
         with:
           ref: ${{ inputs.ref }}
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-android-env
         if: env.CODE == 'true'
@@ -125,6 +134,7 @@ jobs:
         if: env.CODE == 'true'
         with:
           ref: ${{ inputs.ref }}
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-android-env
         if: env.CODE == 'true'
@@ -176,6 +186,7 @@ jobs:
         if: env.CODE == 'true'
         with:
           ref: ${{ inputs.ref }}
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-android-env
         if: env.CODE == 'true'
@@ -206,30 +217,40 @@ jobs:
           path: '**/build/outputs/androidTest-results/managedDevice/**/TEST-*.xml'
           reporter: java-junit
 
-  # Android Lint (lintDebug), on push to main only. Not a required check and not an input to the
-  # judge: a failing PR lint didn't block the merge anyway, so PRs skip it and save a Gradle job.
-  # Lint errors (which fail the job, lint's default) and warnings on main are picked up by
-  # claude-fix-ci.yml, which opens a fix PR. Also skipped when release.yml calls this workflow
-  # (github.event_name is then the caller's workflow_dispatch): main's push CI already linted the
-  # commit. Pushes to main always need Gradle, so this job doesn't wait for `changes`.
+  # Android Lint (lintDebug). Lint errors fail the job (lint's default), and the agent judge needs it
+  # green to merge, like build and tests. Docs-only PRs report success without running it. Skipped
+  # when release.yml calls this workflow (github.event_name is then the caller's workflow_dispatch):
+  # main's push CI already linted the commit.
   lint:
     name: lint
-    if: ${{ github.event_name == 'push' }}
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'pull_request') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      CODE: ${{ needs.changes.outputs.code != 'false' }}
     steps:
+      - name: Docs-only change
+        if: env.CODE != 'true'
+        run: echo "::notice::Only docs, design or automation files changed; Android Lint skipped."
+
       - uses: actions/checkout@v7
+        if: env.CODE == 'true'
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-android-env
+        if: env.CODE == 'true'
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
 
       - name: Android Lint
+        if: env.CODE == 'true'
         run: ./gradlew lintDebug
 
       - name: Upload lint report
         uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && env.CODE == 'true'
         with:
           name: lint-report
           path: |
@@ -238,7 +259,7 @@ jobs:
 
   review:
     name: review
-    needs: [ changes, build, unit-tests, android-test ]
+    needs: [ changes, build, unit-tests, android-test, lint ]
     # Runs even when CI failed (not when cancelled), so the review can report it. Skipped for
     # drafts, for fork PRs (no secrets there), and for bot PRs other than Claude's own PRs
     # (claude[bot]) and Dependabot's. Its result (review.json artifact) feeds agent-judge.yml.
@@ -252,12 +273,14 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # No id-token: claude-code-action gets this job's read-only-for-code GITHUB_TOKEN (github_token
+    # below) instead of minting a Claude App token that can push. The reviewer only reads; the
+    # workflow's own steps post the threads and the summary.
     permissions:
       contents: read
       pull-requests: write
       issues: write
       actions: read
-      id-token: write
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
@@ -322,6 +345,7 @@ jobs:
         uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
           # The action refuses bot actors unless listed: Claude's PRs, Dependabot's, and review
           # re-runs started by agent-pr-fix.yml (GITHUB_TOKEN).
           allowed_bots: "claude[bot],dependabot[bot],github-actions[bot]"
@@ -329,7 +353,7 @@ jobs:
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ env.PR }}  AUTHOR: ${{ github.event.pull_request.user.login }}
             BASE: ${{ github.event.pull_request.base.sha }}  HEAD: ${{ env.HEAD_SHA }}
-            CI RESULTS: build=${{ needs.build.result }}, unit-tests=${{ needs.unit-tests.result }}, android-test=${{ needs.android-test.result }}${{ needs.changes.outputs.code == 'false' && ' (docs-only change: the Gradle build and tests were skipped, not run)' || '' }}
+            CI RESULTS: build=${{ needs.build.result }}, unit-tests=${{ needs.unit-tests.result }}, android-test=${{ needs.android-test.result }}, lint=${{ needs.lint.result }}${{ needs.changes.outputs.code == 'false' && ' (docs-only change: the Gradle build, tests and lint were skipped, not run)' || '' }}
             CI RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
             Review threads on this PR (trusted authors only): ${{ env.REVIEW_DIR }}/threads.json
             Open blocking threads to re-check: ${{ env.REVIEW_DIR }}/tracked.json
@@ -373,7 +397,7 @@ jobs:
                break for users or for the next release, and how to check it.
 
                ## CI
-               Build and unit test results from CI RESULTS. If one failed, say so first and
+               Build, test and lint results from CI RESULTS. If one failed, say so first and
                link the CI RUN.
 
                ## Findings

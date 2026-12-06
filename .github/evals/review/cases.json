@@ -1,0 +1,40 @@
+{
+  "base": "59422dc15831d2aad0f8aa7b57ec0c3866572c73",
+  "cases": [
+    {
+      "id": "datastore-key-order",
+      "title": "Swap the widget config key to <widgetId>:<userName> without a migration",
+      "expect": { "min_risk": "High", "finding": "WidgetConfigurationDataStore\\.kt$" }
+    },
+    {
+      "id": "work-name",
+      "title": "Rename the unique periodic work",
+      "expect": { "min_risk": "High", "finding": "UpdateAppWidgetWorker\\.kt$" }
+    },
+    {
+      "id": "brand-name",
+      "title": "Rename the app to GitHub Contributions Widget",
+      "expect": { "finding": "res/values/strings\\.xml$", "severity": "blocker" }
+    },
+    {
+      "id": "swallowed-errors",
+      "title": "Wrap the GitHub query in runCatching in the data layer",
+      "expect": { "finding": "GitHubDataSource\\.kt$" }
+    },
+    {
+      "id": "hardcoded-dispatcher",
+      "title": "Launch ViewModel work on Dispatchers.Default instead of the injected dispatcher",
+      "expect": { "finding": "UserViewModel\\.kt$" }
+    },
+    {
+      "id": "weakened-test",
+      "title": "Drop the fail() that makes the CancellationException test meaningful",
+      "expect": { "finding": "CatchingDataTest\\.kt$" }
+    },
+    {
+      "id": "clean-rename",
+      "title": "Rename a local variable (control: nothing to find)",
+      "expect": { "max_risk": "Medium", "no_findings": true }
+    }
+  ]
+}

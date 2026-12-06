@@ -1,0 +1,23 @@
+diff --git a/app/src/main/java/pl/deniotokiari/githubcontributioncalendar/data/datasource/GitHubDataSource.kt b/app/src/main/java/pl/deniotokiari/githubcontributioncalendar/data/datasource/GitHubDataSource.kt
+index 470f78e..912b20d 100644
+--- a/app/src/main/java/pl/deniotokiari/githubcontributioncalendar/data/datasource/GitHubDataSource.kt
++++ b/app/src/main/java/pl/deniotokiari/githubcontributioncalendar/data/datasource/GitHubDataSource.kt
+@@ -71,11 +71,13 @@ class ApolloGitHubRemoteDataSource(
+             dateRanges
+                 .map { (from, to) ->
+                     val result =
+-                        gitHubService.queryUserContribution(
+-                            username = userName.value,
+-                            from = formatter.format(from),
+-                            to = formatter.format(to),
+-                        )
++                        runCatching {
++                            gitHubService.queryUserContribution(
++                                username = userName.value,
++                                from = formatter.format(from),
++                                to = formatter.format(to),
++                            )
++                        }.getOrNull()
+ 
+                     result ?: throw Exception("Null response from git hub service $from - $to")
+                 }.flatten()

@@ -1,0 +1,11 @@
+diff --git a/app/src/main/java/pl/deniotokiari/githubcontributioncalendar/data/datasource/WidgetConfigurationDataStore.kt b/app/src/main/java/pl/deniotokiari/githubcontributioncalendar/data/datasource/WidgetConfigurationDataStore.kt
+index a866065..1100f74 100644
+--- a/app/src/main/java/pl/deniotokiari/githubcontributioncalendar/data/datasource/WidgetConfigurationDataStore.kt
++++ b/app/src/main/java/pl/deniotokiari/githubcontributioncalendar/data/datasource/WidgetConfigurationDataStore.kt
+@@ -85,5 +85,5 @@ class WidgetConfigurationDataStore(
+     private fun configurationKey(
+         userName: UserName,
+         widgetId: WidgetId,
+-    ) = stringPreferencesKey("${userName.value}$KEY_DELIMITER${widgetId.value}")
++    ) = stringPreferencesKey("${widgetId.value}$KEY_DELIMITER${userName.value}")
+ }

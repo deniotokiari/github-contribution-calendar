@@ -19,9 +19,11 @@ base() {
     repo: {full_name: "o/r"}}, base: {ref: "main"}, draft: false, title: "Fix a bug",
     body: "Fixes #3", labels: [], mergeable: true}' > "$F/pr.json"
   echo '[{"filename": "app/src/main/java/A.kt", "patch": "+x"}]' > "$F/files.json"
-  echo '{"check_runs": [{"name": "build", "status": "completed", "conclusion": "success"},
+  echo '{"jobs": [{"name": "build", "status": "completed", "conclusion": "success"},
     {"name": "unit-tests", "status": "completed", "conclusion": "success"},
-    {"name": "android-test", "status": "completed", "conclusion": "success"}]}' > "$F/checks.json"
+    {"name": "android-test", "status": "completed", "conclusion": "success"},
+    {"name": "review", "status": "completed", "conclusion": "success"},
+    {"name": "lint", "status": "completed", "conclusion": "success"}]}' > "$F/jobs.json"
   echo '{"workflow_runs": [{"id": 100, "run_attempt": 1, "status": "completed", "html_url": "u"}]}' > "$F/runs.json"
   echo '{"artifacts": [{"name": "review-1"}]}' > "$F/artifacts.json"
   jq -n --arg h "$HEAD" --argjson p "$PR" \
@@ -36,9 +38,22 @@ thread() {   # an unresolved blocking finding by claude[bot]
     "author":{"login":"claude"}}}]}}]}}}}}' > "$F/threads.json"
 }
 
+# The review job's summary comment with the digest of review.json as it is now (review-summary.sh
+# writes it), unless the case creates $F/no-digest or a digest.txt to use instead.
+add_digest() {
+  local d c
+  [ -f "$F/review.json" ] && [ ! -f "$F/no-digest" ] || return 0
+  if [ -f "$F/digest.txt" ]; then d=$(cat "$F/digest.txt"); else
+    d="$HEAD $(if command -v sha256sum >/dev/null; then sha256sum "$F/review.json"; else shasum -a 256 "$F/review.json"; fi | cut -d' ' -f1)"
+  fi
+  c=$(jq -n --arg d "$d" '{id: 2, user: {login: "github-actions[bot]"}, body: "<!-- claude-pr-review -->\n<!-- review-digest \($d) -->\n# Claude review"}')
+  if [ -f "$F/comments.json" ]; then set_fx comments.json ". + [$c]"; else echo "[$c]" > "$F/comments.json"; fi
+}
+
 # expect <name> <mode> <regex>: run the judge, match its log against regex
 expect() {
   local name=$1 mode=$2 want=$3 log
+  add_digest
   log=$(PATH="$TESTS:$PATH" FIXTURES="$F" REPO=o/r OWNER=owner MODE="$mode" MERGE_TOKEN=t \
         JUDGE_PRINT_ONLY=true bash "$JUDGE" "$PR" 2>&1) || { log="$log"$'\n'"(exit $?)"; }
   if grep -qE "$want" <<<"$log"; then
@@ -58,12 +73,12 @@ base; set_fx review.json '.risk = "High"'
       expect "review says High: hand off" merge 'decision: handed off$'
 base; echo '[{"filename": "app/src/main/AndroidManifest.xml", "patch": "+x"}]' > "$F/files.json"
       expect "manifest touched (path floor): hand off" merge 'decision: handed off$'
-base; set_fx checks.json '.check_runs[0].conclusion = "failure"'
+base; set_fx jobs.json '.jobs[0].conclusion = "failure"'
       expect "red CI: fix round 1" merge 'decision: fix round started$'
-base; set_fx checks.json '.check_runs[0].conclusion = "failure"'
+base; set_fx jobs.json '.jobs[0].conclusion = "failure"'
       echo "Could not resolve com.android.tools.build:gradle:9.0.0" > "$F/failed.log"
       expect "flaky CI on attempt 1: re-run" merge 'decision: re-running flaky CI$'
-base; set_fx checks.json '.check_runs[0].conclusion = "failure"'
+base; set_fx jobs.json '.jobs[0].conclusion = "failure"'
       set_fx runs.json '.workflow_runs[0].run_attempt = 2'
       echo "Could not resolve com.android.tools.build:gradle:9.0.0" > "$F/failed.log"
       expect "flaky CI on attempt 2: fix round" merge 'decision: fix round started$'
@@ -92,17 +107,84 @@ base; set_fx pr.json '.labels = [{"name": "hold"}]'
       expect "hold label: do nothing" merge 'labeled hold/needs-human'
 base; set_fx pr.json '.user.login = "someone"'
       expect "outsider's PR: out of scope" merge 'out of scope'
-base; set_fx checks.json '.check_runs[1].status = "in_progress" | .check_runs[1].conclusion = null'
+base; set_fx jobs.json '.jobs[1].status = "in_progress" | .jobs[1].conclusion = null'
       expect "CI still running: wait" merge 'CI not finished'
 base; seq 1 10 | jq -s 'map({number: .})' > "$F/merged.json"
       printf '%s\n' '[{"id": 1, "user": {"login": "github-actions[bot]"}, "body": "<!-- claude-judge -->\n<!-- judge-state {\"key\":\"x\",\"action\":\"merged\"} -->"}]' > "$F/comments.json"
       expect "24 h merge cap reached: hand off" merge 'decision: handed off$'
-base; set_fx checks.json '.check_runs[2].conclusion = "failure"'
+base; set_fx jobs.json '.jobs[2].conclusion = "failure"'
       expect "android-test failed: fix round" merge 'decision: fix round started$'
-base; set_fx checks.json '.check_runs[2].status = "in_progress" | .check_runs[2].conclusion = null'
+base; set_fx jobs.json '.jobs[2].status = "in_progress" | .jobs[2].conclusion = null'
       expect "android-test still running: wait" merge 'CI not finished'
-base; set_fx checks.json '.check_runs |= map(select(.name != "android-test"))'
+base; set_fx jobs.json '.jobs |= map(select(.name != "android-test"))'
       expect "android-test missing: wait" merge 'CI not finished'
+base; set_fx jobs.json '.jobs[4].conclusion = "failure"'
+      expect "lint failed: fix round" merge 'decision: fix round started$'
+base; set_fx jobs.json '.jobs[4].status = "in_progress" | .jobs[4].conclusion = null'
+      expect "lint still running: wait" merge 'CI not finished'
+base; set_fx jobs.json '.jobs |= map(select(.name != "lint"))'
+      expect "lint missing: wait" merge 'CI not finished'
+
+# The review result must come from the review job: job succeeded and digest in its comment matches.
+base; set_fx jobs.json '.jobs[3].conclusion = "failure"'
+      expect "review job failed: wait" merge 'decision: waiting: review unavailable$'
+base; touch "$F/no-digest"
+      expect "no digest in the review comment: wait" merge 'decision: waiting: review unavailable$'
+base; echo "$HEAD 0000000000000000000000000000000000000000000000000000000000000000" > "$F/digest.txt"
+      expect "artifact doesn't match the digest (forged): wait" merge "doesn't match the digest"
+base; echo "2222222222222222222222222222222222222222 $( (sha256sum "$F/review.json" 2>/dev/null || shasum -a 256 "$F/review.json") | cut -d' ' -f1)" > "$F/digest.txt"
+      expect "digest for another head: wait" merge "doesn't match the digest"
+base; jq -n '[{id: 9, user: {login: "someone"}, body: "<!-- claude-pr-review -->\n<!-- review-digest x y -->"}]' > "$F/comments.json"
+      touch "$F/no-digest"
+      expect "digest posted by an outsider: wait" merge 'decision: waiting: review unavailable$'
+
+# Merge cap (default 4 per 24 h).
+merged_by_loop() {   # <n>: n PRs merged in the last 24 h, each with a "merged" judge state
+  seq 1 "$1" | jq -s 'map({number: .})' > "$F/merged.json"
+  printf '%s\n' '[{"id": 1, "user": {"login": "github-actions[bot]"}, "body": "<!-- claude-judge -->\n<!-- judge-state {\"key\":\"x\",\"action\":\"merged\"} -->"}]' > "$F/comments.json"
+}
+base; merged_by_loop 4; expect "4 loop merges in 24 h: hand off" merge 'decision: handed off$'
+base; merged_by_loop 3; expect "3 loop merges in 24 h: merge" merge 'decision: merged$'
+
+# Supply chain: dependencies, plugins, repositories and Gradle properties are High risk.
+files() { printf '%s' "$1" > "$F/files.json"; }
+base; files '[{"filename": "gradle/libs.versions.toml", "patch": "+okio = \"3.9.1\""}]'
+      expect "version catalog changed by an agent: hand off" merge 'decision: handed off$'
+base; files '[{"filename": "gradle/libs.versions.toml", "patch": "+okio = \"3.9.1\""}]'
+      set_fx pr.json '.user.login = "dependabot[bot]" | .title = "Bump okio from 3.9.0 to 3.9.1"'
+      expect "version catalog changed by Dependabot (patch): merge" merge 'decision: merged$'
+base; files '[{"filename": "app/build.gradle.kts", "patch": "+    implementation(libs.okio)"}]'
+      expect "build script adds a dependency: hand off" merge 'decision: handed off$'
+base; files '[{"filename": "core/misc/build.gradle.kts", "patch": "+    testImplementation(libs.junit)"}]'
+      expect "build script adds a test dependency: hand off" merge 'decision: handed off$'
+base; files '[{"filename": "build.gradle.kts", "patch": "+repositories { maven(\"https://x\") }"}]'
+      expect "build script adds a repository: hand off" merge 'decision: handed off$'
+base; files '[{"filename": "app/build.gradle.kts", "patch": "+        minSdk = 26"}]'
+      expect "build script change without a dependency: merge" merge 'decision: merged$'
+base; files '[{"filename": "gradle.properties", "patch": "+org.gradle.jvmargs=-Xmx6g"}]'
+      expect "gradle.properties: hand off" merge 'decision: handed off$'
+
+# Quality gates: fewer tests, deleted test files, @Ignore, large changes.
+base; files '[{"filename": "app/src/test/java/p/ATest.kt", "patch": "-    @Test\n-    fun a() {}"}]'
+      expect "a @Test removed: hand off" merge 'decision: handed off$'
+base; files '[{"filename": "app/src/test/java/p/ATest.kt", "patch": "-    @Test\n-    fun a() {}\n+    @Test\n+    fun b() {}"}]'
+      expect "a @Test renamed (one out, one in): merge" merge 'decision: merged$'
+base; files '[{"filename": "app/src/test/java/p/ATest.kt", "status": "removed"}]'
+      expect "test file deleted: hand off" merge 'decision: handed off$'
+base; files '[{"filename": "app/src/test/java/p/ATest.kt", "patch": "+    @Ignore(\"flaky\")"}]'
+      expect "@Ignore added: hand off" merge 'decision: handed off$'
+base; files '[{"filename": "app/src/main/java/p/A.kt", "additions": 300, "deletions": 150, "patch": "+x"}]'
+      expect "450 changed lines: hand off" merge 'decision: handed off$'
+base; files '[{"filename": "app/src/main/java/p/A.kt", "additions": 100, "deletions": 50, "patch": "+x"},
+              {"filename": "app/src/test/java/p/ATest.kt", "additions": 600, "deletions": 0, "patch": "+x"}]'
+      expect "large change in tests only: merge" merge 'decision: merged$'
+base; files '[{"filename": "app/src/main/java/p/A.kt", "additions": 300, "deletions": 150, "patch": "+x"}]'
+      expect "large change listed in the facts" merge 'large change: 450 lines outside tests'
+
+# Dependabot: no fix rounds.
+base; set_fx pr.json '.user.login = "dependabot[bot]" | .title = "Bump okio from 3.9.0 to 3.9.1"'
+      set_fx jobs.json '.jobs[0].conclusion = "failure"'
+      expect "Dependabot patch, red CI: hand off without a round" merge 'decision: handed off$'
 
 # UI-test gap (ui-test-gap.sh): a ui/ change without an instrumented test is an open finding.
 GAP_TEXT='`ui/` changed without an instrumented test: add or update one in app/src/androidTest (see CLAUDE.md, UI tests)'
@@ -123,7 +205,7 @@ base; echo '[{"filename": "app/src/main/java/p/ui/widget/AppWidget.kt", "patch":
 
 # Emulator infrastructure failures (Gradle Managed Devices) are flaky: one free re-run.
 emulator_flaky() {   # <name> <log line>
-  base; set_fx checks.json '.check_runs[2].conclusion = "failure"'
+  base; set_fx jobs.json '.jobs[2].conclusion = "failure"'
   printf '%s\n' "$2" > "$F/failed.log"
   expect "$1" merge 'decision: re-running flaky CI$'
 }
@@ -137,11 +219,11 @@ emulator_flaky "device setup timed out: re-run" \
   "Gradle was not able to complete device setup for: dev34_aosp_atd_x86_64_Pixel_6"
 emulator_flaky "adb device offline: re-run" \
   "adb: error: device offline"
-base; set_fx checks.json '.check_runs[2].conclusion = "failure"'
+base; set_fx jobs.json '.jobs[2].conclusion = "failure"'
       set_fx runs.json '.workflow_runs[0].run_attempt = 2'
       echo "> Unable to start Android emulator for dev34_aosp_atd_x86_64_Pixel_6." > "$F/failed.log"
       expect "emulator failure on attempt 2: fix round" merge 'decision: fix round started$'
-base; set_fx checks.json '.check_runs[2].conclusion = "failure"'
+base; set_fx jobs.json '.jobs[2].conclusion = "failure"'
       printf '%s\n' "HomeScreenTest > showsContributionGrid[pixel6Api34] FAILED" \
         "    java.lang.AssertionError: Failed to assert the following: (Text + EditableText contains 'octocat' (ignoreCase: false))" \
         "There were failing tests. See the report at: file:///app/build/reports/androidTests/managedDevice/debug/pixel6Api34/index.html" > "$F/failed.log"

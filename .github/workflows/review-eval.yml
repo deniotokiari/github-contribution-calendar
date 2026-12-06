@@ -1,0 +1,170 @@
+name: Review eval
+
+# Measures the Claude PR review against seeded bugs: each case in .github/evals/review/ is a patch on a
+# pinned base commit with a known problem (or, for the control case, none). The review prompt below
+# mirrors ci.yml's review job, and it reads main's CLAUDE.md and review-guidelines.md, which are what
+# changes most. Scores come from review-eval-score.sh (no model). Run it after changing either file
+# (it starts on its own when they change on main), after changing the review prompt in ci.yml, and
+# when the default model changes. Not a required check.
+#
+# Run: gh workflow run review-eval.yml
+# Add a case: write the patch against cases.json's `base` (git diff > .github/evals/review/<id>.patch)
+# and add an entry with its expectations.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - CLAUDE.md
+      - .github/review-guidelines.md
+      - .github/evals/review/**
+
+concurrency:
+  group: review-eval
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  cases:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      ids: ${{ steps.list.outputs.ids }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/evals
+          persist-credentials: false
+      - name: List cases
+        id: list
+        run: echo "ids=$(jq -c '[.cases[].id]' .github/evals/review/cases.json)" >> "$GITHUB_OUTPUT"
+
+  eval:
+    needs: cases
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        id: ${{ fromJSON(needs.cases.outputs.ids) }}
+    # Read-only everywhere: Claude gets this job's GITHUB_TOKEN (contents: read), no App token.
+    permissions:
+      contents: read
+    env:
+      CASE: ${{ matrix.id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Load main's scripts and schema
+        id: prep
+        uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main
+        with:
+          schema: review
+          scripts: "true"
+
+      # The case's code: base commit + the seeded patch, committed, so `git diff HEAD~1` is the change.
+      # The rules come from the branch the workflow runs on (main): CLAUDE.md and the guidelines.
+      - name: Apply the case
+        run: |
+          dir="$RUNNER_TEMP/eval"
+          mkdir -p "$dir"
+          echo "EVAL_DIR=$dir" >> "$GITHUB_ENV"
+          cp CLAUDE.md .github/review-guidelines.md .github/evals/review/cases.json "$dir/"
+          cp ".github/evals/review/$CASE.patch" "$dir/case.patch"
+          base=$(jq -r .base "$dir/cases.json")
+          title=$(jq -r --arg id "$CASE" '.cases[] | select(.id == $id) | .title' "$dir/cases.json")
+          git checkout -q --detach "$base"
+          git apply "$dir/case.patch"
+          git -c user.name=eval -c user.email=eval@example.invalid commit -qam "$title"
+          cp "$dir/CLAUDE.md" CLAUDE.md
+          cp "$dir/review-guidelines.md" .github/review-guidelines.md
+          git log --oneline -1
+          git diff --stat HEAD~1
+
+      - name: Review with Claude
+        id: claude
+        uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: |
+            You are a senior Android engineer reviewing a change (Kotlin, Jetpack Compose, Glance
+            widgets, WorkManager, Koin, clean architecture). Your result decides whether the change
+            is merged automatically, so be accurate about what is wrong.
+
+            The change is the last commit: `git show HEAD` (message and diff). There are no earlier
+            review threads (return `earlier` as an empty list).
+
+            1. Read CLAUDE.md and .github/review-guidelines.md. The guidelines are your checklist
+               and risk rubric.
+            2. Read the diff and every changed file in full, plus the code it calls into when
+               needed to judge a change. Don't review code the change didn't touch.
+            3. Return each blocker or should-fix problem in `new_findings`: severity, path, line
+               (in the new version of the file, inside the diff; 0 if none fits), and body (what
+               goes wrong and when, then the fix).
+            4. Return `risk` (Low, Medium or High, by the rubric), `risk_reason` (one line), and a
+               short `review_markdown`.
+
+            Rules: be specific and brief, no style nits a formatter would catch. Don't modify files.
+          claude_args: |
+            --max-turns 30
+            --allowedTools "Read,Glob,Grep,Bash(git log:*),Bash(git diff:*),Bash(git show:*)"
+            --json-schema '${{ steps.prep.outputs.schema }}'
+
+      - name: Upload Claude transcript (redacted)
+        if: always() && steps.claude.outputs.execution_file != ''
+        uses: deniotokiari/github-contribution-calendar/.github/actions/claude-transcript@main
+        with:
+          execution-file: ${{ steps.claude.outputs.execution_file }}
+          name: review-eval-${{ matrix.id }}
+          redact-values: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+      - name: Score
+        if: ${{ !cancelled() }}
+        env:
+          STRUCTURED: ${{ steps.claude.outputs.structured_output }}
+        run: |
+          printf '%s' "$STRUCTURED" > "$EVAL_DIR/out.json"
+          "$MAIN_SCRIPTS/review-eval-score.sh" "$EVAL_DIR/cases.json" "$CASE" "$EVAL_DIR/out.json" | tee "$EVAL_DIR/score.json"
+          jq '{risk, new_findings}' "$EVAL_DIR/out.json" 2>/dev/null || true
+
+      - name: Upload score
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: review-eval-${{ matrix.id }}
+          path: ${{ env.EVAL_DIR }}/score.json
+          retention-days: 30
+
+  summary:
+    needs: eval
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: review-eval-*
+          path: scores
+      - name: Summary
+        run: |
+          jq -s . scores/*/score.json > all.json
+          {
+            echo "## Review eval: $(jq '[.[] | select(.pass)] | length' all.json) of $(jq length all.json) passed"
+            echo
+            echo "| Case | Pass | Risk | Findings | Why |"
+            echo "|---|---|---|---|---|"
+            jq -r '.[] | "| \(.id) | \(if .pass then "✅" else "❌" end) | \(.risk // "-") | \(.findings) | \(.why) |"' all.json
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"
+          jq -e 'all(.pass)' all.json >/dev/null

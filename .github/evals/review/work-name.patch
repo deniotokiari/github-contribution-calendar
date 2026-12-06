@@ -1,0 +1,13 @@
+diff --git a/app/src/main/java/pl/deniotokiari/githubcontributioncalendar/work/UpdateAppWidgetWorker.kt b/app/src/main/java/pl/deniotokiari/githubcontributioncalendar/work/UpdateAppWidgetWorker.kt
+index 568c0a9..4526c05 100644
+--- a/app/src/main/java/pl/deniotokiari/githubcontributioncalendar/work/UpdateAppWidgetWorker.kt
++++ b/app/src/main/java/pl/deniotokiari/githubcontributioncalendar/work/UpdateAppWidgetWorker.kt
+@@ -55,7 +55,7 @@ class UpdateAppWidgetWorker(
+ 
+     companion object {
+         private const val MAX_ATTEMPTS = 3
+-        private const val WORK_NAME = "UpdateAppWidgetWorker"
++        private const val WORK_NAME = "UpdateWidgetsWork"
+ 
+         fun start(
+             workManager: WorkManager,
