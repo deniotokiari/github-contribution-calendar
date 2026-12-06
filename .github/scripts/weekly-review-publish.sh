@@ -21,7 +21,8 @@ PRINT_ONLY=${PRINT_ONLY:-false}
 # shellcheck source=weekly-review-lib.sh
 source "$(dirname "$0")/weekly-review-lib.sh"
 
-# In print-only mode, prints the command and a fake issue URL (gh issue create prints the URL).
+# In print-only mode, prints the command and a fake issue URL (gh issue create prints the URL). This
+# intentionally differs from lib.sh's act (no URL), so never source lib.sh after this definition.
 act() { if [ "$PRINT_ONLY" = true ]; then echo "  would run: ${*//$'\n'/ }" >&2; echo "https://github.com/$REPO/issues/0"; else "$@"; fi; }
 
 tmp=$(mktemp -d)
@@ -42,17 +43,16 @@ post_summary() {
   done
 }
 
-marker=""
-[ -n "$HEAD_SHA" ] && marker="<!-- weekly-review-summary sha: $HEAD_SHA -->"$'\n'
-
-if ! jq -e '(.summary_markdown | type) == "string" and (.bundles | type) == "array" and (.held_back | type) == "array"' "$triage" >/dev/null 2>&1; then
-  printf '%sThe triage produced no result; nothing was filed.%s\n' "$marker" "${RUN_LINK:+ [Run]($RUN_LINK)}" > "$tmp/summary.md"
+# Invalid triage: no sha marker, so the next run still looks at the commits this one saw nothing for.
+if ! jq -e '(.summary_markdown | type) == "string" and (.bundles | type) == "array" and (.held_back | type) == "array"' "$triage" >/dev/null 2>&1 \
+  || ! wr_sanitize_triage <(jq -c '.next_candidates //= [] | .missing_angles //= []' "$triage") > "$tmp/clean.json" 2>/dev/null; then
+  printf 'The triage produced no result; nothing was filed.%s\n' "${RUN_LINK:+ [Run]($RUN_LINK)}" > "$tmp/summary.md"
   post_summary "$tmp/summary.md"
   exit 0
 fi
 
 slots=$(tr -d '[:space:]' < "$dir/slots")
-wr_filter_triage <(jq -c '.next_candidates //= [] | .missing_angles //= []' "$triage") "$dir/known.json" "$slots" "$now" > "$tmp/filtered.json"
+wr_filter_triage "$tmp/clean.json" "$dir/known.json" "$slots" "$now" > "$tmp/filtered.json"
 
 if [ "$(jq '(.bundles | length) + (.held_back | length)' "$tmp/filtered.json")" -eq 0 ]; then
   echo "nothing to file: no new bundles or held-back items"
@@ -60,21 +60,37 @@ if [ "$(jq '(.bundles | length) + (.held_back | length)' "$tmp/filtered.json")" 
 fi
 
 echo '[]' > "$tmp/filed.json"
-file_issue() {   # <kind> <item-json> <body> <label...>
-  local kind=$1 item=$2 body=$3 title url
+echo '[]' > "$tmp/failed.json"
+failures=0
+fail_item() {   # <kind> <item-json> <why>
+  failures=$((failures + 1))
+  echo "::warning::could not file $1 '$(jq -r '.title // .id // "?"' <<<"$2" 2>/dev/null | head -c 100)': $3" >&2
+  jq --arg k "$1" --argjson i "$2" '. + [{title: ($i.title // $i.id // "?" | tostring), kind: $k}]' "$tmp/failed.json" > "$tmp/failed.next" 2>/dev/null \
+    && mv "$tmp/failed.next" "$tmp/failed.json" || true
+}
+file_issue() {   # <kind> <item-json> <body-renderer> <label...>; never fails the script
+  local kind=$1 item=$2 render=$3 body title url
   shift 3
-  title=$(jq -r .title <<<"$item")
-  url=$(act gh issue create -R "$REPO" --title "[review] $title" --body "$body" "$@")
-  jq --arg n "${url##*/}" --arg t "$title" --arg k "$kind" '. + [{number: ($n | tonumber), title: $t, kind: $k}]' "$tmp/filed.json" > "$tmp/filed.next"
-  mv "$tmp/filed.next" "$tmp/filed.json"
+  if ! body=$("$render" "$item" "$RUN_LINK") || ! title=$(jq -r '.title | strings' <<<"$item") || [ -z "$title" ]; then
+    fail_item "$kind" "$item" "malformed item"; return 0
+  fi
+  body=$(wr_cap_body "$body")
+  if url=$(act gh issue create -R "$REPO" --title "[review] $title" --body "$body" "$@"); then
+    jq --arg n "${url##*/}" --arg t "$title" --arg k "$kind" '. + [{number: ($n | tonumber), title: $t, kind: $k}]' "$tmp/filed.json" > "$tmp/filed.next" \
+      && mv "$tmp/filed.next" "$tmp/filed.json"
+  else
+    fail_item "$kind" "$item" "gh issue create failed"
+  fi
 }
 
 while IFS= read -r b; do
-  file_issue bundle "$b" "$(wr_bundle_body "$b" "$RUN_LINK")" --label weekly-review --label queued
+  file_issue bundle "$b" wr_bundle_body --label weekly-review --label queued
 done < <(jq -c '.bundles[]' "$tmp/filtered.json")
 while IFS= read -r h; do
-  file_issue held "$h" "$(wr_held_body "$h" "$RUN_LINK")" --label weekly-review --label needs-human --assignee "$OWNER"
+  file_issue held "$h" wr_held_body --label weekly-review --label needs-human --assignee "$OWNER"
 done < <(jq -c '.held_back[]' "$tmp/filtered.json")
 
-wr_summary_body "$tmp/filtered.json" "$tmp/filed.json" "$HEAD_SHA" "$RUN_LINK" > "$tmp/summary.md"
+jq -c --slurpfile f "$tmp/failed.json" '.failed = $f[0]' "$tmp/filtered.json" > "$tmp/filtered2.json"
+wr_summary_body "$tmp/filtered2.json" "$tmp/filed.json" "$HEAD_SHA" "$RUN_LINK" > "$tmp/summary.md"
 post_summary "$tmp/summary.md"
+[ "$failures" -eq 0 ] || { echo "::error::$failures item(s) could not be filed" >&2; exit 1; }

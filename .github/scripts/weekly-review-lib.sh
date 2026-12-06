@@ -139,8 +139,28 @@ wr_summary_body() {
     (if $sha != "" then "<!-- weekly-review-summary sha: \($sha) -->\n" else "" end)
     + "\(.summary_markdown)\n"
     + section("Filed"; [$filed[0][] | "- #\(.number) \(.title) (\(.kind))"])
+    + section("Failed to file"; [(.failed // [])[] | "- \(.title) (\(.kind))"])
     + section("Next candidates"; [(.next_candidates // [])[] | "- \(.title): \(.why)"])
     + section("Dropped"; [(.dropped // [])[] | "- \(.title) (`\(.id)`): \(.reason)"])
     + section("Angles that produced nothing"; [(.missing_angles // [])[] | "- \(.)"])
     + "\n---\n<sub>Weekly project review" + (if $run != "" then " · [run](\($run))" else "" end) + "</sub>\n"' "$1"
+}
+
+# Make model-written triage output safe to put into markers and titles: <triage.json> -> triage JSON.
+# Ids (bundle, held_back and every finding_ids entry) become [a-z0-9-] slugs, the only shape wr_known
+# reads back; items whose id slugs to nothing are dropped, empty finding ids too. Titles lose newlines
+# and are cut to 200 chars. A bundle without finding_ids gets []. Non-object items are dropped.
+wr_sanitize_triage() {
+  jq -c '
+    def slug: tostring | ascii_downcase | gsub("[^a-z0-9-]+"; "-") | gsub("-+"; "-") | ltrimstr("-") | rtrimstr("-");
+    def fids: [(.finding_ids // [])[] | slug | select(. != "")];
+    def clean: (.id |= slug) | select(.id != "")
+      | (if has("title") then .title |= (tostring | gsub("[\r\n]+"; " ") | gsub("^\\s+|\\s+$"; "") | .[:200]) else . end);
+    .bundles |= [.[] | select(type == "object") | (.finding_ids = fids) | clean]
+    | .held_back |= [.[] | select(type == "object") | (if has("finding_ids") then .finding_ids = fids else . end) | clean]' "$1"
+}
+
+# Cap an issue body at 60000 chars (GitHub allows 65536); markers sit at the top so they survive.
+wr_cap_body() {
+  if [ "${#1}" -gt 60000 ]; then printf '%s\n\n_(truncated)_' "${1:0:60000}"; else printf '%s' "$1"; fi
 }

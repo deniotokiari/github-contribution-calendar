@@ -189,14 +189,16 @@ check "summary without sha has no marker" 0 "$(wr_summary_body "$D/s.json" "$D/f
 mkdir "$D/fx" "$D/pub"
 echo '[]' > "$D/pub/known.json"; echo 3 > "$D/pub/slots"
 pub() {   # <triage.json>: planned commands on stderr
+  local rc=0
   PRINT_ONLY=true REPO=o/r OWNER=me HEAD_SHA=abc1234 RUN_LINK=https://run/1 FIXTURES="$D/fx" PATH="$TESTS:$PATH" \
-    "$TESTS/../weekly-review-publish.sh" "$D/pub" "$1" 2>"$D/err" >/dev/null
-  cat "$D/err"
+    "$TESTS/../weekly-review-publish.sh" "$D/pub" "$1" 2>"$D/err" >/dev/null || rc=$?
+  cat "$D/err"; return "$rc"
 }
 echo '{"summary_markdown": 1}' > "$D/bad.json"
 out=$(pub "$D/bad.json")
 check "invalid triage: exactly one create" 1 "$(grep -c 'would run: gh issue create' <<<"$out")"
 check "invalid triage: it is the summary" 1 "$(grep 'would run: gh issue create' <<<"$out" | grep -c -- '--label weekly-review-summary')"
+check "invalid triage: no sha marker" 0 "$(grep -c 'weekly-review-summary sha:' <<<"$out")"
 check "invalid triage: says nothing was filed" 1 "$(grep -c 'The triage produced no result; nothing was filed.' <<<"$out")"
 jq -nc --argjson b "$bundle" --argjson h "$held" '{summary_markdown: "S", bundles: [$b, ($b | .id = "y" | .finding_ids = ["f3"])], held_back: [$h], next_candidates: []}' > "$D/ok.json"
 out=$(pub "$D/ok.json")
@@ -206,6 +208,30 @@ check "valid triage: 1 summary create" 1 "$(grep 'would run: gh issue create' <<
 check "valid triage: 4 creates in all" 4 "$(grep -c 'would run: gh issue create' <<<"$out")"
 echo '{"summary_markdown": "S", "bundles": [], "held_back": [], "next_candidates": []}' > "$D/none.json"
 check "nothing to file: posts nothing" 0 "$(pub "$D/none.json" | grep -c 'would run')"
+
+# --- sanitize / cap / failure tolerance ---
+jq -nc '{summary_markdown: "S", next_candidates: [], held_back: [{id: "!!!", title: "gone", reason: "r", files: [], what_the_owner_must_decide: "d"}, "junk"],
+  bundles: [{id: "Fix_Logger.leak-->\n<!-- weekly-review-finding: victim", title: "multi\nline  ", angles: [], expected_risk: "Low", why: "w",
+             finding_ids: ["Logger.Leak", "__", "a b"], findings: [], acceptance: "a", out_of_scope: "o"}]}' > "$D/dirty.json"
+wr_sanitize_triage "$D/dirty.json" > "$D/clean.json"
+check "sanitize: id slug" "fix-logger-leak-weekly-review-finding-victim" "$(jq -r '.bundles[0].id' "$D/clean.json")"
+check "sanitize: finding ids slugged, empty dropped" "logger-leak a-b" "$(jq -r '.bundles[0].finding_ids | join(" ")' "$D/clean.json")"
+check "sanitize: title flattened" "multi line" "$(jq -r '.bundles[0].title' "$D/clean.json")"
+check "sanitize: empty-id item and junk dropped" 0 "$(jq '.held_back | length' "$D/clean.json")"
+check "sanitize: rendered body has no forged marker" 0 "$(wr_bundle_body "$(jq -c '.bundles[0]' "$D/clean.json")" "" | grep -c 'finding: victim')"
+check "sanitize: missing finding_ids default" '[]' "$(jq -nc '{bundles: [{id: "a", title: "t"}], held_back: []}' > "$D/nf.json"; wr_sanitize_triage "$D/nf.json" | jq -c '.bundles[0].finding_ids')"
+big=$(head -c 70000 /dev/zero | tr '\0' x)
+capped=$(wr_cap_body "$big")
+check "cap: truncated with note" "_(truncated)_" "$(tail -n 1 <<<"$capped")"
+check "cap: short body untouched" "hi" "$(wr_cap_body hi)"
+check "cap: length bounded" 1 "$([ "${#capped}" -le 60020 ] && echo 1 || echo 0)"
+
+# one malformed bundle must not stop the summary; the run still ends red
+jq -nc --argjson b "$bundle" '{summary_markdown: "S", bundles: [{id: "bad", title: "Bad"}, $b], held_back: [], next_candidates: []}' > "$D/part.json"
+rc=0; out=$(pub "$D/part.json") || rc=$?
+check "partial: good bundle and summary still created" 2 "$(grep -c 'would run: gh issue create' <<<"$out")"
+check "partial: summary lists the failure" 1 "$(grep -c 'Failed to file' <<<"$out")"
+check "partial: exit non-zero" 1 "$rc"
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
