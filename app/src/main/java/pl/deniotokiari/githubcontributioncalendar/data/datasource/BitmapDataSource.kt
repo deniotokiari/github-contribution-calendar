@@ -115,8 +115,19 @@ class AndroidBitmapDataSource : BitmapDataSource {
         var wOffset = blockSize / 2
         var hOffset = blockSize / 2
         val wCount = min(((width - wOffset * 2) / blockSize), colorsSize)
+        val hCountFits = (height - hOffset * 2) / blockSize
+
+        if (wCount <= 0 || hCountFits <= 0) {
+            return@runCatching BitmapDataSource.MetaData(
+                hCount = 0,
+                wCount = 0,
+                hOffset = 0,
+                wOffset = 0
+            )
+        }
+
         val hCountMax = max(colorsSize / wCount, 1)
-        val hCount = min((height - hOffset * 2) / blockSize, hCountMax)
+        val hCount = min(hCountFits, hCountMax)
         // alter hOffset to make it symmetrical on top and bottom
         hOffset = (height - hCount * blockSize) / 2
         // alter wOffset to make it symmetrical on left and right

@@ -87,6 +87,35 @@ class UpdateAllWidgetsUseCaseTest {
     }
 
     @Test
+    fun `given every widget's fetch fails, when invoked, then the error is returned so the worker can retry`() =
+        runTest {
+            // Given
+            coEvery { widgetDataSource.getAllGlanceIds() } returns Success(listOf(octoId, monaId))
+            coEvery { widgetDataSource.getUserName(octoId) } returns Success(octo)
+            coEvery { widgetDataSource.getUserName(monaId) } returns Success(mona)
+            coEvery { contributionsRepository.updateContributions(any(), years) } returns failedWith(failure)
+
+            // When
+            val result = useCase(Unit)
+
+            // Then
+            assertSame(failure, (result as Failed).value.throwable)
+        }
+
+    @Test
+    fun `given a widget without a user name only, when invoked, then it is not treated as a failure`() = runTest {
+        // Given
+        coEvery { widgetDataSource.getAllGlanceIds() } returns Success(listOf(brokenId))
+        coEvery { widgetDataSource.getUserName(brokenId) } returns failedWith(failure)
+
+        // When
+        val result = useCase(Unit)
+
+        // Then
+        assertEquals(Success(Count(0)), result)
+    }
+
+    @Test
     fun `given no widgets, when invoked, then the count is zero and widgets are still re-rendered`() = runTest {
         // Given
         coEvery { widgetDataSource.getAllGlanceIds() } returns Success(emptyList())

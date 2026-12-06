@@ -41,13 +41,13 @@ class WidgetDataSource(
         userName: UserName,
         widgetId: WidgetId,
         widgetConfiguration: WidgetConfiguration,
-        contributions: Contributions
+        contributions: Contributions? = null
     ): Result<Unit, DataError> = runCatching {
         updateAppWidgetState(context, glanceId) {
             it[AppWidget.USER_NAME_KEY] = userName.value
             it[AppWidget.WIDGET_ID_KEY] = widgetId.value
             it[AppWidget.CONFIG_KEY] = widgetConfiguration.toLocalModel()
-            it[AppWidget.COLORS_KEY] = contributions.toLocalModel()
+            contributions?.let { c -> it[AppWidget.COLORS_KEY] = c.toLocalModel() }
         }
     }.fold(
         onSuccess = { Unit.success() },

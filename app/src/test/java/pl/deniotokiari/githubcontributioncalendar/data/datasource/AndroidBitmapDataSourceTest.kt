@@ -61,11 +61,11 @@ class AndroidBitmapDataSourceTest {
     }
 
     @Test
-    fun `given a widget narrower than two blocks, when calculateMetaData, then a DataError is returned`() {
+    fun `given a widget narrower than two blocks, when calculateMetaData, then an empty grid is returned`() {
         // When
         val result = dataSource.calculateMetaData(width = 50, height = 200, blockSize = 40, colorsSize = 365)
 
         // Then
-        assertTrue((result as Failed).value.throwable is ArithmeticException)
+        assertEquals(Success(BitmapDataSource.MetaData(hCount = 0, wCount = 0, hOffset = 0, wOffset = 0)), result)
     }
 }

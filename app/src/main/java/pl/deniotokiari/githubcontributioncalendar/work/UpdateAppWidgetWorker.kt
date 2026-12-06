@@ -30,10 +30,12 @@ class UpdateAppWidgetWorker(
         Log.d("LOG", "update all widget worker start")
 
         val start = System.currentTimeMillis()
+        var failed = false
         val updatedCount = updateAllWidgetsUseCase(Unit).fold(
             success = { it.value },
             failed = { error ->
                 logger.error(error.throwable)
+                failed = true
 
                 0
             }
@@ -51,10 +53,11 @@ class UpdateAppWidgetWorker(
             time = time.inWholeMilliseconds
         )
 
-        return Result.success()
+        return if (failed && runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.success()
     }
 
     companion object {
+        private const val MAX_ATTEMPTS = 3
         private const val WORK_NAME = "UpdateAppWidgetWorker"
 
         fun start(workManager: WorkManager, repeatInterval: Long) {

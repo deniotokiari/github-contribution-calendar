@@ -23,27 +23,26 @@ class SetUpWidgetUseCase(
     override suspend fun invoke(params: WidgetIdentifiers): Result<Unit, DomainError> =
         widgetDataSource.getGlanceId(params.widgetId)
             .flatMap { glanceId ->
-                appConfigurationRepository.getYears()
-                    .mapSuccess { years -> glanceId to years }
-            }
-            .flatMap { (glanceId, years) ->
-                contributionsRepository.updateContributions(params.userName, years)
-                    .mapSuccess { contributions -> glanceId to contributions }
-            }
-            .flatMap { (glanceId, contributions) ->
+                // Persist the identity and default config first, so a failed fetch leaves a widget
+                // that the worker and the retry action can recover.
                 val configuration = widgetConfigurationDataStore.defaultConfiguration()
 
                 widgetDataSource.setWidgetData(
                     glanceId = glanceId,
                     userName = params.userName,
                     widgetId = params.widgetId,
-                    widgetConfiguration = configuration,
-                    contributions = contributions
+                    widgetConfiguration = configuration
                 ).flatMap {
                     widgetConfigurationDataStore.addConfiguration(params.userName, params.widgetId, configuration)
-                }.mapSuccess { glanceId }
+                }.flatMap { widgetDataSource.updateWidget(glanceId) }
+                    .mapSuccess { glanceId }
             }
-            .flatMap { glanceId -> widgetDataSource.updateWidget(glanceId) }
+            .flatMap { glanceId ->
+                appConfigurationRepository.getYears()
+                    .flatMap { years -> contributionsRepository.updateContributions(params.userName, years) }
+                    .flatMap { contributions -> widgetDataSource.updateContributions(glanceId, contributions) }
+                    .flatMap { widgetDataSource.updateWidget(glanceId) }
+            }
             .fold(
                 success = { Unit.success() },
                 failed = ::fromDataError
