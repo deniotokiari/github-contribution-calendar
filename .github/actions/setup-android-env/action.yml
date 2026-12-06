@@ -25,7 +25,7 @@ inputs:
   emulator:
     description: >
       "true" prepares for Gradle managed devices (instrumented tests): enables KVM on the runner and
-      restores the AVD and system-image cache (only main saves it, like the Gradle cache).
+      restores the AVD and system-image cache (only a push to main saves it).
     required: false
     default: "false"
 
@@ -77,7 +77,9 @@ runs:
 
     # The managed device's AVD and system image are created during the Gradle run, so the save has to
     # be the post step of actions/cache (runs at job end), not a separate cache/save step here.
-    # Only main uses it; everything else restores read-only. The key hashes the convention plugin that
+    # Only a push to main saves it (main's CI fills the cache); PRs, agent jobs (agent-issue,
+    # agent-pr-fix, claude-fix-ci run agent-written Gradle code on main/branches) and the release
+    # job only restore it, so that code can't plant an entry other runs would trust. The key hashes the convention plugin that
     # declares the device, so changing the device refreshes the cache.
     # The env context doesn't see the runner's own ANDROID_HOME, so hand the path over as an output.
     - name: Locate system images
@@ -87,7 +89,7 @@ runs:
       run: echo "images=$ANDROID_HOME/system-images" >> "$GITHUB_OUTPUT"
 
     - name: Restore emulator cache (read-only)
-      if: inputs.emulator == 'true' && github.ref != 'refs/heads/main'
+      if: inputs.emulator == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.cache-read-only != 'true')
       uses: actions/cache/restore@v5
       with:
         path: |
@@ -96,7 +98,7 @@ runs:
         key: emulator-${{ runner.os }}-${{ hashFiles('build-logic/convention/src/main/kotlin/**/AndroidApplicationConventionPlugin.kt') }}
 
     - name: Restore and save emulator cache
-      if: inputs.emulator == 'true' && github.ref == 'refs/heads/main'
+      if: inputs.emulator == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.cache-read-only != 'true'
       uses: actions/cache@v5
       with:
         path: |

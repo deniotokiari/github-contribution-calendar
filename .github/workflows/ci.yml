@@ -29,7 +29,7 @@ permissions:
 
 jobs:
   # Does the change need Gradle? No for a PR that only touches docs, design assets or repo automation
-  # (except this workflow and the composite actions). `build` and `unit-tests` still run then and
+  # (except this workflow and the composite actions). `build`, `unit-tests` and `android-test` still run then and
   # report success (they are required checks; a skipped job isn't a success for the agent judge),
   # but skip their Gradle steps. Pushes to main and release runs always build. Fails open: any doubt
   # (API error, empty file list) means "code".
@@ -155,7 +155,7 @@ jobs:
           reporter: java-junit
 
   # Instrumented UI tests on a Gradle managed device (pixel6Api34, aosp-atd). Docs-only PRs report
-  # success without running it, like `build` and `unit-tests`.
+  # success without running it, like `build`, `unit-tests` and `android-test`.
   android-test:
     name: android-test
     needs: changes

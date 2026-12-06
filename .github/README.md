@@ -43,7 +43,7 @@ the PR (or from the agent's edits mid-run):
   once merged;
 - `setup-android-env` is used remotely (`…/.github/actions/setup-android-env@main`) by the jobs that
   check out PR code with a write token: the fix agent (PR branch) and `claude.yml` (merge ref on review
-  events). `ci.yml`'s `build`/`unit-tests` use the local copy on purpose, so a PR that changes the action
+  events). `ci.yml`'s `build`/`unit-tests`/`android-test` use the local copy on purpose, so a PR that changes the action
   is tested with its change (they hold a read-only token);
 - `agent-issue-drip.yml` runs `agent-issue-drip.sh` from main via `agent-prep` (`scripts: "true"`) with no
   checkout, so a PR's edits to the script never run with its write token;

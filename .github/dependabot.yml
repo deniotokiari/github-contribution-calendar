@@ -1,4 +1,4 @@
-# Weekly dependency update PRs. CI (build, unit-tests and the Claude review) runs on them, and the
+# Weekly dependency update PRs. CI (build, unit-tests, android-test and the Claude review) runs on them, and the
 # agent judge handles them like other in-scope PRs (majors go to the owner).
 # cooldown: an update is proposed only once its release is 7 days old. The judge auto-merges green
 # minor/patch PRs, so a compromised release must have time to be caught and pulled first.
