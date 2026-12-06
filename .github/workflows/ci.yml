@@ -155,7 +155,7 @@ jobs:
           reporter: java-junit
 
   # Instrumented UI tests on a Gradle managed device (pixel6Api34, aosp-atd). Docs-only PRs report
-  # success without running it, like `build`, `unit-tests` and `android-test`.
+  # success without running it, like `build` and `unit-tests`.
   android-test:
     name: android-test
     needs: changes
