@@ -87,13 +87,26 @@ class HomeScreenTest {
         runBlocking {
             val seeder = ScenarioSeeder(context)
             seeder.widget(Fixtures.USER_WITH_DATA, TestWidgets.WITH_DATA, Contributions(Fixtures.COLORS))
-            seeder.widget(Fixtures.USER_EMPTY, TestWidgets.EMPTY, Contributions(Fixtures.COLORS))
+            seeder.widget(Fixtures.USER_EMPTY, TestWidgets.EMPTY, Contributions(emptyList()))
         }
         launch()
         waitForUserOnHome(Fixtures.USER_WITH_DATA)
         waitForUserOnHome(Fixtures.USER_EMPTY)
         compose.onAllNodesWithText(Fixtures.USER_WITH_DATA)[0].assertIsDisplayed()
         compose.onAllNodesWithText(Fixtures.USER_EMPTY)[0].assertIsDisplayed()
+    }
+
+    @Test
+    fun homeShowsNoDataMessageForUserWithoutContributions() {
+        runBlocking {
+            ScenarioSeeder(context)
+                .widget(Fixtures.USER_EMPTY, TestWidgets.EMPTY, Contributions(emptyList()))
+        }
+        launch()
+        waitForUserOnHome(Fixtures.USER_EMPTY)
+        compose.waitForText(str(R.string.no_data_for, Fixtures.USER_EMPTY))
+        compose.onAllNodesWithText(Fixtures.USER_EMPTY)[0].assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.no_data_for, Fixtures.USER_EMPTY)).assertIsDisplayed()
     }
 
     @Test

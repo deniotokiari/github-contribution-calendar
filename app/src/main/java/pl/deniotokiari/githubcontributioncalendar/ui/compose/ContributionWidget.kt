@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,13 +66,22 @@ fun ContributionWidget(
                     }
                 },
     ) {
-        if (size == IntSize.Zero || colors.isEmpty()) {
+        if (size == IntSize.Zero) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator()
             }
+        } else if (colors.isEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(text = stringResource(id = R.string.no_data_for, user))
+            }
+
+            content?.invoke(this)
         } else {
             val width = size.width
             val height = size.height
