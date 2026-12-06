@@ -29,9 +29,10 @@ fun AppTopBar(
     endAction: @Composable (BoxScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) = Column(
-    modifier = Modifier
-        .fillMaxSize()
-        .padding(16.dp),
+    modifier =
+        Modifier
+            .fillMaxSize()
+            .padding(16.dp),
 ) {
     Box(modifier = Modifier.fillMaxWidth()) {
         startAction?.invoke(this)
@@ -39,10 +40,11 @@ fun AppTopBar(
         Text(
             text = title,
             modifier = Modifier.align(Alignment.Center),
-            style = TextStyle(
-                fontSize = 18.sp,
-                textAlign = TextAlign.Center
-            )
+            style =
+                TextStyle(
+                    fontSize = 18.sp,
+                    textAlign = TextAlign.Center,
+                ),
         )
 
         endAction?.invoke(this)
@@ -53,32 +55,34 @@ fun AppTopBar(
 
 @Preview(showBackground = true)
 @Composable
-fun AppTopBarPreview() = AppTopBar(
-    title = "Title",
-    startAction = {
-        IconButton(onClick = { }) {
-            Icon(
-                imageVector = Icons.Outlined.Info,
-                contentDescription = null,
-            )
-        }
-    },
-    endAction = {
-        IconButton(
-            modifier = Modifier.align(Alignment.CenterEnd),
-            onClick = { }) {
-            Icon(
-                imageVector = Icons.Outlined.Add,
-                contentDescription = null,
-            )
-        }
-    },
-    content = {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("Content")
-        }
-    },
-)
+fun AppTopBarPreview() =
+    AppTopBar(
+        title = "Title",
+        startAction = {
+            IconButton(onClick = { }) {
+                Icon(
+                    imageVector = Icons.Outlined.Info,
+                    contentDescription = null,
+                )
+            }
+        },
+        endAction = {
+            IconButton(
+                modifier = Modifier.align(Alignment.CenterEnd),
+                onClick = { },
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Add,
+                    contentDescription = null,
+                )
+            }
+        },
+        content = {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Content")
+            }
+        },
+    )

@@ -22,32 +22,33 @@ private val monaColors = Contributions(listOf("#c"))
 private val failure = IllegalStateException("store corrupted")
 
 class GetAllContributionsUseCaseTest {
-
     private val repository: ContributionsRepository = mockk()
     private val useCase = GetAllContributionsUseCase(repository)
 
     @Test
-    fun `given cached contributions, when invoked, then user names are wrapped as UserName`() = runTest {
-        // Given
-        every { repository.allContributions() } returns flowOf(Success(listOf("octo" to octoColors, "mona" to monaColors)))
+    fun `given cached contributions, when invoked, then user names are wrapped as UserName`() =
+        runTest {
+            // Given
+            every { repository.allContributions() } returns
+                flowOf(Success(listOf("octo" to octoColors, "mona" to monaColors)))
 
-        // When
-        val result = useCase(Unit).first()
+            // When
+            val result = useCase(Unit).first()
 
-        // Then
-        assertEquals(Success(listOf(octo to octoColors, mona to monaColors)), result)
-    }
+            // Then
+            assertEquals(Success(listOf(octo to octoColors, mona to monaColors)), result)
+        }
 
     @Test
-    fun `given the cache fails, when invoked, then a DomainError keeps the throwable`() = runTest {
-        // Given
-        every { repository.allContributions() } returns flowOf(Failed(DataError(failure)))
+    fun `given the cache fails, when invoked, then a DomainError keeps the throwable`() =
+        runTest {
+            // Given
+            every { repository.allContributions() } returns flowOf(Failed(DataError(failure)))
 
-        // When
-        val result = useCase(Unit).first()
+            // When
+            val result = useCase(Unit).first()
 
-        // Then
-        assertSame(failure, (result as Failed).value.throwable)
-    }
+            // Then
+            assertSame(failure, (result as Failed).value.throwable)
+        }
 }
-

@@ -2,12 +2,12 @@
 
 package pl.deniotokiari.githubcontributioncalendar.ui.viewmodel
 
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -29,24 +29,24 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.Padding
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
-import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
 import pl.deniotokiari.githubcontributioncalendar.domain.model.Count
+import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
 import pl.deniotokiari.githubcontributioncalendar.domain.model.WidgetConfigurationWithContributions
 import pl.deniotokiari.githubcontributioncalendar.domain.model.WidgetIdentifiers
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetWidgetsConfigurationsWithContributionsUseCase
-import pl.deniotokiari.githubcontributioncalendar.domain.usecase.UpdateWidgetConfigurationUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RefreshContributionsUseCase
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.UpdateWidgetConfigurationUseCase
 import pl.deniotokiari.githubcontributioncalendar.testutil.MainDispatcherRule
 
 class UserViewModelTest {
-
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
     private val appAnalytics: AppAnalytics = mockk(relaxed = true)
     private val updateWidgetConfigurationUseCase: UpdateWidgetConfigurationUseCase = mockk()
     private val refreshContributionsUseCase: RefreshContributionsUseCase = mockk()
-    private val getWidgetsConfigurationsWithContributionsUseCase: GetWidgetsConfigurationsWithContributionsUseCase = mockk()
+    private val getWidgetsConfigurationsWithContributionsUseCase: GetWidgetsConfigurationsWithContributionsUseCase =
+        mockk()
     private val logger: Logger = mockk(relaxed = true)
 
     private val octo = UserName("octo")
@@ -56,22 +56,24 @@ class UserViewModelTest {
     private val failure = IllegalStateException("store corrupted")
 
     init {
-        every { getWidgetsConfigurationsWithContributionsUseCase(identifiers) } returns flowOf(
-            Success(WidgetConfigurationWithContributions(storedConfig, colors, octo, WidgetId(12))),
-        )
+        every { getWidgetsConfigurationsWithContributionsUseCase(identifiers) } returns
+            flowOf(
+                Success(WidgetConfigurationWithContributions(storedConfig, colors, octo, WidgetId(12))),
+            )
         coEvery { updateWidgetConfigurationUseCase(any()) } returns Success(Unit)
     }
 
-    private fun createViewModel() = UserViewModel(
-        user = "octo",
-        widgetId = 12,
-        appAnalytics = appAnalytics,
-        updateWidgetConfigurationUseCase = updateWidgetConfigurationUseCase,
-        refreshContributionsUseCase = refreshContributionsUseCase,
-        getWidgetsConfigurationsWithContributionsUseCase = getWidgetsConfigurationsWithContributionsUseCase,
-        logger = logger,
-        dispatchers = mainDispatcherRule.dispatchers,
-    )
+    private fun createViewModel() =
+        UserViewModel(
+            user = "octo",
+            widgetId = 12,
+            appAnalytics = appAnalytics,
+            updateWidgetConfigurationUseCase = updateWidgetConfigurationUseCase,
+            refreshContributionsUseCase = refreshContributionsUseCase,
+            getWidgetsConfigurationsWithContributionsUseCase = getWidgetsConfigurationsWithContributionsUseCase,
+            logger = logger,
+            dispatchers = mainDispatcherRule.dispatchers,
+        )
 
     @Test
     fun `given the user screen opens, when the ViewModel is created, then the view is tracked and defaults are shown`() =
@@ -197,7 +199,11 @@ class UserViewModelTest {
             // Then
             val expected = WidgetConfiguration(Padding(3), Opacity(200), BlockSize(50))
             coVerify(exactly = 1) { updateWidgetConfigurationUseCase(any()) }
-            coVerify { updateWidgetConfigurationUseCase(UpdateWidgetConfigurationUseCase.Params(identifiers, expected)) }
+            coVerify {
+                updateWidgetConfigurationUseCase(
+                    UpdateWidgetConfigurationUseCase.Params(identifiers, expected),
+                )
+            }
             verify(exactly = 1) { appAnalytics.trackWidgetConfigUpdate(any(), any()) }
         }
 

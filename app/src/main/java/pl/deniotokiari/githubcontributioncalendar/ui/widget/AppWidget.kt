@@ -1,13 +1,11 @@
 package pl.deniotokiari.githubcontributioncalendar.ui.widget
 
 import android.appwidget.AppWidgetManager
-import android.content.Context
 import android.content.ComponentName
-import android.util.Log
+import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import kotlinx.coroutines.flow.first
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -20,13 +18,13 @@ import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
-import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.action.clickable
-import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.CircularProgressIndicator
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.background
@@ -36,6 +34,7 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextDefaults
+import kotlinx.coroutines.flow.first
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import org.koin.core.component.inject
@@ -53,18 +52,23 @@ import pl.deniotokiari.githubcontributioncalendar.data.repository.BitmapReposito
 import pl.deniotokiari.githubcontributioncalendar.data.repository.ContributionsRepository
 import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetRepository
 import pl.deniotokiari.githubcontributioncalendar.domain.model.WidgetIdentifiers
-import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RemoveWidgetDataUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RefreshContributionsUseCase
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RemoveWidgetDataUseCase
 import pl.deniotokiari.githubcontributioncalendar.ui.activity.AppWidgetConfigurationActivity
 import pl.deniotokiari.githubcontributioncalendar.ui.activity.MainActivity
 import kotlin.math.roundToInt
 
-class AppWidget : GlanceAppWidget(
-    errorUiLayout = R.layout.widget_error,
-), KoinComponent {
+class AppWidget :
+    GlanceAppWidget(
+        errorUiLayout = R.layout.widget_error,
+    ),
+    KoinComponent {
     override val sizeMode: SizeMode = SizeMode.Exact
 
-    override suspend fun onDelete(context: Context, glanceId: GlanceId) {
+    override suspend fun onDelete(
+        context: Context,
+        glanceId: GlanceId,
+    ) {
         val prefs = getAppWidgetState<Preferences>(context, glanceId)
         val username = prefs[USER_NAME_KEY]
         val widgetId = prefs[WIDGET_ID_KEY]
@@ -75,8 +79,8 @@ class AppWidget : GlanceAppWidget(
             removeWidgetDataUseCase(
                 WidgetIdentifiers(
                     userName = UserName(username),
-                    widgetId = WidgetId(widgetId)
-                )
+                    widgetId = WidgetId(widgetId),
+                ),
             )
 
             get<AppAnalytics>().trackWidgetRemove(username)
@@ -90,7 +94,7 @@ class AppWidget : GlanceAppWidget(
     private fun Loading() {
         Box(
             modifier = GlanceModifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.Center,
         ) {
             CircularProgressIndicator()
         }
@@ -100,39 +104,48 @@ class AppWidget : GlanceAppWidget(
     @Composable
     private fun Empty(userName: String) {
         Box(
-            modifier = GlanceModifier.fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
-            contentAlignment = Alignment.Center
+            modifier =
+                GlanceModifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+            contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = stringResource(id = R.string.no_data_for, userName),
-                style = TextDefaults.defaultTextStyle.copy(textAlign = TextAlign.Center)
+                style = TextDefaults.defaultTextStyle.copy(textAlign = TextAlign.Center),
             )
         }
     }
 
     @GlanceComposable
     @Composable
-    private fun SetUp(context: Context, glanceId: GlanceId) {
+    private fun SetUp(
+        context: Context,
+        glanceId: GlanceId,
+    ) {
         // Glance copies action parameters into the intent extras by key name.
-        val params = actionParametersOf(
-            ActionParameters.Key<Int>(AppWidgetManager.EXTRA_APPWIDGET_ID) to GlanceAppWidgetManager(context).getAppWidgetId(glanceId)
-        )
+        val params =
+            actionParametersOf(
+                ActionParameters.Key<Int>(AppWidgetManager.EXTRA_APPWIDGET_ID) to
+                    GlanceAppWidgetManager(context).getAppWidgetId(glanceId),
+            )
 
         Box(
-            modifier = GlanceModifier.fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .clickable(
-                    actionStartActivity(
-                        ComponentName(context, AppWidgetConfigurationActivity::class.java),
-                        params
-                    )
-                ),
-            contentAlignment = Alignment.Center
+            modifier =
+                GlanceModifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .clickable(
+                        actionStartActivity(
+                            ComponentName(context, AppWidgetConfigurationActivity::class.java),
+                            params,
+                        ),
+                    ),
+            contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = stringResource(id = R.string.widget_tap_to_set_up),
-                style = TextDefaults.defaultTextStyle.copy(textAlign = TextAlign.Center)
+                style = TextDefaults.defaultTextStyle.copy(textAlign = TextAlign.Center),
             )
         }
     }
@@ -141,13 +154,15 @@ class AppWidget : GlanceAppWidget(
     @Composable
     private fun TooSmall() {
         Box(
-            modifier = GlanceModifier.fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
-            contentAlignment = Alignment.Center
+            modifier =
+                GlanceModifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+            contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = stringResource(id = R.string.widget_error),
-                style = TextDefaults.defaultTextStyle.copy(textAlign = TextAlign.Center)
+                style = TextDefaults.defaultTextStyle.copy(textAlign = TextAlign.Center),
             )
         }
     }
@@ -156,18 +171,20 @@ class AppWidget : GlanceAppWidget(
     @Composable
     private fun LoadFailed(userName: String) {
         Box(
-            modifier = GlanceModifier.fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .clickable(
-                    actionRunCallback<RetryLoadActionCallback>(
-                        parameters = actionParametersOf(DESTINATION_USER_KEY to userName)
-                    )
-                ),
-            contentAlignment = Alignment.Center
+            modifier =
+                GlanceModifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .clickable(
+                        actionRunCallback<RetryLoadActionCallback>(
+                            parameters = actionParametersOf(DESTINATION_USER_KEY to userName),
+                        ),
+                    ),
+            contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = stringResource(id = R.string.load_failed_retry, userName),
-                style = TextDefaults.defaultTextStyle.copy(textAlign = TextAlign.Center)
+                style = TextDefaults.defaultTextStyle.copy(textAlign = TextAlign.Center),
             )
         }
     }
@@ -179,31 +196,42 @@ class AppWidget : GlanceAppWidget(
         widgetId: Int,
         config: WidgetConfiguration,
         colors: List<Int>,
-        bitmapRepository: BitmapRepository
+        bitmapRepository: BitmapRepository,
     ) {
         val blockSize = config.blockSize
         val padding = config.padding
         val size = LocalSize.current
-        val width = size.width.value.roundToInt().px
-        val height = size.height.value.roundToInt().px
-        val hasBlocks = bitmapRepository.getMetaData(
-            width = width,
-            height = height,
-            blockSize = blockSize.value,
-            colorsSize = colors.size
-        ).successOrNull()?.let { it.blocksCount > 0 } == true
-        val bitmap = if (hasBlocks) {
-            bitmapRepository.getBitmap(
-                width = width,
-                height = height,
-                colors = colors,
-                blockSize = blockSize.value,
-                padding = padding.value,
-                opacity = config.opacity.value
-            ).successOrNull()
-        } else {
-            null
-        }
+        val width =
+            size.width.value
+                .roundToInt()
+                .px
+        val height =
+            size.height.value
+                .roundToInt()
+                .px
+        val hasBlocks =
+            bitmapRepository
+                .getMetaData(
+                    width = width,
+                    height = height,
+                    blockSize = blockSize.value,
+                    colorsSize = colors.size,
+                ).successOrNull()
+                ?.let { it.blocksCount > 0 } == true
+        val bitmap =
+            if (hasBlocks) {
+                bitmapRepository
+                    .getBitmap(
+                        width = width,
+                        height = height,
+                        colors = colors,
+                        blockSize = blockSize.value,
+                        padding = padding.value,
+                        opacity = config.opacity.value,
+                    ).successOrNull()
+            } else {
+                null
+            }
 
         if (bitmap == null) {
             // Data is present (the caller checked), so a retry can't help: the widget is too small
@@ -216,22 +244,25 @@ class AppWidget : GlanceAppWidget(
         Image(
             provider = ImageProvider(bitmap),
             contentDescription = stringResource(id = R.string.blocks_description),
-            modifier = GlanceModifier
-                .fillMaxSize()
-                .clickable(
-                    actionStartActivity<MainActivity>(
-                        parameters = actionParametersOf(
-                            DESTINATION_USER_KEY to userName,
-                            DESTINATION_WIDGET_ID_KEY to widgetId
-                        )
-                    )
-                )
+            modifier =
+                GlanceModifier
+                    .fillMaxSize()
+                    .clickable(
+                        actionStartActivity<MainActivity>(
+                            parameters =
+                                actionParametersOf(
+                                    DESTINATION_USER_KEY to userName,
+                                    DESTINATION_WIDGET_ID_KEY to widgetId,
+                                ),
+                        ),
+                    ),
         )
     }
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        Log.d("LOG", "provideGlance for $id")
-
+    override suspend fun provideGlance(
+        context: Context,
+        id: GlanceId,
+    ) {
         // The Glance state only holds the widget identity; config and contributions come from the app
         // DataStores. Every change is followed by `update`, which calls provideGlance again.
         val prefs = getAppWidgetState<Preferences>(context, id)
@@ -256,11 +287,6 @@ class AppWidget : GlanceAppWidget(
                 // The user is known but the last fetch failed, so there are no colors yet.
                 LoadFailed(userName = username)
             } else if (username != null && widgetId != null && config != null && contributions != null) {
-                Log.d(
-                    "LOG",
-                    "provideContent for $username $id colors => ${contributions.colors.size}"
-                )
-
                 if (contributions.colors.isEmpty()) {
                     Empty(userName = username)
                 } else {
@@ -269,7 +295,7 @@ class AppWidget : GlanceAppWidget(
                         widgetId = widgetId,
                         config = config,
                         colors = contributions.asIntColors(),
-                        bitmapRepository = get()
+                        bitmapRepository = get(),
                     )
                 }
             } else if (username == null) {
@@ -292,15 +318,21 @@ class AppWidget : GlanceAppWidget(
     }
 }
 
-class RetryLoadActionCallback : ActionCallback, KoinComponent {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+class RetryLoadActionCallback :
+    ActionCallback,
+    KoinComponent {
+    override suspend fun onAction(
+        context: Context,
+        glanceId: GlanceId,
+        parameters: ActionParameters,
+    ) {
         val userName = parameters[AppWidget.DESTINATION_USER_KEY] ?: return
         val updateWidgetContributionUseCase: RefreshContributionsUseCase by inject()
         val logger: Logger by inject()
 
         updateWidgetContributionUseCase(setOf(UserName(userName))).fold(
             success = {},
-            failed = { error -> logger.error(error.throwable) }
+            failed = { error -> logger.error(error.throwable) },
         )
     }
 }

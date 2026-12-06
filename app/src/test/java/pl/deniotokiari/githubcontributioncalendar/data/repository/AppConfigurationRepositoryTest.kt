@@ -11,7 +11,6 @@ import pl.deniotokiari.githubcontributioncalendar.data.datasource.AppConfigurati
 import pl.deniotokiari.githubcontributioncalendar.data.model.Year
 
 class AppConfigurationRepositoryTest {
-
     private val remoteDataSource: AppConfigurationRemoteDataSource = mockk()
     private val repository = AppConfigurationRepository(remoteDataSource)
 

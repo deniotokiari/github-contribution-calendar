@@ -12,22 +12,24 @@ import pl.deniotokiari.githubcontributioncalendar.domain.model.WidgetIdentifiers
 import pl.deniotokiari.githubcontributioncalendar.domain.model.toDomain
 
 class UpdateWidgetConfigurationUseCase(
-    private val widgetRepository: WidgetRepository
+    private val widgetRepository: WidgetRepository,
 ) : UseCase<UpdateWidgetConfigurationUseCase.Params, Result<Unit, DomainError>> {
     override suspend fun invoke(params: Params): Result<Unit, DomainError> =
-        widgetRepository.getGlanceId(params.widgetIdentifiers.widgetId)
+        widgetRepository
+            .getGlanceId(params.widgetIdentifiers.widgetId)
             .flatMap { id ->
-                widgetRepository.addConfiguration(
-                    params.widgetIdentifiers.userName,
-                    params.widgetIdentifiers.widgetId,
-                    params.widgetConfiguration
-                ).mapSuccess { id }
+                widgetRepository
+                    .addConfiguration(
+                        params.widgetIdentifiers.userName,
+                        params.widgetIdentifiers.widgetId,
+                        params.widgetConfiguration,
+                    ).mapSuccess { id }
             }.flatMap {
                 widgetRepository.updateWidget(it)
             }.mapFailure { it.toDomain() }
 
     data class Params(
         val widgetIdentifiers: WidgetIdentifiers,
-        val widgetConfiguration: WidgetConfiguration
+        val widgetConfiguration: WidgetConfiguration,
     )
 }

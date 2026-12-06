@@ -25,7 +25,6 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
 
 class WidgetRepositoryTest {
-
     private val dataSource: WidgetDataSource = mockk()
     private val store: WidgetConfigurationDataStore = mockk()
     private val repository = WidgetRepository(dataSource, store)
@@ -36,11 +35,12 @@ class WidgetRepositoryTest {
     private val config = WidgetConfiguration(Padding(1), Opacity(120), BlockSize(30))
 
     @Test
-    fun `given a widget id, when getGlanceId, then the data source answer is returned`() = runTest {
-        coEvery { dataSource.getGlanceId(widgetId) } returns Success(glanceId)
+    fun `given a widget id, when getGlanceId, then the data source answer is returned`() =
+        runTest {
+            coEvery { dataSource.getGlanceId(widgetId) } returns Success(glanceId)
 
-        assertEquals(Success(glanceId), repository.getGlanceId(widgetId))
-    }
+            assertEquals(Success(glanceId), repository.getGlanceId(widgetId))
+        }
 
     @Test
     fun `given widgets are placed, when listing ids and user names, then the data source answers are returned`() =
@@ -55,12 +55,13 @@ class WidgetRepositoryTest {
         }
 
     @Test
-    fun `given an identity, when setWidgetIdentity, then only the identity is delegated`() = runTest {
-        coEvery { dataSource.setWidgetIdentity(glanceId, octo, widgetId) } returns Success(Unit)
+    fun `given an identity, when setWidgetIdentity, then only the identity is delegated`() =
+        runTest {
+            coEvery { dataSource.setWidgetIdentity(glanceId, octo, widgetId) } returns Success(Unit)
 
-        assertEquals(Success(Unit), repository.setWidgetIdentity(glanceId, octo, widgetId))
-        coVerify { dataSource.setWidgetIdentity(glanceId, octo, widgetId) }
-    }
+            assertEquals(Success(Unit), repository.setWidgetIdentity(glanceId, octo, widgetId))
+            coVerify { dataSource.setWidgetIdentity(glanceId, octo, widgetId) }
+        }
 
     @Test
     fun `given a failing data source, when updateWidget and updateAllWidgets, then the DataError is passed through`() =
@@ -74,14 +75,15 @@ class WidgetRepositoryTest {
         }
 
     @Test
-    fun `given stored configurations, when reading them, then the store flows are returned`() = runTest {
-        val stored = StoredWidgetConfiguration(octo, widgetId, config)
-        every { store.allConfigurations() } returns flowOf(Success(listOf(stored)))
-        every { store.configuration(octo, widgetId) } returns flowOf(Success(config))
+    fun `given stored configurations, when reading them, then the store flows are returned`() =
+        runTest {
+            val stored = StoredWidgetConfiguration(octo, widgetId, config)
+            every { store.allConfigurations() } returns flowOf(Success(listOf(stored)))
+            every { store.configuration(octo, widgetId) } returns flowOf(Success(config))
 
-        assertEquals(Success(listOf(stored)), repository.allConfigurations().first())
-        assertEquals(Success(config), repository.configuration(octo, widgetId).first())
-    }
+            assertEquals(Success(listOf(stored)), repository.allConfigurations().first())
+            assertEquals(Success(config), repository.configuration(octo, widgetId).first())
+        }
 
     @Test
     fun `given a configuration, when added and removed, then the store is written and not the widget state`() =

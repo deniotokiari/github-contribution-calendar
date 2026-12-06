@@ -7,9 +7,10 @@ import pl.deniotokiari.githubcontributioncalendar.ui.viewmodel.AppWidgetConfigur
 import pl.deniotokiari.githubcontributioncalendar.ui.viewmodel.HomeViewModel
 import pl.deniotokiari.githubcontributioncalendar.ui.viewmodel.UserViewModel
 
-val uiModule = module {
-    viewModelOf(::AppWidgetConfigurationViewModel)
-    viewModelOf(::HomeViewModel)
-    viewModelOf(::UserViewModel)
-    viewModelOf(::AboutViewModel)
-}
+val uiModule =
+    module {
+        viewModelOf(::AppWidgetConfigurationViewModel)
+        viewModelOf(::HomeViewModel)
+        viewModelOf(::UserViewModel)
+        viewModelOf(::AboutViewModel)
+    }

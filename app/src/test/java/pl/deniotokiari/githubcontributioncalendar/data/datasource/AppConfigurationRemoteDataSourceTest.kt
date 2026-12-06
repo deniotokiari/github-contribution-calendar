@@ -12,11 +12,11 @@ import org.junit.Test
 import pl.deniotokiari.githubcontributioncalendar.BuildConfig
 
 class AppConfigurationRemoteDataSourceTest {
-
     private val defaults = slot<Map<String, Any>>()
-    private val remoteConfig = mockk<FirebaseRemoteConfig>(relaxed = true) {
-        every { setDefaultsAsync(capture(defaults)) } returns mockk(relaxed = true)
-    }
+    private val remoteConfig =
+        mockk<FirebaseRemoteConfig>(relaxed = true) {
+            every { setDefaultsAsync(capture(defaults)) } returns mockk(relaxed = true)
+        }
 
     @Test
     fun `given a new data source, when created, then in-app defaults are registered and a fetch starts`() {

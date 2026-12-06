@@ -28,7 +28,7 @@ class GitHubContributionCalendarApplication : Application() {
                 dataModule,
                 domainModule,
                 workModule,
-                uiModule
+                uiModule,
             )
         }
     }

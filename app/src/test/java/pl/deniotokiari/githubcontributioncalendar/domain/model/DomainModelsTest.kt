@@ -5,7 +5,6 @@ import org.junit.Test
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
 
 class DomainModelsTest {
-
     @Test
     fun `given a DataError, when toDomain, then the DomainError keeps the throwable`() {
         // Given

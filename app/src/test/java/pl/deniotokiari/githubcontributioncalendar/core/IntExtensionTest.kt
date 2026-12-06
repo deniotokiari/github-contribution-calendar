@@ -12,13 +12,13 @@ import org.junit.Before
 import org.junit.Test
 
 class IntExtensionTest {
-
     private val displayMetrics = DisplayMetrics()
 
     @Before
     fun setUp() {
         mockkStatic(Resources::class)
-        every { Resources.getSystem() } returns mockk { every { displayMetrics } returns this@IntExtensionTest.displayMetrics }
+        every { Resources.getSystem() } returns
+            mockk { every { displayMetrics } returns this@IntExtensionTest.displayMetrics }
     }
 
     @After

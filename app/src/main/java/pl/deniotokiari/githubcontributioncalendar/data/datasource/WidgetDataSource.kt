@@ -17,52 +17,59 @@ import pl.deniotokiari.githubcontributioncalendar.ui.widget.AppWidget
 class WidgetDataSource(
     private val context: Context,
     private val glanceIdProvider: GlanceIdProvider,
-    private val widget: AppWidget
+    private val widget: AppWidget,
 ) {
-    suspend fun getGlanceId(widgetId: WidgetId): Result<GlanceId, DataError> = catchingData {
-        glanceIdProvider.getGlanceIds().forEach { id ->
-            val preferences = widget.getAppWidgetState<Preferences>(context, id)
+    suspend fun getGlanceId(widgetId: WidgetId): Result<GlanceId, DataError> =
+        catchingData {
+            glanceIdProvider.getGlanceIds().forEach { id ->
+                val preferences = widget.getAppWidgetState<Preferences>(context, id)
 
-            if (preferences[AppWidget.WIDGET_ID_KEY] == widgetId.value) {
-                return@catchingData id
+                if (preferences[AppWidget.WIDGET_ID_KEY] == widgetId.value) {
+                    return@catchingData id
+                }
             }
-        }
 
-        glanceIdProvider.getGlanceIdBy(widgetId.value)
-    }
+            glanceIdProvider.getGlanceIdBy(widgetId.value)
+        }
 
     /** Glance state keeps only the identity; config and contributions live in the app DataStores. */
     suspend fun setWidgetIdentity(
         glanceId: GlanceId,
         userName: UserName,
-        widgetId: WidgetId
-    ): Result<Unit, DataError> = catchingData {
-        updateAppWidgetState(context, glanceId) {
-            it[AppWidget.USER_NAME_KEY] = userName.value
-            it[AppWidget.WIDGET_ID_KEY] = widgetId.value
+        widgetId: WidgetId,
+    ): Result<Unit, DataError> =
+        catchingData {
+            updateAppWidgetState(context, glanceId) {
+                it[AppWidget.USER_NAME_KEY] = userName.value
+                it[AppWidget.WIDGET_ID_KEY] = widgetId.value
+            }
+        }.mapSuccess { }
+
+    suspend fun updateAllWidgets(): Result<Unit, DataError> =
+        catchingData {
+            widget.updateAll(context)
+        }.mapSuccess { }
+
+    suspend fun updateWidget(glanceId: GlanceId): Result<Unit, DataError> =
+        catchingData {
+            widget.update(context, glanceId)
+        }.mapSuccess { }
+
+    suspend fun getAllGlanceIds(): Result<List<GlanceId>, DataError> =
+        catchingData {
+            glanceIdProvider.getGlanceIds()
         }
-    }.mapSuccess { }
 
-    suspend fun updateAllWidgets(): Result<Unit, DataError> = catchingData {
-        widget.updateAll(context)
-    }.mapSuccess { }
+    suspend fun getAllAppWidgetIds(): Result<List<WidgetId>, DataError> =
+        catchingData {
+            glanceIdProvider.getGlanceIds().map { WidgetId(glanceIdProvider.getAppWidgetId(it)) }
+        }
 
-    suspend fun updateWidget(glanceId: GlanceId): Result<Unit, DataError> = catchingData {
-        widget.update(context, glanceId)
-    }.mapSuccess { }
+    suspend fun getUserName(glanceId: GlanceId): Result<UserName, DataError> =
+        catchingData {
+            val preferences = widget.getAppWidgetState<Preferences>(context, glanceId)
+            val userName = preferences[AppWidget.USER_NAME_KEY]
 
-    suspend fun getAllGlanceIds(): Result<List<GlanceId>, DataError> = catchingData {
-        glanceIdProvider.getGlanceIds()
-    }
-
-    suspend fun getAllAppWidgetIds(): Result<List<WidgetId>, DataError> = catchingData {
-        glanceIdProvider.getGlanceIds().map { WidgetId(glanceIdProvider.getAppWidgetId(it)) }
-    }
-
-    suspend fun getUserName(glanceId: GlanceId): Result<UserName, DataError> = catchingData {
-        val preferences = widget.getAppWidgetState<Preferences>(context, glanceId)
-        val userName = preferences[AppWidget.USER_NAME_KEY]
-
-        userName ?: throw Exception("Null user name for $glanceId")
-    }.mapSuccess { UserName(it) }
+            userName ?: throw Exception("Null user name for $glanceId")
+        }.mapSuccess { UserName(it) }
 }

@@ -3,6 +3,7 @@ package pl.deniotokiari.githubcontributioncalendar.work
 import org.koin.androidx.workmanager.dsl.workerOf
 import org.koin.dsl.module
 
-val workModule = module {
-    workerOf(::UpdateAppWidgetWorker)
-}
+val workModule =
+    module {
+        workerOf(::UpdateAppWidgetWorker)
+    }

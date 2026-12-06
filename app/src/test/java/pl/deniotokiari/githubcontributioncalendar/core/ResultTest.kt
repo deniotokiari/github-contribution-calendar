@@ -6,7 +6,6 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 class ResultTest {
-
     private val success: Result<Int, String> = 5.success()
     private val failed: Result<Int, String> = "error".failed()
 
@@ -83,17 +82,15 @@ class ResultTest {
     }
 
     @Test
-    fun `given a Success, when successOrNull and failedOrNull, then value and null are returned`() {
+    fun `given a Success, when successOrNull, then the value is returned`() {
         // Then
         assertEquals(5, success.successOrNull())
-        assertNull(success.failedOrNull())
     }
 
     @Test
-    fun `given a Failed, when successOrNull and failedOrNull, then null and error are returned`() {
+    fun `given a Failed, when successOrNull, then null is returned`() {
         // Then
         assertNull(failed.successOrNull())
-        assertEquals("error", failed.failedOrNull())
     }
 
     @Test

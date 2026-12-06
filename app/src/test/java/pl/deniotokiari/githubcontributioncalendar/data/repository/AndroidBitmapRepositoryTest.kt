@@ -12,7 +12,6 @@ import pl.deniotokiari.githubcontributioncalendar.data.datasource.BitmapDataSour
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
 
 class AndroidBitmapRepositoryTest {
-
     private val bitmapDataSource: BitmapDataSource = mockk()
     private val repository = AndroidBitmapRepository(bitmapDataSource)
 
@@ -28,14 +27,15 @@ class AndroidBitmapRepositoryTest {
         } returns Success(bitmap)
 
         // When
-        val result = repository.getBitmap(
-            width = 100,
-            height = 80,
-            blockSize = 40,
-            padding = 2,
-            colors = listOf(1, 2, 3, 4, 5, 6),
-            opacity = 200,
-        )
+        val result =
+            repository.getBitmap(
+                width = 100,
+                height = 80,
+                blockSize = 40,
+                padding = 2,
+                colors = listOf(1, 2, 3, 4, 5, 6),
+                opacity = 200,
+            )
 
         // Then
         assertEquals(Success(bitmap), result)

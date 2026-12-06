@@ -1,7 +1,5 @@
 package pl.deniotokiari.githubcontributioncalendar.work
 
-import android.content.Context
-import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ListenableWorker
@@ -12,14 +10,10 @@ import androidx.work.WorkerParameters
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.mockkStatic
 import io.mockk.slot
-import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
-import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Test
 import pl.deniotokiari.githubcontributioncalendar.analytics.AppAnalytics
 import pl.deniotokiari.githubcontributioncalendar.core.Failed
@@ -31,31 +25,20 @@ import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RefreshContribu
 import java.util.concurrent.TimeUnit
 
 class UpdateAppWidgetWorkerTest {
-
     private val refreshContributionsUseCase: RefreshContributionsUseCase = mockk()
     private val appAnalytics: AppAnalytics = mockk(relaxed = true)
     private val logger: Logger = mockk(relaxed = true)
 
     private val parameters = mockk<WorkerParameters>(relaxed = true)
 
-    private val worker = UpdateAppWidgetWorker(
-        context = mockk(relaxed = true),
-        refreshContributionsUseCase = refreshContributionsUseCase,
-        appAnalytics = appAnalytics,
-        logger = logger,
-        parameters = parameters,
-    )
-
-    @Before
-    fun setUp() {
-        mockkStatic(Log::class)
-        every { Log.d(any(), any()) } returns 0
-    }
-
-    @After
-    fun tearDown() {
-        unmockkStatic(Log::class)
-    }
+    private val worker =
+        UpdateAppWidgetWorker(
+            context = mockk(relaxed = true),
+            refreshContributionsUseCase = refreshContributionsUseCase,
+            appAnalytics = appAnalytics,
+            logger = logger,
+            parameters = parameters,
+        )
 
     @Test
     fun `given widgets update, when the worker runs, then the updated count is tracked and the work succeeds`() =
@@ -115,7 +98,11 @@ class UpdateAppWidgetWorkerTest {
 
         // Then
         verify {
-            workManager.enqueueUniquePeriodicWork("UpdateAppWidgetWorker", ExistingPeriodicWorkPolicy.UPDATE, capture(request))
+            workManager.enqueueUniquePeriodicWork(
+                "UpdateAppWidgetWorker",
+                ExistingPeriodicWorkPolicy.UPDATE,
+                capture(request),
+            )
         }
         val spec = request.captured.workSpec
         assertEquals(UpdateAppWidgetWorker::class.java.name, spec.workerClassName)

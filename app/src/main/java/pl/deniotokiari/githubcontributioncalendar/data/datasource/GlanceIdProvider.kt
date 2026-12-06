@@ -17,7 +17,7 @@ interface GlanceIdProvider {
 }
 
 class AppWidgetGlanceIdProvider(
-    private val glanceAppWidgetManager: GlanceAppWidgetManager
+    private val glanceAppWidgetManager: GlanceAppWidgetManager,
 ) : GlanceIdProvider {
     override suspend fun getGlanceIds(): List<GlanceId> = glanceAppWidgetManager.getGlanceIds(AppWidget::class.java)
 

@@ -16,12 +16,12 @@ import pl.deniotokiari.githubcontributioncalendar.core.mapFailure
 import pl.deniotokiari.githubcontributioncalendar.core.mapSuccess
 import pl.deniotokiari.githubcontributioncalendar.core.success
 import pl.deniotokiari.githubcontributioncalendar.core.successOrNull
-import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetRepository
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.Year
 import pl.deniotokiari.githubcontributioncalendar.data.repository.AppConfigurationRepository
 import pl.deniotokiari.githubcontributioncalendar.data.repository.ContributionsRepository
+import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetRepository
 import pl.deniotokiari.githubcontributioncalendar.domain.model.Count
 import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
 import pl.deniotokiari.githubcontributioncalendar.domain.model.toDomain
@@ -34,29 +34,33 @@ import pl.deniotokiari.githubcontributioncalendar.domain.model.toDomain
 class RefreshContributionsUseCase(
     private val widgetRepository: WidgetRepository,
     private val appConfigurationRepository: AppConfigurationRepository,
-    private val contributionsRepository: ContributionsRepository
+    private val contributionsRepository: ContributionsRepository,
 ) : UseCase<Set<UserName>?, Result<Count, DomainError>> {
     override suspend fun invoke(params: Set<UserName>?): Result<Count, DomainError> =
-        widgetRepository.getAllGlanceIds()
+        widgetRepository
+            .getAllGlanceIds()
             .flatMap { ids ->
-                appConfigurationRepository.getYears()
+                appConfigurationRepository
+                    .getYears()
                     .mapSuccess { years -> ids to years }
-            }
-            .flatMap { (ids, years) ->
+            }.flatMap { (ids, years) ->
                 // A widget without a user name can't be refreshed by retrying, so it isn't a failure.
-                val widgetsByUser: Map<UserName, List<GlanceId>> = ids
-                    .mapNotNull { id -> widgetRepository.getUserName(id).successOrNull()?.let { it to id } }
-                    .filter { (userName, _) -> params == null || userName in params }
-                    .groupBy({ it.first }, { it.second })
+                val widgetsByUser: Map<UserName, List<GlanceId>> =
+                    ids
+                        .mapNotNull { id -> widgetRepository.getUserName(id).successOrNull()?.let { it to id } }
+                        .filter { (userName, _) -> params == null || userName in params }
+                        .groupBy({ it.first }, { it.second })
 
                 val semaphore = Semaphore(MAX_CONCURRENT_FETCHES)
-                val results: List<Result<Int, DataError>> = coroutineScope {
-                    widgetsByUser.map { (userName, widgetIds) ->
-                        async {
-                            semaphore.withPermit { refreshUser(userName, widgetIds, years) }
-                        }
-                    }.awaitAll()
-                }
+                val results: List<Result<Int, DataError>> =
+                    coroutineScope {
+                        widgetsByUser
+                            .map { (userName, widgetIds) ->
+                                async {
+                                    semaphore.withPermit { refreshUser(userName, widgetIds, years) }
+                                }
+                            }.awaitAll()
+                    }
 
                 var count = 0
                 var firstFailure: Failed<DataError>? = null
@@ -64,7 +68,7 @@ class RefreshContributionsUseCase(
                 results.forEach { result ->
                     result.fold(
                         success = { count += it },
-                        failed = { error -> if (firstFailure == null) firstFailure = Failed(error) }
+                        failed = { error -> if (firstFailure == null) firstFailure = Failed(error) },
                     )
                 }
 
@@ -88,10 +92,11 @@ class RefreshContributionsUseCase(
             var firstFailure: Failed<DataError>? = null
 
             widgetIds.forEach { id ->
-                widgetRepository.updateWidget(id)
+                widgetRepository
+                    .updateWidget(id)
                     .fold(
                         success = { updated++ },
-                        failed = { error -> if (firstFailure == null) firstFailure = Failed(error) }
+                        failed = { error -> if (firstFailure == null) firstFailure = Failed(error) },
                     )
             }
 

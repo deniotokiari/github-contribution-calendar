@@ -11,7 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModelsTest {
-
     @Test
     fun `given colors, when Contributions toLocalModel, then they are joined with commas`() {
         // Given

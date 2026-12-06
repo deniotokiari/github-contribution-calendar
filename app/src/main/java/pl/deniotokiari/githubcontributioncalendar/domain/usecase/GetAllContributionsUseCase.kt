@@ -14,21 +14,21 @@ import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
 import pl.deniotokiari.githubcontributioncalendar.domain.model.toDomain
 
 class GetAllContributionsUseCase(
-    private val contributionsRepository: ContributionsRepository
-) :
-    FlowUseCase<Unit, Result<List<Pair<UserName, Contributions>>, DomainError>> {
+    private val contributionsRepository: ContributionsRepository,
+) : FlowUseCase<Unit, Result<List<Pair<UserName, Contributions>>, DomainError>> {
     override fun invoke(params: Unit): Flow<Result<List<Pair<UserName, Contributions>>, DomainError>> =
         contributionsRepository
             .allContributions()
             .map { result ->
                 result.fold(
                     success = { items ->
-                        items.map { item ->
-                            Pair(
-                                first = UserName(item.first),
-                                second = item.second,
-                            )
-                        }.success()
+                        items
+                            .map { item ->
+                                Pair(
+                                    first = UserName(item.first),
+                                    second = item.second,
+                                )
+                            }.success()
                     },
                     failed = { it.toDomain().failed() },
                 )
