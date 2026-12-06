@@ -101,3 +101,46 @@ wr_last_summary_sha() {
     [.[] | select(login == "github-actions[bot]")] | sort_by(.createdAt) | reverse
     | [.[] | (.body // "") | capture("<!-- weekly-review-summary sha: (?<sha>[0-9a-f]{7,40}) -->")? | .sha][0] // empty' "$1"
 }
+
+# Issue body of a bundle: <bundle-json> <run_link>. Hidden markers (id, kind, one per finding id), then
+# angles, expected risk, why, findings (files as `path:line`), acceptance, out of scope and the footer.
+# shellcheck disable=SC2016 # Markdown backticks and jq programs in single quotes
+wr_bundle_body() {
+  jq -r --arg run "$2" '
+    "<!-- weekly-review-id: \(.id) -->\n<!-- weekly-review-kind: bundle -->\n"
+    + ([.finding_ids[] | "<!-- weekly-review-finding: \(.) -->\n"] | join(""))
+    + "\n**Angles:** \(.angles | join(", "))\n**Expected risk:** \(.expected_risk)\n\n"
+    + "## Why\n\n\(.why)\n\n## Findings\n\n"
+    + ([.findings[] | "- \(.files | map("`\(.)`") | join(", "))\n  - Problem: \(.problem)\n  - Fix: \(.suggested_fix)\n"] | join("\n"))
+    + "\n## Acceptance\n\n\(.acceptance)\n\n## Out of scope\n\n\(.out_of_scope)\n\n---\n"
+    + "<sub>Filed by the weekly project review; the agent loop picks it up when a slot is free. Close as not planned to reject."
+    + (if $run != "" then " [Run](\($run))." else "" end) + "</sub>\n"' <<<"$1"
+}
+
+# Issue body of a held-back item: <held-json> <run_link>.
+# shellcheck disable=SC2016
+wr_held_body() {
+  jq -r --arg run "$2" '
+    "<!-- weekly-review-id: \(.id) -->\n<!-- weekly-review-kind: held -->\n\n"
+    + "## Why it is held back\n\n\(.reason)\n\n## Files\n\n"
+    + ([.files[] | "- `\(.)`\n"] | join(""))
+    + "\n## What you must decide\n\n\(.what_the_owner_must_decide)\n\n---\n"
+    + "<sub>To hand it to the agent loop after deciding: remove `needs-human` and add `queued`. Close as not planned to reject."
+    + (if $run != "" then " [Run](\($run))." else "" end) + "</sub>\n"' <<<"$1"
+}
+
+# Summary issue body: <filtered-triage.json> <filed.json: [{number, title, kind}]> <head_sha> <run_link>.
+# The triage may carry dropped [{id, title, reason}] and missing_angles [string]. An empty head_sha
+# leaves out the sha marker.
+# shellcheck disable=SC2016
+wr_summary_body() {
+  jq -r --slurpfile filed "$2" --arg sha "$3" --arg run "$4" '
+    def section($h; $items): if ($items | length) == 0 then "" else "\n## \($h)\n\n" + ($items | join("\n")) + "\n" end;
+    (if $sha != "" then "<!-- weekly-review-summary sha: \($sha) -->\n" else "" end)
+    + "\(.summary_markdown)\n"
+    + section("Filed"; [$filed[0][] | "- #\(.number) \(.title) (\(.kind))"])
+    + section("Next candidates"; [(.next_candidates // [])[] | "- \(.title): \(.why)"])
+    + section("Dropped"; [(.dropped // [])[] | "- \(.title) (`\(.id)`): \(.reason)"])
+    + section("Angles that produced nothing"; [(.missing_angles // [])[] | "- \(.)"])
+    + "\n---\n<sub>Weekly project review" + (if $run != "" then " · [run](\($run))" else "" end) + "</sub>\n"' "$1"
+}

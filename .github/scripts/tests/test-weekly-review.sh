@@ -2,6 +2,7 @@
 # Tests for weekly-review-lib.sh: pure decision functions, fixtures built with jq. Nothing reaches GitHub.
 #
 #   .github/scripts/tests/test-weekly-review.sh        (needs bash and jq)
+# shellcheck disable=SC2016 # Markdown backticks in single quotes
 set -euo pipefail
 
 TESTS=$(cd "$(dirname "$0")" && pwd)
@@ -162,6 +163,49 @@ jq -s . <(ghissue 1 CLOSED "" app/github-actions true 2026-01-01T00:00:00Z '<!--
         <(ghissue 4 OPEN "" app/github-actions true 2026-04-01T00:00:00Z 'no marker') > "$D/g4.json"
 check "last sha: newest bot summary wins, foreign author ignored" 0123abc "$(wr_last_summary_sha "$D/g4.json")"
 check "last sha: none gives empty" "" "$(wr_last_summary_sha "$D/e.json")"
+
+# --- bodies ---
+bundle=$(jq -nc '{id: "x", title: "T", angles: ["a1", "a2"], expected_risk: "Low", why: "W", finding_ids: ["f1", "f2"],
+  findings: [{files: ["a.kt:3", "b.kt:9"], problem: "P", suggested_fix: "S"}, {files: ["c.kt:1"], problem: "P2", suggested_fix: "S2"}],
+  acceptance: "- [ ] done", out_of_scope: "nothing"}')
+bb=$(wr_bundle_body "$bundle" "https://run/1")
+check "bundle body has id marker" 1 "$(grep -cxF '<!-- weekly-review-id: x -->' <<<"$bb")"
+check "bundle body has kind marker" 1 "$(grep -cxF '<!-- weekly-review-kind: bundle -->' <<<"$bb")"
+check "bundle body has one finding marker per finding" 2 "$(grep -c '^<!-- weekly-review-finding: ' <<<"$bb")"
+check "bundle body lists files as path:line" 1 "$(grep -cF '`a.kt:3`, `b.kt:9`' <<<"$bb")"
+check "bundle body has footer" 1 "$(grep -cF 'Filed by the weekly project review; the agent loop picks it up when a slot is free. Close as not planned to reject.' <<<"$bb")"
+held=$(jq -nc '{id: "h1", title: "H", reason: "R", files: ["x.kt"], what_the_owner_must_decide: "D"}')
+hb=$(wr_held_body "$held" "")
+check "held body has kind held" 1 "$(grep -cxF '<!-- weekly-review-kind: held -->' <<<"$hb")"
+check "held body has footer" 1 "$(grep -cF 'remove `needs-human` and add `queued`. Close as not planned to reject.' <<<"$hb")"
+jq -nc '{summary_markdown: "SUM", next_candidates: [{title: "N", why: "y"}], dropped: [{id: "d", title: "DT", reason: "over cap"}], missing_angles: ["perf"]}' > "$D/s.json"
+echo '[{"number": 7, "title": "T", "kind": "bundle"}]' > "$D/f.json"
+sb=$(wr_summary_body "$D/s.json" "$D/f.json" abc1234 "https://run/1")
+check "summary has sha marker" 1 "$(grep -cxF '<!-- weekly-review-summary sha: abc1234 -->' <<<"$sb")"
+check "summary lists filed, dropped, missing angles" "3" "$(grep -cE '#7 T|over cap|- perf' <<<"$sb")"
+check "summary without sha has no marker" 0 "$(wr_summary_body "$D/s.json" "$D/f.json" "" "" | grep -c 'weekly-review-summary')"
+
+# --- publish script (PRINT_ONLY, fake gh) ---
+mkdir "$D/fx" "$D/pub"
+echo '[]' > "$D/pub/known.json"; echo 3 > "$D/pub/slots"
+pub() {   # <triage.json>: planned commands on stderr
+  PRINT_ONLY=true REPO=o/r OWNER=me HEAD_SHA=abc1234 RUN_LINK=https://run/1 FIXTURES="$D/fx" PATH="$TESTS:$PATH" \
+    "$TESTS/../weekly-review-publish.sh" "$D/pub" "$1" 2>"$D/err" >/dev/null
+  cat "$D/err"
+}
+echo '{"summary_markdown": 1}' > "$D/bad.json"
+out=$(pub "$D/bad.json")
+check "invalid triage: exactly one create" 1 "$(grep -c 'would run: gh issue create' <<<"$out")"
+check "invalid triage: it is the summary" 1 "$(grep 'would run: gh issue create' <<<"$out" | grep -c -- '--label weekly-review-summary')"
+check "invalid triage: says nothing was filed" 1 "$(grep -c 'The triage produced no result; nothing was filed.' <<<"$out")"
+jq -nc --argjson b "$bundle" --argjson h "$held" '{summary_markdown: "S", bundles: [$b, ($b | .id = "y" | .finding_ids = ["f3"])], held_back: [$h], next_candidates: []}' > "$D/ok.json"
+out=$(pub "$D/ok.json")
+check "valid triage: 2 bundle creates" 2 "$(grep 'would run: gh issue create' <<<"$out" | grep -c -- '--label queued')"
+check "valid triage: 1 held create" 1 "$(grep 'would run: gh issue create' <<<"$out" | grep -c -- '--label needs-human --assignee me')"
+check "valid triage: 1 summary create" 1 "$(grep 'would run: gh issue create' <<<"$out" | grep -c -- '--label weekly-review-summary')"
+check "valid triage: 4 creates in all" 4 "$(grep -c 'would run: gh issue create' <<<"$out")"
+echo '{"summary_markdown": "S", "bundles": [], "held_back": [], "next_candidates": []}' > "$D/none.json"
+check "nothing to file: posts nothing" 0 "$(pub "$D/none.json" | grep -c 'would run')"
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
