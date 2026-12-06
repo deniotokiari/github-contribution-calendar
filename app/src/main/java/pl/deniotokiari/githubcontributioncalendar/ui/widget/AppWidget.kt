@@ -3,9 +3,9 @@ package pl.deniotokiari.githubcontributioncalendar.ui.widget
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -14,6 +14,7 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
@@ -111,7 +112,7 @@ class AppWidget :
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = stringResource(id = R.string.no_data_for, userName),
+                text = glanceString(id = R.string.no_data_for, userName),
                 style = TextDefaults.defaultTextStyle.copy(textAlign = TextAlign.Center),
             )
         }
@@ -144,7 +145,7 @@ class AppWidget :
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = stringResource(id = R.string.widget_tap_to_set_up),
+                text = glanceString(id = R.string.widget_tap_to_set_up),
                 style = TextDefaults.defaultTextStyle.copy(textAlign = TextAlign.Center),
             )
         }
@@ -161,7 +162,7 @@ class AppWidget :
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = stringResource(id = R.string.widget_error),
+                text = glanceString(id = R.string.widget_error),
                 style = TextDefaults.defaultTextStyle.copy(textAlign = TextAlign.Center),
             )
         }
@@ -183,7 +184,7 @@ class AppWidget :
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = stringResource(id = R.string.load_failed_retry, userName),
+                text = glanceString(id = R.string.load_failed_retry, userName),
                 style = TextDefaults.defaultTextStyle.copy(textAlign = TextAlign.Center),
             )
         }
@@ -243,7 +244,7 @@ class AppWidget :
 
         Image(
             provider = ImageProvider(bitmap),
-            contentDescription = stringResource(id = R.string.blocks_description),
+            contentDescription = glanceString(id = R.string.blocks_description),
             modifier =
                 GlanceModifier
                     .fillMaxSize()
@@ -336,3 +337,12 @@ class RetryLoadActionCallback :
         )
     }
 }
+
+// Compose UI's stringResource reads Compose UI's LocalContext/LocalResources, which Glance doesn't
+// provide: inside a Glance composition it throws and the widget shows its errorUiLayout.
+@GlanceComposable
+@Composable
+private fun glanceString(
+    @StringRes id: Int,
+    vararg formatArgs: Any,
+): String = LocalContext.current.getString(id, *formatArgs)
