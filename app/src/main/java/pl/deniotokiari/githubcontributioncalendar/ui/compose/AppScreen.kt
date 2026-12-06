@@ -4,7 +4,11 @@ import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -16,7 +20,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.core.util.Consumer
 import androidx.navigation.NavHostController
 import androidx.navigation.NavOptions
@@ -35,14 +38,16 @@ import pl.deniotokiari.githubcontributioncalendar.ui.widget.AppWidget
 fun AppScreen() = GitHubContributionCalendarTheme {
     Surface(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(top = 16.dp),
+            .fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
     ) {
         val navController = rememberNavController()
 
         CompositionLocalProvider(LocalNavController provides navController) {
             NavHost(
+                modifier = Modifier.windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                ),
                 navController = navController,
                 startDestination = HomeRoute,
             ) {

@@ -57,6 +57,20 @@ class AboutViewModelTest {
         }
 
     @Test
+    fun `given a blank support email, when the about screen opens, then it stays Loading`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // Given
+            coEvery { getSupportEmailUseCase(Unit) } returns Success(Email("  "))
+
+            // When
+            val viewModel = AboutViewModel(appAnalytics, getSupportEmailUseCase)
+            advanceUntilIdle()
+
+            // Then
+            assertEquals(AboutViewModel.UiState.Loading, viewModel.uiState.value)
+        }
+
+    @Test
     fun `given the about screen, when the email link is clicked or fails to open, then each is tracked`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given

@@ -1,7 +1,11 @@
 package pl.deniotokiari.githubcontributioncalendar.ui.compose
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,13 +23,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -44,30 +44,17 @@ fun UserScreen(
     val uiState by viewModel.uiState.collectAsState()
     val navController = LocalNavController.current
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-    ) {
-        Box(
-            modifier = Modifier.fillMaxWidth()
-        ) {
+    AppTopBar(
+        title = uiState.userName.value,
+        startAction = {
             IconButton(onClick = { navController.safeNavigateUp() }) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = stringResource(id = R.string.back_button_description)
                 )
             }
-            Text(
-                text = uiState.userName.value,
-                modifier = Modifier.align(Alignment.Center),
-                style = TextStyle(
-                    fontSize = 18.sp,
-                    textAlign = TextAlign.Center
-                )
-            )
-        }
-
+        },
+    ) {
         PullToRefreshBox(
             isRefreshing = uiState.refreshing,
             onRefresh = { viewModel.refreshUserContribution() },
@@ -80,6 +67,7 @@ fun UserScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1F),
+                    contentPadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues(),
                 ) {
                     item {
                         val colors = remember(uiState.contributions) { uiState.contributions.asIntColors() }

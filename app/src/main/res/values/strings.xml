@@ -2,9 +2,9 @@
     <string name="app_name">Commit Grid Widget</string>
     <string name="short_about">Home screen widgets showing developer contribution activity as colorful blocks.</string>
     <string name="features_description">The app allows for both individual and bulk widget refresh, widget customization, and provides multiple daily updates for real-time data.</string>
-    <string name="back_button_description">back button</string>
-    <string name="about_button_description">about button</string>
-    <string name="add_widget_button_description">add widget button</string>
+    <string name="back_button_description">Back</string>
+    <string name="about_button_description">About</string>
+    <string name="add_widget_button_description">Add widget</string>
     <string name="about">About</string>
     <string name="version">Version %1$s (%2$d)</string>
     <string name="add_widget">Add widget</string>
@@ -18,4 +18,6 @@
     <string name="widget_error">Reduce widget size</string>
     <string name="username">Username</string>
     <string name="add_widget_on_home_screen">You should add widget via home screen</string>
+    <string name="blocks_description">Contribution blocks</string>
+    <string name="email_client_not_found">Failed to find email client</string>
 </resources>
