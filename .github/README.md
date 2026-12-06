@@ -253,7 +253,7 @@ the `agent-audit-data-<attempt>` artifact for 30 days. Run it now: `gh workflow 
 
 **Weekly review** (`weekly-review.yml`, Saturdays 04:00 UTC). Runs only while `AGENT_LOOP_MODE` is
 `comment`/`fix`/`merge`. `prepare` (`weekly-review-collect.sh`, no model) counts free slots: `max_bundles`
-(default 3) minus open bundle issues without `needs-human`; at 0 the run stops there. Five read-only
+(default 3) minus open weekly-review issues without `needs-human`; at 0 the run stops there. Five read-only
 Claude runs then review the app (`app/`, `core/`, `build-logic/`, Gradle files) from one angle each:
 `correctness`, `performance`, `architecture`, `android`, `tests`. A triage run merges duplicates, verifies
 the findings, drops style nits and low confidence, and returns at most `slots` bundles (one agent PR
@@ -268,11 +268,13 @@ console settings, secrets, device checks) and next candidates. A failed angle do
 - a summary issue "Weekly review: <date>" (label `weekly-review-summary`, assigned to the owner) with
   links, next candidates and missing angles; it closes the previous one. Its hidden commit marker tells
   the next review what changed since (context only: every review covers the whole project). A week that
-  files nothing posts nothing.
+  files nothing posts nothing. An invalid or failed triage posts a summary saying there was no result
+  (listing the missing angles), without the commit marker.
 
 Dedupe: issue bodies carry hidden bundle and finding ids. The triage reuses the ids of known issues,
 and the publisher drops anything whose id or finding ids match an open issue or one rejected (closed as
-not planned, or closed while labeled `needs-human`) in the last 90 days. Owner controls:
+not planned, or closed while labeled `needs-human`) in the last 90 days, and duplicates within one
+triage. Re-running publish is safe (it re-checks existing issues). Owner controls:
 
 - Reject a bundle or held-back item: close it as not planned (closing its agent PR unmerged does the same).
 - Pause: add `hold` to a queued issue, or set the loop mode to `off` (the review then doesn't run).

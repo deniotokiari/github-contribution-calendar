@@ -8,7 +8,7 @@
 # Writes to <out-dir>: issues.json (weekly-review issues, open and closed, in wr_known's input shape),
 # known.json (wr_known, minus items closed more than 90 days ago), slots, last_sha (from the newest
 # weekly-review-summary issue by github-actions[bot]; empty if none), changes.txt (git log since
-# last_sha; empty if there is no last_sha or git doesn't know it). Prints slots=N.
+# last_sha, subjects only; empty if there is no last_sha or git doesn't know it). Prints slots=N.
 # shellcheck disable=SC2016 # jq programs in single quotes
 set -euo pipefail
 
@@ -25,16 +25,14 @@ source "$(dirname "$0")/weekly-review-lib.sh"
 now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
 gh issue list -R "$REPO" --label weekly-review --state all -L 300 \
-  --json number,state,stateReason,closedAt,author,labels,body > "$out/gh-issues.json"
+  --json number,state,stateReason,closedAt,author,labels,body,title > "$out/gh-issues.json"
 [ "$(jq length "$out/gh-issues.json")" -ge 300 ] && echo "warning: 300 weekly-review issues fetched, older ones may be missing" >&2
 wr_normalize_gh_issues "$out/gh-issues.json" > "$out/issues.json"
 rm -f "$out/gh-issues.json"
 
-wr_known "$out/issues.json" \
-  | jq -c --arg now "$now" '
-      ($now | fromdateiso8601) as $n
-      | [.[] | select(.open or .closed_at == null or ($n - (.closed_at | fromdateiso8601)) <= 90 * 86400)]' \
-  > "$out/known.json"
+wr_known "$out/issues.json" > "$out/known-all.json"
+wr_known_recent "$out/known-all.json" "$now" > "$out/known.json"
+rm -f "$out/known-all.json"
 
 wr_review_slots "$MAX_BUNDLES" "$out/known.json" > "$out/slots"
 
@@ -47,7 +45,7 @@ rm -f "$out/gh-summary.json"
 : > "$out/changes.txt"
 sha=$(cat "$out/last_sha")
 if [ -n "$sha" ] && git cat-file -e "$sha^{commit}" 2>/dev/null; then
-  git log --stat "$sha..HEAD" -- . ':!.github' ':!design' > "$out/changes.txt"
+  git log --stat --format='%h %s' "$sha..HEAD" -- . ':!.github' ':!design' > "$out/changes.txt"
 fi
 
 echo "slots=$(cat "$out/slots")"

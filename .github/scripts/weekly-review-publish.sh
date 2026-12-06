@@ -6,7 +6,9 @@
 #
 #   weekly-review-publish.sh <dir> <triage.json>
 #
-# <dir> holds known.json and slots (from weekly-review-collect.sh).
+# <dir> holds known.json and slots (from weekly-review-collect.sh). Slots come from there; the known
+# issues are fetched again (an earlier attempt of this run may have filed some), falling back to
+# <dir>/known.json when that fails. So re-running a failed publish files nothing twice.
 # Env: REPO, OWNER, GH_TOKEN, RUN_LINK, HEAD_SHA, PRINT_ONLY ("true": print, change nothing).
 # The workflow may add a top-level missing_angles array to the triage file.
 set -euo pipefail
@@ -33,7 +35,7 @@ now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 # Creates the summary issue from <body-file>, then closes the older open summaries by the actions bot.
 post_summary() {
   local body new num old
-  body=$(cat "$1")
+  body=$(wr_cap_body "$(cat "$1")")
   new=$(act gh issue create -R "$REPO" --title "Weekly review: $today" --label weekly-review-summary --assignee "$OWNER" --body "$body")
   echo "summary: $new"
   num=${new##*/}
@@ -47,12 +49,24 @@ post_summary() {
 if ! jq -e '(.summary_markdown | type) == "string" and (.bundles | type) == "array" and (.held_back | type) == "array"' "$triage" >/dev/null 2>&1 \
   || ! wr_sanitize_triage <(jq -c '.next_candidates //= [] | .missing_angles //= []' "$triage") > "$tmp/clean.json" 2>/dev/null; then
   printf 'The triage produced no result; nothing was filed.%s\n' "${RUN_LINK:+ [Run]($RUN_LINK)}" > "$tmp/summary.md"
+  missing=$(jq -r '[(.missing_angles // [])[] | strings | gsub("[^a-z0-9-]"; "") | select(. != "") | "- \(.)"] | join("\n")' "$triage" 2>/dev/null || true)
+  [ -z "$missing" ] || printf '\n## Angles that produced nothing\n\n%s\n' "$missing" >> "$tmp/summary.md"
   post_summary "$tmp/summary.md"
   exit 0
 fi
 
 slots=$(tr -d '[:space:]' < "$dir/slots")
-wr_filter_triage "$tmp/clean.json" "$dir/known.json" "$slots" "$now" > "$tmp/filtered.json"
+if gh issue list -R "$REPO" --label weekly-review --state all -L 300 \
+     --json number,state,stateReason,closedAt,author,labels,body,title > "$tmp/gh-issues.json" 2>/dev/null \
+  && wr_normalize_gh_issues "$tmp/gh-issues.json" > "$tmp/issues.json" 2>/dev/null \
+  && wr_known "$tmp/issues.json" > "$tmp/known-all.json" 2>/dev/null \
+  && wr_known_recent "$tmp/known-all.json" "$now" > "$tmp/known.json" 2>/dev/null; then
+  known="$tmp/known.json"
+else
+  echo "::warning::could not re-fetch weekly-review issues; deduping against the run's known.json" >&2
+  known="$dir/known.json"
+fi
+wr_filter_triage "$tmp/clean.json" "$known" "$slots" "$now" > "$tmp/filtered.json"
 
 if [ "$(jq '(.bundles | length) + (.held_back | length)' "$tmp/filtered.json")" -eq 0 ]; then
   echo "nothing to file: no new bundles or held-back items"

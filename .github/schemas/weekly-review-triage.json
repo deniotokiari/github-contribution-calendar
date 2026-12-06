@@ -40,9 +40,10 @@
           "title": { "type": "string" },
           "reason": { "type": "string" },
           "files": { "type": "array", "items": { "type": "string" } },
-          "what_the_owner_must_decide": { "type": "string" }
+          "what_the_owner_must_decide": { "type": "string" },
+          "finding_ids": { "type": "array", "items": { "type": "string" } }
         },
-        "required": ["id", "title", "reason", "files", "what_the_owner_must_decide"]
+        "required": ["id", "title", "reason", "files", "what_the_owner_must_decide", "finding_ids"]
       }
     },
     "next_candidates": {

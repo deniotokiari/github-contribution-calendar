@@ -6,7 +6,7 @@
 # Fixture files (all optional, defaults in brackets): pr.json, reviews.json [[]], files.json [[]],
 # comments.json [[]], checks.json, runs.json, artifacts.json, compare.json, threads.json (GraphQL
 # response), review.json (the review artifact), failed.log [empty], merged.json [[]] (gh pr list
-# --state merged).
+# --state merged), issue-list.json [[]] (gh issue list).
 set -euo pipefail
 : "${FIXTURES:?}"
 
@@ -55,6 +55,6 @@ case "$cmd" in
   "run view") fx failed.log "" ;;
   "pr list")
     if [ "$state" = merged ]; then out "$(fx merged.json)"; else out "[]"; fi ;;
-  "issue list") out "[]" ;;
+  "issue list") out "$(fx issue-list.json)" ;;
   *) echo "fake gh: unexpected command: $cmd" >&2; exit 1 ;;
 esac

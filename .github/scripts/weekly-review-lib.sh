@@ -32,9 +32,9 @@ wr_rejected_issue() {
 }
 
 # Known weekly-review issues, from <issues.json> (open and closed issues {number, state, state_reason,
-# closed_at, author, labels: [{name}], body}). Only issues authored by github-actions[bot] with a
-# weekly-review-id marker count. Prints [{number, id, kind, finding_ids, open, rejected, closed_at,
-# needs_human}]. rejected = closed as not_planned, or closed while labeled needs-human.
+# closed_at, author, labels: [{name}], body, title}). Only issues authored by github-actions[bot] with a
+# weekly-review-id marker count. Prints [{number, id, title, kind, finding_ids, open, rejected,
+# closed_at, needs_human}]. rejected = closed as not_planned, or closed while labeled needs-human.
 wr_known() {
   jq -c '
     [.[] | select(.author == "github-actions[bot]")
@@ -44,17 +44,27 @@ wr_known() {
       | select($idm != null)
       | ($b | capture("<!-- weekly-review-kind: (?<k>bundle|held) -->")? // null) as $km
       | (.state == "closed") as $closed
-      | {number, id: $idm.id, kind: ($km.k // "bundle"),
+      | {number, id: $idm.id, title, kind: ($km.k // "bundle"),
          finding_ids: [$b | scan("<!-- weekly-review-finding: ([a-z0-9-]+) -->") | .[0]],
          open: (.state == "open"),
          rejected: ($closed and (.state_reason == "not_planned" or $nh)),
          closed_at, needs_human: $nh}]' "$1"
 }
 
+# Known items still worth deduping against: <known.json (wr_known output)> <now_iso>. Drops items closed
+# more than 90 days before now.
+wr_known_recent() {
+  jq -c --arg now "$2" '
+    ($now | fromdateiso8601) as $n
+    | [.[] | select(.open or .closed_at == null or ($n - (.closed_at | fromdateiso8601)) <= 90 * 86400)]' "$1"
+}
+
 # Filter a triage result: <triage.json> <known.json (wr_known output)> <slots> <now_iso>. Drops bundles
 # and held_back items whose id or finding_ids match a known item that is open, or rejected within 90
-# days of now; then cuts bundles to <slots> and held_back to 3 (overflow reason "over cap"). Prints the
-# triage JSON with bundles, held_back and dropped [{id, title, reason}]. Order is kept.
+# days of now; then drops bundles and held_back items whose id or finding_ids overlap an earlier kept
+# item of the same triage (bundles first, reason "duplicate in this triage"); then cuts bundles to
+# <slots> and held_back to 3 (overflow reason "over cap"). Prints the triage JSON with bundles,
+# held_back and dropped [{id, title, reason}]. Order is kept.
 wr_filter_triage() {
   jq -c --slurpfile known "$2" --argjson slots0 "$3" --arg now "$4" '
     ($now | fromdateiso8601) as $n
@@ -62,21 +72,29 @@ wr_filter_triage() {
     | [$known[0][]
         | select(.open or (.rejected and .closed_at != null and ($n - (.closed_at | fromdateiso8601)) <= 90 * 86400))
         | .id, .finding_ids[]] as $block
-    | def hit: ([.id] + (.finding_ids // [])) | any(. as $i | $block | index($i) != null);
+    | def ikeys: [.id] + (.finding_ids // []);
+      def hit: ikeys | any(. as $i | $block | index($i) != null);
       def gone(r): {id, title, reason: r};
       def cut($cap): {keep: .[:$cap], over: [.[$cap:][] | gone("over cap")]};
-      (.bundles | map(select(hit | not)) | cut($slots)) as $b
-    | (.held_back | map(select(hit | not)) | cut(3)) as $h
+      (reduce ((.bundles | map(select(hit | not)) | map({k: "b", v: .}))
+               + (.held_back | map(select(hit | not)) | map({k: "h", v: .})))[] as $x
+         ({seen: [], b: [], h: [], dup: []};
+          . as $st | ($x.v | ikeys) as $ks
+          | if ($ks | any(. as $i | $st.seen | index($i) != null))
+            then .dup += [$x.v | gone("duplicate in this triage")]
+            else .seen += $ks | .[$x.k] += [$x.v] end)) as $u
+    | ($u.b | cut($slots)) as $b
+    | ($u.h | cut(3)) as $h
     | .dropped = ([.bundles[], .held_back[] | select(hit) | gone("already known (open or recently rejected)")]
-                  + $b.over + $h.over)
+                  + $u.dup + $b.over + $h.over)
     | .bundles = $b.keep | .held_back = $h.keep' "$1"
 }
 
-# Free review slots: max(0, <max> - open bundles without needs-human), from <known.json> (wr_known
-# output). Held items and handed-off bundles don't hold a slot.
+# Free review slots: max(0, <max> - open weekly-review issues without needs-human, of any kind), from
+# <known.json> (wr_known output). Items handed to the owner (needs-human) don't hold a slot.
 wr_review_slots() {
   jq -r --argjson max "$1" '
-    [.[] | select(.open and .kind == "bundle" and (.needs_human | not))] | length as $used
+    [.[] | select(.open and (.needs_human | not))] | length as $used
     | [$max - $used, 0] | max' "$2"
 }
 
@@ -85,13 +103,14 @@ wr_review_slots() {
 WR_AUTHOR_DEF='def login: if (.author.is_bot // false) and ((.author.login // "") | startswith("app/"))
                           then "\(.author.login[4:])[bot]" else (.author.login // "") end;'
 
-# `gh issue list --json number,state,stateReason,closedAt,author,labels,body` output -> the input shape
-# of wr_known: lowercase state and state_reason (null when empty), closed_at, author as a login string.
+# `gh issue list --json number,state,stateReason,closedAt,author,labels,body,title` output -> the input
+# shape of wr_known: lowercase state and state_reason (null when empty), closed_at, author as a login
+# string.
 wr_normalize_gh_issues() {
   jq -c "$WR_AUTHOR_DEF"'
     [.[] | {number, state: (.state | ascii_downcase),
             state_reason: (if (.stateReason // "") == "" then null else (.stateReason | ascii_downcase) end),
-            closed_at: .closedAt, author: login, labels, body}]' "$1"
+            closed_at: .closedAt, author: login, labels, body, title}]' "$1"
 }
 
 # Commit sha from the newest weekly-review-summary issue written by github-actions[bot] (<gh.json> is
@@ -117,11 +136,13 @@ wr_bundle_body() {
     + (if $run != "" then " [Run](\($run))." else "" end) + "</sub>\n"' <<<"$1"
 }
 
-# Issue body of a held-back item: <held-json> <run_link>.
+# Issue body of a held-back item: <held-json> <run_link>. Hidden markers (id, kind, one per finding id)
+# first, like a bundle.
 # shellcheck disable=SC2016
 wr_held_body() {
   jq -r --arg run "$2" '
-    "<!-- weekly-review-id: \(.id) -->\n<!-- weekly-review-kind: held -->\n\n"
+    "<!-- weekly-review-id: \(.id) -->\n<!-- weekly-review-kind: held -->\n"
+    + ([(.finding_ids // [])[] | "<!-- weekly-review-finding: \(.) -->\n"] | join("")) + "\n"
     + "## Why it is held back\n\n\(.reason)\n\n## Files\n\n"
     + ([.files[] | "- `\(.)`\n"] | join(""))
     + "\n## What you must decide\n\n\(.what_the_owner_must_decide)\n\n---\n"
@@ -149,7 +170,9 @@ wr_summary_body() {
 # Make model-written triage output safe to put into markers and titles: <triage.json> -> triage JSON.
 # Ids (bundle, held_back and every finding_ids entry) become [a-z0-9-] slugs, the only shape wr_known
 # reads back; items whose id slugs to nothing are dropped, empty finding ids too. Titles lose newlines
-# and are cut to 200 chars. A bundle without finding_ids gets []. Non-object items are dropped.
+# and are cut to 200 chars. An item without finding_ids gets []. Non-object items are dropped. In every
+# string, "@word" gets a zero-width space after the @ (no mentions, no @claude trigger) and "<!--"
+# becomes "&lt;!--" (no forged markers).
 wr_sanitize_triage() {
   jq -c '
     def slug: tostring | ascii_downcase | gsub("[^a-z0-9-]+"; "-") | gsub("-+"; "-") | ltrimstr("-") | rtrimstr("-");
@@ -157,7 +180,8 @@ wr_sanitize_triage() {
     def clean: (.id |= slug) | select(.id != "")
       | (if has("title") then .title |= (tostring | gsub("[\r\n]+"; " ") | gsub("^\\s+|\\s+$"; "") | .[:200]) else . end);
     .bundles |= [.[] | select(type == "object") | (.finding_ids = fids) | clean]
-    | .held_back |= [.[] | select(type == "object") | (if has("finding_ids") then .finding_ids = fids else . end) | clean]' "$1"
+    | .held_back |= [.[] | select(type == "object") | (.finding_ids = fids) | clean]
+    | walk(if type == "string" then gsub("@(?<w>[A-Za-z0-9_-])"; "@\u200b\(.w)") | gsub("<!--"; "&lt;!--") else . end)' "$1"
 }
 
 # Cap an issue body at 60000 chars (GitHub allows 65536); markers sit at the top so they survive.
