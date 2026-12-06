@@ -40,7 +40,8 @@ class RenderedWidget(
 
 /**
  * Runs [AppWidget]'s composition for [widgetId] (as the host would on an update) and applies the
- * resulting RemoteViews into a FrameLayout. A composition error shows up as the widget's errorUiLayout.
+ * resulting RemoteViews into a FrameLayout. Composition errors are rethrown and fail the test; the
+ * layout-id check in callers is a defensive guard in case Glance ever swallows them.
  */
 suspend fun renderWidget(
     widgetId: Int,

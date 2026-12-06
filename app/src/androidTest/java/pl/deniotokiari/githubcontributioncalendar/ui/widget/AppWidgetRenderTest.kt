@@ -82,7 +82,7 @@ class AppWidgetRenderTest {
 
             val rendered = renderWidget(TestWidgets.WITH_DATA, size = DpSize(10.dp, 10.dp))
 
-            // The text matches the error layout's, so only the layout id tells them apart.
+            // Defensive: the too-small text is the same string as the error layout's.
             assertNotErrorLayout(rendered)
             assertTrue(rendered.hasText(context.getString(R.string.widget_error)))
         }

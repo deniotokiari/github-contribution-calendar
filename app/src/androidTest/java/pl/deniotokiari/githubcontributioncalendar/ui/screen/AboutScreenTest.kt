@@ -5,7 +5,6 @@ import android.app.Instrumentation
 import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -18,7 +17,6 @@ import androidx.test.espresso.intent.matcher.IntentMatchers.hasExtra
 import androidx.test.espresso.intent.matcher.IntentMatchers.isInternal
 import androidx.test.espresso.intent.rule.IntentsRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import org.hamcrest.CoreMatchers.allOf
 import org.hamcrest.CoreMatchers.not
 import org.junit.After
@@ -28,6 +26,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import pl.deniotokiari.githubcontributioncalendar.R
 import pl.deniotokiari.githubcontributioncalendar.testutil.Fixtures
+import pl.deniotokiari.githubcontributioncalendar.testutil.launchMainActivity
+import pl.deniotokiari.githubcontributioncalendar.testutil.str
+import pl.deniotokiari.githubcontributioncalendar.testutil.waitForText
 import pl.deniotokiari.githubcontributioncalendar.ui.activity.MainActivity
 
 @RunWith(AndroidJUnit4::class)
@@ -40,10 +41,6 @@ class AboutScreenTest {
 
     private var scenario: ActivityScenario<MainActivity>? = null
 
-    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
-
-    private fun str(id: Int) = context.getString(id)
-
     @Before
     fun setUp() {
         intending(not(isInternal())).respondWith(Instrumentation.ActivityResult(Activity.RESULT_OK, null))
@@ -55,14 +52,10 @@ class AboutScreenTest {
     }
 
     private fun openAbout() {
-        scenario = ActivityScenario.launch(MainActivity::class.java)
-        compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText(str(R.string.add_widget)).fetchSemanticsNodes().isNotEmpty()
-        }
+        scenario = launchMainActivity()
+        compose.waitForText(str(R.string.add_widget))
         compose.onNodeWithContentDescription(str(R.string.about_button_description)).performClick()
-        compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText(str(R.string.short_about)).fetchSemanticsNodes().isNotEmpty()
-        }
+        compose.waitForText(str(R.string.short_about))
     }
 
     @Test
@@ -75,6 +68,7 @@ class AboutScreenTest {
     @Test
     fun contactButtonSendsEmailIntentWithSupportAddress() {
         openAbout()
+        compose.waitForText(str(R.string.contact_via_email))
         compose.onNodeWithText(str(R.string.contact_via_email)).performClick()
         intended(
             allOf(
@@ -89,9 +83,7 @@ class AboutScreenTest {
     fun backFromAboutReturnsHome() {
         openAbout()
         compose.onNodeWithContentDescription(str(R.string.back_button_description)).performClick()
-        compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText(str(R.string.add_widget)).fetchSemanticsNodes().isNotEmpty()
-        }
+        compose.waitForText(str(R.string.add_widget))
         compose.onNodeWithText(str(R.string.app_name)).assertIsDisplayed()
     }
 }

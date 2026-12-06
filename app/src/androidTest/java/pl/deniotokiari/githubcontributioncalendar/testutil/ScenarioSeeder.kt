@@ -7,7 +7,6 @@ import androidx.glance.state.PreferencesGlanceStateDefinition
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.GitHubLocalDataSource
-import pl.deniotokiari.githubcontributioncalendar.data.datasource.GlanceIdProvider
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
@@ -44,7 +43,7 @@ class ScenarioSeeder(
                     this[AppWidget.WIDGET_ID_KEY] = widgetId
                 }
             }
-            (get<GlanceIdProvider>() as FakeGlanceIdProvider).place(widgetId)
+            get<FakeGlanceIdProvider>().place(widgetId)
         }
 
         if (configured) {

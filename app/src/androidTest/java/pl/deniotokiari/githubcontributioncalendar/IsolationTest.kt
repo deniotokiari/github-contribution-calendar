@@ -19,7 +19,10 @@ import pl.deniotokiari.githubcontributioncalendar.testutil.Fixtures
 import pl.deniotokiari.githubcontributioncalendar.testutil.ScenarioSeeder
 import pl.deniotokiari.githubcontributioncalendar.testutil.TestWidgets
 
-/** The two tests run in order; b fails if app data is not cleared between tests. */
+/**
+ * The two tests run in order; b fails if app data is not cleared between tests. a_ and b_ must run in the
+ * same shard in order; with sharding b_ could pass vacuously (never falsely fail).
+ */
 @RunWith(AndroidJUnit4::class)
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class IsolationTest : KoinTest {
