@@ -58,6 +58,18 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                 }
             }
 
+            testOptions {
+                execution = "ANDROIDX_TEST_ORCHESTRATOR"
+                animationsDisabled = true
+                managedDevices {
+                    localDevices.create("pixel6Api34") {
+                        device = "Pixel 6"
+                        apiLevel = 34
+                        systemImageSource = providers.gradleProperty("uiTest.imageSource").getOrElse("aosp-atd")
+                    }
+                    groups.create("ci") { targetDevices.add(localDevices.getByName("pixel6Api34")) }
+                }
+            }
         }
 
         extensions.configure<KotlinAndroidProjectExtension> {

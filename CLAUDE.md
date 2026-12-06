@@ -34,6 +34,7 @@ Debug CI with `gh run list` and `gh run view <run-id> --log-failed`. The logs ne
 ./gradlew testDebugUnitTest             # run unit tests (JUnit4 + MockK + Turbine + coroutines-test)
 ./gradlew :app:testDebugUnitTest --tests "pl.deniotokiari.githubcontributioncalendar.core.ResultTest"   # single class
 ./gradlew :app:testDebugUnitTest --tests "*ResultTest.someMethod"                                       # single test
+./gradlew pixel6Api34DebugAndroidTest   # UI tests on a Gradle-managed emulator (first run downloads the image; -PuiTest.imageSource=aosp if no ATD image for your CPU)
 ```
 
 `./gradlew ktlintCheck` checks formatting (rules in `.editorconfig`), `./gradlew ktlintFormat` fixes it. There is no ktlint step in CI yet (agents can't edit `.github/workflows/`). Android lint: `./gradlew lintDebug`.
