@@ -263,8 +263,6 @@ class AppWidget :
         context: Context,
         id: GlanceId,
     ) {
-        get<Logger>().message("provideGlance for $id")
-
         // The Glance state only holds the widget identity; config and contributions come from the app
         // DataStores. Every change is followed by `update`, which calls provideGlance again.
         val prefs = getAppWidgetState<Preferences>(context, id)
@@ -289,10 +287,6 @@ class AppWidget :
                 // The user is known but the last fetch failed, so there are no colors yet.
                 LoadFailed(userName = username)
             } else if (username != null && widgetId != null && config != null && contributions != null) {
-                get<Logger>().message(
-                    "provideContent for $username $id colors => ${contributions.colors.size}",
-                )
-
                 if (contributions.colors.isEmpty()) {
                     Empty(userName = username)
                 } else {
