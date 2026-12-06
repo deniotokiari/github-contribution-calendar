@@ -212,8 +212,10 @@ with its decision and the facts behind it.
 2. No valid review result for the current head → wait. Nothing is merged or fixed without one. Valid
    means: the `review` job succeeded, the artifact is for this head and PR, and its sha256 matches the
    `review-digest` in the review's summary comment.
-   A PR that changes `.github/workflows/` never gets one (`claude-code-action` only runs workflow
-   files identical to main), so it's handed off instead.
+   A PR that changes `.github/workflows/` gets a review too: the review job passes `github_token`, and
+   claude-code-action's "workflow must match main" refusal only applies when it mints a Claude App
+   token. If such a PR still has no review result, it's handed off instead of waiting. (Its risk is
+   High by path anyway.)
 3. Risk = the review's risk, raised to High without a model by:
    - paths: `.github/**`, `CLAUDE.md`, manifest, R8 rules, `build-logic/`, Gradle wrapper,
      `settings.gradle.kts`, `gradle.properties`, GraphQL files, version/signing lines in
