@@ -13,7 +13,7 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.Year
 
 class ContributionsRepository(
     private val gitHubRemoteDataSource: GitHubRemoteDataSource,
-    private val gitHubLocalDataSource: GitHubLocalDataSource
+    private val gitHubLocalDataSource: GitHubLocalDataSource,
 ) {
     fun allContributions(): Flow<Result<List<Pair<String, Contributions>>, DataError>> =
         gitHubLocalDataSource.allContributions()
@@ -24,14 +24,19 @@ class ContributionsRepository(
     suspend fun removeContributions(userName: UserName): Result<Unit, DataError> =
         gitHubLocalDataSource.removeContributions(userName)
 
-    suspend fun updateContributions(userName: UserName, years: Year): Result<Contributions, DataError> =
-        gitHubRemoteDataSource.getDateRangesFor(years).flatMap {
-            gitHubRemoteDataSource.getUserContributions(userName, it)
-        }.mapSuccess { contributions ->
-            if (contributions.colors.isNotEmpty()) {
-                gitHubLocalDataSource.addContributions(userName, contributions)
-            }
+    suspend fun updateContributions(
+        userName: UserName,
+        years: Year,
+    ): Result<Contributions, DataError> =
+        gitHubRemoteDataSource
+            .getDateRangesFor(years)
+            .flatMap {
+                gitHubRemoteDataSource.getUserContributions(userName, it)
+            }.mapSuccess { contributions ->
+                if (contributions.colors.isNotEmpty()) {
+                    gitHubLocalDataSource.addContributions(userName, contributions)
+                }
 
-            contributions
-        }
+                contributions
+            }
 }

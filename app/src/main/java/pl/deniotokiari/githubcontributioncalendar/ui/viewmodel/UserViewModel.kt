@@ -12,6 +12,7 @@ import pl.deniotokiari.githubcontributioncalendar.analytics.AppAnalytics
 import pl.deniotokiari.githubcontributioncalendar.core.AppDispatchers
 import pl.deniotokiari.githubcontributioncalendar.core.fold
 import pl.deniotokiari.githubcontributioncalendar.core.mapFailure
+import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 import pl.deniotokiari.githubcontributioncalendar.data.model.BlockSize
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.Opacity
@@ -21,16 +22,15 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
 import pl.deniotokiari.githubcontributioncalendar.domain.model.WidgetIdentifiers
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetWidgetsConfigurationsWithContributionsUseCase
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RefreshContributionsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.UpdateWidgetConfigurationUseCase
-import pl.deniotokiari.githubcontributioncalendar.domain.usecase.UpdateWidgetContributionUseCase
-import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 
 class UserViewModel(
     private val user: String,
     private val widgetId: Int,
     private val appAnalytics: AppAnalytics,
     private val updateWidgetConfigurationUseCase: UpdateWidgetConfigurationUseCase,
-    private val updateWidgetContributionUseCase: UpdateWidgetContributionUseCase,
+    private val refreshContributionsUseCase: RefreshContributionsUseCase,
     getWidgetsConfigurationsWithContributionsUseCase: GetWidgetsConfigurationsWithContributionsUseCase,
     private val logger: Logger,
     private val dispatchers: AppDispatchers,
@@ -71,9 +71,9 @@ class UserViewModel(
 
     fun refreshUserContribution() {
         viewModelScope.launch(dispatchers.background) {
-           _uiState.update { it.copy(refreshing = true) }
+            _uiState.update { it.copy(refreshing = true) }
 
-            updateWidgetContributionUseCase(UserName(user)).mapFailure { logger.error(it.throwable) }
+            refreshContributionsUseCase(setOf(UserName(user))).mapFailure { logger.error(it.throwable) }
 
             appAnalytics.trackUserRefresh(user)
 
@@ -98,38 +98,39 @@ class UserViewModel(
 
         updateWidgetConfigurationJob?.cancel()
 
-        updateWidgetConfigurationJob = viewModelScope.launch(dispatchers.background) {
-            delay(300L)
+        updateWidgetConfigurationJob =
+            viewModelScope.launch(dispatchers.background) {
+                delay(300L)
 
-            updateWidgetConfigurationUseCase(
-                UpdateWidgetConfigurationUseCase.Params(
-                    widgetIdentifiers = WidgetIdentifiers(
-                        userName = UserName(user),
-                        widgetId = WidgetId(widgetId)
+                updateWidgetConfigurationUseCase(
+                    UpdateWidgetConfigurationUseCase.Params(
+                        widgetIdentifiers =
+                            WidgetIdentifiers(
+                                userName = UserName(user),
+                                widgetId = WidgetId(widgetId),
+                            ),
+                        widgetConfiguration = _uiState.value.config,
                     ),
-                    widgetConfiguration = _uiState.value.config
-                )
-            ).mapFailure { logger.error(it.throwable) }
+                ).mapFailure { logger.error(it.throwable) }
 
-            appAnalytics.trackWidgetConfigUpdate(user, _uiState.value.config)
-        }
+                appAnalytics.trackWidgetConfigUpdate(user, _uiState.value.config)
+            }
     }
 
     data class UiState(
         val userName: UserName,
         val contributions: Contributions,
         val config: WidgetConfiguration,
-        val refreshing: Boolean
+        val refreshing: Boolean,
     ) {
-
-
         companion object {
-            fun default(user: String) = UiState(
-                userName = UserName(user),
-                contributions = Contributions(emptyList()),
-                config = WidgetConfiguration.default(),
-                refreshing = false
-            )
+            fun default(user: String) =
+                UiState(
+                    userName = UserName(user),
+                    contributions = Contributions(emptyList()),
+                    config = WidgetConfiguration.default(),
+                    refreshing = false,
+                )
         }
     }
 }

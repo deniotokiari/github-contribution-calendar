@@ -8,25 +8,53 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AuthorizationInterceptorTest {
-
-    private fun run(token: () -> String, url: () -> String): Request {
+    private fun run(
+        token: () -> String,
+        url: () -> String,
+    ): Request {
         lateinit var sent: Request
-        val chain = object : Interceptor.Chain {
-            val original = Request.Builder().url("https://api.github.com/graphql").build()
-            override fun request() = original
-            override fun proceed(request: Request): Response {
-                sent = request
-                return Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK").build()
+        val chain =
+            object : Interceptor.Chain {
+                val original = Request.Builder().url("https://api.github.com/graphql").build()
+
+                override fun request() = original
+
+                override fun proceed(request: Request): Response {
+                    sent = request
+                    return Response
+                        .Builder()
+                        .request(request)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .build()
+                }
+
+                override fun connection() = null
+
+                override fun call() = throw UnsupportedOperationException()
+
+                override fun connectTimeoutMillis() = 0
+
+                override fun withConnectTimeout(
+                    timeout: Int,
+                    unit: java.util.concurrent.TimeUnit,
+                ) = this
+
+                override fun readTimeoutMillis() = 0
+
+                override fun withReadTimeout(
+                    timeout: Int,
+                    unit: java.util.concurrent.TimeUnit,
+                ) = this
+
+                override fun writeTimeoutMillis() = 0
+
+                override fun withWriteTimeout(
+                    timeout: Int,
+                    unit: java.util.concurrent.TimeUnit,
+                ) = this
             }
-            override fun connection() = null
-            override fun call() = throw UnsupportedOperationException()
-            override fun connectTimeoutMillis() = 0
-            override fun withConnectTimeout(timeout: Int, unit: java.util.concurrent.TimeUnit) = this
-            override fun readTimeoutMillis() = 0
-            override fun withReadTimeout(timeout: Int, unit: java.util.concurrent.TimeUnit) = this
-            override fun writeTimeoutMillis() = 0
-            override fun withWriteTimeout(timeout: Int, unit: java.util.concurrent.TimeUnit) = this
-        }
         AuthorizationInterceptor(token, url).intercept(chain)
         return sent
     }

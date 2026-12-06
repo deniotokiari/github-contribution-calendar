@@ -7,24 +7,30 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
 
 @JvmInline
-value class DomainError(val throwable: Throwable)
+value class DomainError(
+    val throwable: Throwable,
+)
 
 @JvmInline
-value class Count(val value: Int)
+value class Count(
+    val value: Int,
+)
 
 @JvmInline
-value class Email(val value: String)
+value class Email(
+    val value: String,
+)
 
 data class WidgetIdentifiers(
     val userName: UserName,
-    val widgetId: WidgetId
+    val widgetId: WidgetId,
 )
 
 data class WidgetConfigurationWithContributions(
     val configuration: WidgetConfiguration,
     val contributions: Contributions,
     val userName: UserName,
-    val widgetId: WidgetId
+    val widgetId: WidgetId,
 )
 
 fun DataError.toDomain(): DomainError = DomainError(throwable)

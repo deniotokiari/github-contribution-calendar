@@ -3,19 +3,29 @@ package pl.deniotokiari.githubcontributioncalendar.data.model
 import android.graphics.Color
 
 @JvmInline
-value class DataError(val throwable: Throwable)
+value class DataError(
+    val throwable: Throwable,
+)
 
 @JvmInline
-value class UserName(val value: String)
+value class UserName(
+    val value: String,
+)
 
 @JvmInline
-value class Year(val value: Int)
+value class Year(
+    val value: Int,
+)
 
 @JvmInline
-value class WidgetId(val value: Int)
+value class WidgetId(
+    val value: Int,
+)
 
 @JvmInline
-value class Contributions(val colors: List<String>) {
+value class Contributions(
+    val colors: List<String>,
+) {
     fun isEmpty(): Boolean = colors.isEmpty()
 
     fun asIntColors(): List<Int> = colors.map(Color::parseColor)
@@ -23,25 +33,33 @@ value class Contributions(val colors: List<String>) {
     fun toLocalModel(): String = colors.joinToString(separator = ",")
 
     companion object {
-        fun fromLocalModel(model: Any?): Contributions = (model as String).let {
-            Contributions(if (it.isEmpty()) emptyList() else it.split(","))
-        }
+        /** Returns null when there is no stored model. */
+        fun fromLocalModel(model: String?): Contributions? =
+            model?.let {
+                Contributions(if (it.isEmpty()) emptyList() else it.split(","))
+            }
     }
 }
 
 @JvmInline
-value class Padding(val value: Int)
+value class Padding(
+    val value: Int,
+)
 
 @JvmInline
-value class Opacity(val value: Int)
+value class Opacity(
+    val value: Int,
+)
 
 @JvmInline
-value class BlockSize(val value: Int)
+value class BlockSize(
+    val value: Int,
+)
 
 data class WidgetConfiguration(
     val padding: Padding,
     val opacity: Opacity,
-    val blockSize: BlockSize
+    val blockSize: BlockSize,
 ) {
     fun toLocalModel(): String = "${padding.value}:${opacity.value}:${blockSize.value}"
 
@@ -59,20 +77,29 @@ data class WidgetConfiguration(
         const val DEFAULT_PADDING = 2
         const val DEFAULT_OPACITY = 255
 
-        fun fromLocalModel(model: Any?): WidgetConfiguration = model.let { it as String }.let { item ->
-            item.split(":").let {
-                WidgetConfiguration(
-                    padding = Padding(it[0].toInt()),
-                    opacity = Opacity(it[1].toInt()),
-                    blockSize = BlockSize(it[2].toInt())
-                )
-            }
+        /** Returns null when the model is missing or malformed. */
+        fun fromLocalModel(model: String?): WidgetConfiguration? {
+            val parts = model?.split(":") ?: return null
+            if (parts.size != 3) return null
+
+            val padding = parts[0].toIntOrNull() ?: return null
+            val opacity = parts[1].toIntOrNull() ?: return null
+            val blockSize = parts[2].toIntOrNull() ?: return null
+
+            return WidgetConfiguration(Padding(padding), Opacity(opacity), BlockSize(blockSize))
         }
 
-        fun default(): WidgetConfiguration = WidgetConfiguration(
-            padding = Padding(DEFAULT_PADDING),
-            opacity = Opacity(DEFAULT_OPACITY),
-            blockSize = BlockSize(DEFAULT_BLOCK_SIZE)
-        )
+        fun default(): WidgetConfiguration =
+            WidgetConfiguration(
+                padding = Padding(DEFAULT_PADDING),
+                opacity = Opacity(DEFAULT_OPACITY),
+                blockSize = BlockSize(DEFAULT_BLOCK_SIZE),
+            )
     }
 }
+
+data class StoredWidgetConfiguration(
+    val userName: UserName,
+    val widgetId: WidgetId,
+    val configuration: WidgetConfiguration,
+)

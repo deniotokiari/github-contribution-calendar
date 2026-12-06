@@ -2,11 +2,12 @@
 
 package pl.deniotokiari.githubcontributioncalendar.ui.viewmodel
 
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -22,6 +23,7 @@ import pl.deniotokiari.githubcontributioncalendar.core.Result
 import pl.deniotokiari.githubcontributioncalendar.core.Success
 import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
+import pl.deniotokiari.githubcontributioncalendar.data.model.StoredWidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
@@ -30,21 +32,21 @@ import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetAllContributionsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetAllWidgetsConfigurationsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.ReconcileWidgetsUseCase
-import pl.deniotokiari.githubcontributioncalendar.domain.usecase.UpdateAllWidgetsUseCase
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RefreshContributionsUseCase
 import pl.deniotokiari.githubcontributioncalendar.testutil.MainDispatcherRule
 import pl.deniotokiari.githubcontributioncalendar.ui.viewmodel.HomeViewModel.UiState
 
 class HomeViewModelTest {
-
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
     private val getAllWidgetsConfigurationsUseCase: GetAllWidgetsConfigurationsUseCase = mockk()
     private val getAllContributionsUseCase: GetAllContributionsUseCase = mockk()
-    private val updateAllWidgetsUseCase: UpdateAllWidgetsUseCase = mockk()
-    private val reconcileWidgetsUseCase: ReconcileWidgetsUseCase = mockk {
-        coEvery { this@mockk(Unit) } returns Success(Count(0))
-    }
+    private val refreshContributionsUseCase: RefreshContributionsUseCase = mockk()
+    private val reconcileWidgetsUseCase: ReconcileWidgetsUseCase =
+        mockk {
+            coEvery { this@mockk(Unit) } returns Success(Count(0))
+        }
     private val appAnalytics: AppAnalytics = mockk(relaxed = true)
     private val logger: Logger = mockk(relaxed = true)
 
@@ -54,7 +56,7 @@ class HomeViewModelTest {
     private val octoColors = Contributions(listOf("#a", "#b"))
     private val failure = IllegalStateException("store corrupted")
 
-    private fun givenConfigurations(vararg items: Triple<UserName, WidgetId, WidgetConfiguration>) {
+    private fun givenConfigurations(vararg items: StoredWidgetConfiguration) {
         every { getAllWidgetsConfigurationsUseCase(Unit) } returns flowOf(Success(items.toList()))
     }
 
@@ -62,15 +64,16 @@ class HomeViewModelTest {
         every { getAllContributionsUseCase(Unit) } returns flowOf(Success(items.toList()))
     }
 
-    private fun createViewModel() = HomeViewModel(
-        getAllWidgetsConfigurationsUseCase,
-        getAllContributionsUseCase,
-        updateAllWidgetsUseCase,
-        reconcileWidgetsUseCase,
-        appAnalytics,
-        logger,
-        mainDispatcherRule.dispatchers,
-    )
+    private fun createViewModel() =
+        HomeViewModel(
+            getAllWidgetsConfigurationsUseCase,
+            getAllContributionsUseCase,
+            refreshContributionsUseCase,
+            reconcileWidgetsUseCase,
+            appAnalytics,
+            logger,
+            mainDispatcherRule.dispatchers,
+        )
 
     @Test
     fun `given the home screen opens, when the ViewModel is created, then the view is tracked and state is Loading`() =
@@ -91,7 +94,10 @@ class HomeViewModelTest {
     fun `given widgets and their contributions, when loaded, then Content joins each widget with its user's colors`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
-            givenConfigurations(Triple(octo, WidgetId(12), config), Triple(mona, WidgetId(7), config))
+            givenConfigurations(
+                StoredWidgetConfiguration(octo, WidgetId(12), config),
+                StoredWidgetConfiguration(mona, WidgetId(7), config),
+            )
             givenContributions(octo to octoColors, mona to Contributions(listOf("#c")))
 
             // When
@@ -114,7 +120,10 @@ class HomeViewModelTest {
     fun `given a widget whose user has no cached contributions, when items are built, then it gets an empty grid`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
-            givenConfigurations(Triple(octo, WidgetId(12), config), Triple(mona, WidgetId(7), config))
+            givenConfigurations(
+                StoredWidgetConfiguration(octo, WidgetId(12), config),
+                StoredWidgetConfiguration(mona, WidgetId(7), config),
+            )
             givenContributions(octo to octoColors)
 
             // When
@@ -163,7 +172,7 @@ class HomeViewModelTest {
     fun `given widgets but no cached contributions, when loaded, then Content shows them with empty grids`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
-            givenConfigurations(Triple(octo, WidgetId(12), config))
+            givenConfigurations(StoredWidgetConfiguration(octo, WidgetId(12), config))
             givenContributions()
 
             // When
@@ -182,7 +191,7 @@ class HomeViewModelTest {
     fun `given widgets but the contributions stream fails, when loaded, then the error is logged and Content shows empty grids`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
-            givenConfigurations(Triple(octo, WidgetId(12), config))
+            givenConfigurations(StoredWidgetConfiguration(octo, WidgetId(12), config))
             every { getAllContributionsUseCase(Unit) } returns flowOf(Failed(DomainError(failure)))
 
             // When
@@ -202,10 +211,11 @@ class HomeViewModelTest {
     fun `given Content, when the contributions stream later emits an empty list, then the widgets stay with empty grids`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
-            givenConfigurations(Triple(octo, WidgetId(12), config))
-            val contributions = MutableStateFlow<Result<List<Pair<UserName, Contributions>>, DomainError>>(
-                Success(listOf(octo to octoColors)),
-            )
+            givenConfigurations(StoredWidgetConfiguration(octo, WidgetId(12), config))
+            val contributions =
+                MutableStateFlow<Result<List<Pair<UserName, Contributions>>, DomainError>>(
+                    Success(listOf(octo to octoColors)),
+                )
             every { getAllContributionsUseCase(Unit) } returns contributions
             val viewModel = createViewModel()
             advanceUntilIdle()
@@ -242,9 +252,10 @@ class HomeViewModelTest {
     fun `given Content, when the configurations stream later fails, then the last Content is kept`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
-            val configurations = MutableStateFlow<Result<List<Triple<UserName, WidgetId, WidgetConfiguration>>, DomainError>>(
-                Success(listOf(Triple(octo, WidgetId(12), config))),
-            )
+            val configurations =
+                MutableStateFlow<Result<List<StoredWidgetConfiguration>, DomainError>>(
+                    Success(listOf(StoredWidgetConfiguration(octo, WidgetId(12), config))),
+                )
             every { getAllWidgetsConfigurationsUseCase(Unit) } returns configurations
             givenContributions(octo to octoColors)
             val viewModel = createViewModel()
@@ -265,12 +276,12 @@ class HomeViewModelTest {
     fun `given Content, when refreshing, then refreshing is shown during the update and the count is tracked`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
-            givenConfigurations(Triple(octo, WidgetId(12), config))
+            givenConfigurations(StoredWidgetConfiguration(octo, WidgetId(12), config))
             givenContributions(octo to octoColors)
             val viewModel = createViewModel()
             advanceUntilIdle()
             var refreshingDuringUpdate = false
-            coEvery { updateAllWidgetsUseCase(Unit) } coAnswers {
+            coEvery { refreshContributionsUseCase(null) } coAnswers {
                 refreshingDuringUpdate = (viewModel.uiState.value as UiState.Content).refreshing
                 Success(Count(3))
             }
@@ -286,12 +297,35 @@ class HomeViewModelTest {
         }
 
     @Test
+    fun `given a refresh is running, when refreshing again, then only one run starts`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // Given
+            givenConfigurations(StoredWidgetConfiguration(octo, WidgetId(12), config))
+            givenContributions(octo to octoColors)
+            coEvery { refreshContributionsUseCase(null) } coAnswers {
+                kotlinx.coroutines.delay(1_000)
+                Success(Count(1))
+            }
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+
+            // When
+            viewModel.refreshUsersContributions()
+            viewModel.refreshUsersContributions()
+            advanceUntilIdle()
+
+            // Then
+            coVerify(exactly = 1) { refreshContributionsUseCase(null) }
+            verify(exactly = 1) { appAnalytics.trackHomeRefresh(any()) }
+        }
+
+    @Test
     fun `given the update fails, when refreshing, then zero is tracked and refreshing ends`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
-            givenConfigurations(Triple(octo, WidgetId(12), config))
+            givenConfigurations(StoredWidgetConfiguration(octo, WidgetId(12), config))
             givenContributions(octo to octoColors)
-            coEvery { updateAllWidgetsUseCase(Unit) } returns Failed(DomainError(failure))
+            coEvery { refreshContributionsUseCase(null) } returns Failed(DomainError(failure))
             val viewModel = createViewModel()
             advanceUntilIdle()
 
@@ -305,19 +339,20 @@ class HomeViewModelTest {
         }
 
     @Test
-    fun `given Empty, when refreshing, then state stays Empty`() = runTest(mainDispatcherRule.dispatcher) {
-        // Given
-        givenConfigurations()
-        givenContributions()
-        coEvery { updateAllWidgetsUseCase(Unit) } returns Success(Count(0))
-        val viewModel = createViewModel()
-        advanceUntilIdle()
+    fun `given Empty, when refreshing, then state stays Empty`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // Given
+            givenConfigurations()
+            givenContributions()
+            coEvery { refreshContributionsUseCase(null) } returns Success(Count(0))
+            val viewModel = createViewModel()
+            advanceUntilIdle()
 
-        // When
-        viewModel.refreshUsersContributions()
-        advanceUntilIdle()
+            // When
+            viewModel.refreshUsersContributions()
+            advanceUntilIdle()
 
-        // Then
-        assertEquals(UiState.Empty, viewModel.uiState.value)
-    }
+            // Then
+            assertEquals(UiState.Empty, viewModel.uiState.value)
+        }
 }

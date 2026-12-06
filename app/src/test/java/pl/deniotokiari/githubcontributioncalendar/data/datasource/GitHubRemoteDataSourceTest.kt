@@ -21,29 +21,30 @@ import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
 class GitHubRemoteDataSourceTest {
-
     private val gitHubService: GitHubService = mockk()
-    private val appConfiguration: AppConfigurationRemoteDataSource = mockk {
-        coEvery { awaitActivation(any()) } returns Unit
-        every { getGitHubToken() } returns "token"
-    }
+    private val appConfiguration: AppConfigurationRemoteDataSource =
+        mockk {
+            coEvery { awaitActivation(any()) } returns Unit
+            every { getGitHubToken() } returns "token"
+        }
     private val dataSource = GitHubRemoteDataSource(gitHubService, appConfiguration)
 
     private val now = LocalDateTime.of(2026, 12, 5, 10, 30)
     private val user = UserName("octo")
 
     @Test
-    fun `given no GitHub token, when getUserContributions, then Failed and no request is sent`() = runTest {
-        // Given
-        every { appConfiguration.getGitHubToken() } returns ""
+    fun `given no GitHub token, when getUserContributions, then Failed and no request is sent`() =
+        runTest {
+            // Given
+            every { appConfiguration.getGitHubToken() } returns ""
 
-        // When
-        val result = dataSource.getUserContributions(user, listOf(now to now))
+            // When
+            val result = dataSource.getUserContributions(user, listOf(now to now))
 
-        // Then
-        assertTrue(result is Failed)
-        coVerify(exactly = 0) { gitHubService.queryUserContribution(any(), any(), any()) }
-    }
+            // Then
+            assertTrue(result is Failed)
+            coVerify(exactly = 0) { gitHubService.queryUserContribution(any(), any(), any()) }
+        }
 
     @Test
     fun `given one year on January 3rd, when getDateRangesFor, then a single 365-day range ends now`() {
@@ -117,37 +118,45 @@ class GitHubRemoteDataSourceTest {
         }
 
     @Test
-    fun `given no ranges, when getUserContributions, then empty contributions are returned without a query`() = runTest {
-        // When
-        val result = dataSource.getUserContributions(user, emptyList())
+    fun `given no ranges, when getUserContributions, then empty contributions are returned without a query`() =
+        runTest {
+            // When
+            val result = dataSource.getUserContributions(user, emptyList())
 
-        // Then
-        assertEquals(Success(Contributions(emptyList())), result)
-        coVerify(exactly = 0) { gitHubService.queryUserContribution(any(), any(), any()) }
-    }
-
-    @Test
-    fun `given the service returns null, when getUserContributions, then a DataError is returned`() = runTest {
-        // Given
-        coEvery { gitHubService.queryUserContribution(any(), any(), any()) } returns null
-
-        // When
-        val result = dataSource.getUserContributions(user, listOf(now.minusDays(1) to now))
-
-        // Then
-        assertTrue((result as Failed).value.throwable.message.orEmpty().startsWith("Null response"))
-    }
+            // Then
+            assertEquals(Success(Contributions(emptyList())), result)
+            coVerify(exactly = 0) { gitHubService.queryUserContribution(any(), any(), any()) }
+        }
 
     @Test
-    fun `given the service throws, when getUserContributions, then the DataError keeps the exception`() = runTest {
-        // Given
-        val failure = IllegalStateException("No user in the contribution response")
-        coEvery { gitHubService.queryUserContribution(any(), any(), any()) } throws failure
+    fun `given the service returns null, when getUserContributions, then a DataError is returned`() =
+        runTest {
+            // Given
+            coEvery { gitHubService.queryUserContribution(any(), any(), any()) } returns null
 
-        // When
-        val result = dataSource.getUserContributions(user, listOf(now.minusDays(1) to now))
+            // When
+            val result = dataSource.getUserContributions(user, listOf(now.minusDays(1) to now))
 
-        // Then
-        assertSame(failure, ((result as Failed<DataError>).value).throwable)
-    }
+            // Then
+            assertTrue(
+                (result as Failed)
+                    .value.throwable.message
+                    .orEmpty()
+                    .startsWith("Null response"),
+            )
+        }
+
+    @Test
+    fun `given the service throws, when getUserContributions, then the DataError keeps the exception`() =
+        runTest {
+            // Given
+            val failure = IllegalStateException("No user in the contribution response")
+            coEvery { gitHubService.queryUserContribution(any(), any(), any()) } throws failure
+
+            // When
+            val result = dataSource.getUserContributions(user, listOf(now.minusDays(1) to now))
+
+            // Then
+            assertSame(failure, ((result as Failed<DataError>).value).throwable)
+        }
 }

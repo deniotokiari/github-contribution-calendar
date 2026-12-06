@@ -1,14 +1,11 @@
 package pl.deniotokiari.githubcontributioncalendar.data.datasource
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
-import pl.deniotokiari.githubcontributioncalendar.core.Failed
 import pl.deniotokiari.githubcontributioncalendar.core.Success
 
 /** Only the grid maths: drawing in getBitmap needs a real Canvas (Robolectric or a device). */
 class AndroidBitmapDataSourceTest {
-
     private val dataSource = AndroidBitmapDataSource()
 
     @Test

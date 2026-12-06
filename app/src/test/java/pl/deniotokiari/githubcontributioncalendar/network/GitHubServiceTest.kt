@@ -27,116 +27,141 @@ import pl.deniotokiari.githubcontributioncalendar.service.github.QueryUserContri
 import java.time.LocalDateTime
 
 class GitHubServiceTest {
-
     private val range = LocalDateTime.of(2026, 1, 1, 0, 0) to LocalDateTime.of(2026, 12, 5, 0, 0)
 
     @Test
-    fun `given a calendar with several weeks, when queried, then days are flattened into one color list`() = runTest {
-        // Given
-        val dataSource = dataSourceRespondingWith { it.data(data(listOf("#a1", "#a2"), listOf("#b1"))) }
+    fun `given a calendar with several weeks, when queried, then days are flattened into one color list`() =
+        runTest {
+            // Given
+            val dataSource = dataSourceRespondingWith { it.data(data(listOf("#a1", "#a2"), listOf("#b1"))) }
 
-        // When
-        val result = dataSource.getUserContributions(UserName("someone"), listOf(range))
+            // When
+            val result = dataSource.getUserContributions(UserName("someone"), listOf(range))
 
-        // Then
-        assertEquals(Success(Contributions(listOf("#a1", "#a2", "#b1"))), result)
-    }
-
-    @Test
-    fun `given partial data with errors, when queried, then the data is still used`() = runTest {
-        // Given
-        val dataSource = dataSourceRespondingWith {
-            it.data(data(listOf("#a1")))
-                .errors(listOf(Error.Builder("Something was partially unavailable").build()))
+            // Then
+            assertEquals(Success(Contributions(listOf("#a1", "#a2", "#b1"))), result)
         }
 
-        // When
-        val result = dataSource.getUserContributions(UserName("someone"), listOf(range))
-
-        // Then
-        assertEquals(Success(Contributions(listOf("#a1"))), result)
-    }
-
     @Test
-    fun `given a network failure, when queried, then a DataError carries the real exception`() = runTest {
-        val failure = ApolloNetworkException("connection reset")
-        val dataSource = dataSourceRespondingWith { it.exception(failure) }
+    fun `given partial data with errors, when queried, then the data is still used`() =
+        runTest {
+            // Given
+            val dataSource =
+                dataSourceRespondingWith {
+                    it
+                        .data(data(listOf("#a1")))
+                        .errors(listOf(Error.Builder("Something was partially unavailable").build()))
+                }
 
-        // When
-        val result = dataSource.getUserContributions(UserName("someone"), listOf(range))
+            // When
+            val result = dataSource.getUserContributions(UserName("someone"), listOf(range))
 
-        // Then
-        assertTrue(result is Failed<*>)
-        val throwable = ((result as Failed<*>).value as DataError).throwable
-        assertTrue("got $throwable", throwable === failure)
-    }
-
-    @Test
-    fun `given an errors-only response, when queried, then a DataError carries the GraphQL error`() = runTest {
-        // Given
-        val dataSource = dataSourceRespondingWith {
-            it.errors(listOf(Error.Builder("Could not resolve to a User").build()))
+            // Then
+            assertEquals(Success(Contributions(listOf("#a1"))), result)
         }
 
-        // When
-        val result = dataSource.getUserContributions(UserName("someone"), listOf(range))
-
-        // Then
-        assertTrue(result is Failed<*>)
-        val throwable = ((result as Failed<*>).value as DataError).throwable
-        assertTrue("got $throwable", throwable is IllegalStateException)
-        assertTrue("got $throwable", throwable.message.orEmpty().contains("Could not resolve to a User"))
-    }
-
     @Test
-    fun `given an unknown user, when queried, then a DataError carries the GraphQL error`() = runTest {
-        // Given
-        val dataSource = dataSourceRespondingWith {
-            it.data(QueryUserContributionQuery.Data(user = null))
-                .errors(listOf(Error.Builder("Could not resolve to a User with the login of 'someone'.").build()))
+    fun `given a network failure, when queried, then a DataError carries the real exception`() =
+        runTest {
+            val failure = ApolloNetworkException("connection reset")
+            val dataSource = dataSourceRespondingWith { it.exception(failure) }
+
+            // When
+            val result = dataSource.getUserContributions(UserName("someone"), listOf(range))
+
+            // Then
+            assertTrue(result is Failed<*>)
+            val throwable = ((result as Failed<*>).value as DataError).throwable
+            assertTrue("got $throwable", throwable === failure)
         }
 
-        // When
-        val result = dataSource.getUserContributions(UserName("someone"), listOf(range))
+    @Test
+    fun `given an errors-only response, when queried, then a DataError carries the GraphQL error`() =
+        runTest {
+            // Given
+            val dataSource =
+                dataSourceRespondingWith {
+                    it.errors(listOf(Error.Builder("Could not resolve to a User").build()))
+                }
 
-        // Then
-        assertTrue(result is Failed<*>)
-        val throwable = ((result as Failed<*>).value as DataError).throwable
-        assertTrue("got $throwable", throwable.message.orEmpty().contains("Could not resolve to a User"))
-    }
+            // When
+            val result = dataSource.getUserContributions(UserName("someone"), listOf(range))
 
-    private fun data(vararg weeks: List<String>) = QueryUserContributionQuery.Data(
-        user = QueryUserContributionQuery.User(
-            contributionsCollection = QueryUserContributionQuery.ContributionsCollection(
-                contributionCalendar = QueryUserContributionQuery.ContributionCalendar(
-                    weeks = weeks.map { colors ->
-                        QueryUserContributionQuery.Week(
-                            contributionDays = colors.map { QueryUserContributionQuery.ContributionDay(color = it) }
+            // Then
+            assertTrue(result is Failed<*>)
+            val throwable = ((result as Failed<*>).value as DataError).throwable
+            assertTrue("got $throwable", throwable is IllegalStateException)
+            assertTrue("got $throwable", throwable.message.orEmpty().contains("Could not resolve to a User"))
+        }
+
+    @Test
+    fun `given an unknown user, when queried, then a DataError carries the GraphQL error`() =
+        runTest {
+            // Given
+            val dataSource =
+                dataSourceRespondingWith {
+                    it
+                        .data(QueryUserContributionQuery.Data(user = null))
+                        .errors(
+                            listOf(Error.Builder("Could not resolve to a User with the login of 'someone'.").build()),
                         )
-                    }
-                )
-            )
+                }
+
+            // When
+            val result = dataSource.getUserContributions(UserName("someone"), listOf(range))
+
+            // Then
+            assertTrue(result is Failed<*>)
+            val throwable = ((result as Failed<*>).value as DataError).throwable
+            assertTrue("got $throwable", throwable.message.orEmpty().contains("Could not resolve to a User"))
+        }
+
+    private fun data(vararg weeks: List<String>) =
+        QueryUserContributionQuery.Data(
+            user =
+                QueryUserContributionQuery.User(
+                    contributionsCollection =
+                        QueryUserContributionQuery.ContributionsCollection(
+                            contributionCalendar =
+                                QueryUserContributionQuery.ContributionCalendar(
+                                    weeks =
+                                        weeks.map { colors ->
+                                            QueryUserContributionQuery.Week(
+                                                contributionDays =
+                                                    colors.map {
+                                                        QueryUserContributionQuery
+                                                            .ContributionDay(
+                                                                color = it,
+                                                            )
+                                                    },
+                                            )
+                                        },
+                                ),
+                        ),
+                ),
         )
-    )
 
     private fun dataSourceRespondingWith(
-        build: (ApolloResponse.Builder<Operation.Data>) -> ApolloResponse.Builder<Operation.Data>
+        build: (ApolloResponse.Builder<Operation.Data>) -> ApolloResponse.Builder<Operation.Data>,
     ): GitHubRemoteDataSource {
-        val transport = object : NetworkTransport {
-            @Suppress("UNCHECKED_CAST")
-            override fun <D : Operation.Data> execute(request: ApolloRequest<D>): Flow<ApolloResponse<D>> {
-                val builder = ApolloResponse.Builder(request.operation, request.requestUuid)
-                    as ApolloResponse.Builder<Operation.Data>
-                return flowOf(build(builder).build() as ApolloResponse<D>)
-            }
+        val transport =
+            object : NetworkTransport {
+                @Suppress("UNCHECKED_CAST")
+                override fun <D : Operation.Data> execute(request: ApolloRequest<D>): Flow<ApolloResponse<D>> {
+                    val builder =
+                        ApolloResponse.Builder(request.operation, request.requestUuid)
+                            as ApolloResponse.Builder<Operation.Data>
+                    return flowOf(build(builder).build() as ApolloResponse<D>)
+                }
 
-            override fun dispose() = Unit
-        }
+                override fun dispose() = Unit
+            }
         val client = ApolloClient.Builder().networkTransport(transport).build()
-        val appConfiguration = mockk<AppConfigurationRemoteDataSource> {
-            coEvery { awaitActivation(any()) } returns Unit
-            every { getGitHubToken() } returns "token"
-        }
+        val appConfiguration =
+            mockk<AppConfigurationRemoteDataSource> {
+                coEvery { awaitActivation(any()) } returns Unit
+                every { getGitHubToken() } returns "token"
+            }
         return GitHubRemoteDataSource(GitHubService(client), appConfiguration)
     }
 }

@@ -67,6 +67,7 @@ androidx-arch-core-testing = { group = "androidx.arch.core", name = "core-testin
 kotlin-test-junit = { group = "org.jetbrains.kotlin", name = "kotlin-test-junit", version.ref = "kotlin" }
 
 [plugins]
+ktlint = { id = "org.jlleitschuh.gradle.ktlint", version = "14.2.0" }
 com-android-application = { id = "com.android.application", version.ref = "agp" }
 com-apollographql-apollo = { id = "com.apollographql.apollo", version.ref = "apollo" }
 com-google-firebase-crashlytics = { id = "com.google.firebase.crashlytics", version.ref = "firebase-crashlytics" }

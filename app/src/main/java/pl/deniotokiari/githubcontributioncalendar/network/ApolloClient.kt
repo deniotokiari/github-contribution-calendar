@@ -15,29 +15,31 @@ private const val FALLBACK_SERVER_URL = "https://api.github.com/graphql"
  */
 fun createApolloClient(
     tokenProvider: () -> String,
-    urlProvider: () -> String
-): ApolloClient = ApolloClient.Builder()
-    .serverUrl(FALLBACK_SERVER_URL)
-    .okHttpClient(
-        OkHttpClient
-            .Builder()
-            .addInterceptor(AuthorizationInterceptor(tokenProvider, urlProvider))
-            .build()
-    )
-    .build()
+    urlProvider: () -> String,
+): ApolloClient =
+    ApolloClient
+        .Builder()
+        .serverUrl(FALLBACK_SERVER_URL)
+        .okHttpClient(
+            OkHttpClient
+                .Builder()
+                .addInterceptor(AuthorizationInterceptor(tokenProvider, urlProvider))
+                .build(),
+        ).build()
 
 internal class AuthorizationInterceptor(
     private val tokenProvider: () -> String,
-    private val urlProvider: () -> String
+    private val urlProvider: () -> String,
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val original = chain.request()
-        val request = original.newBuilder()
-            .apply {
-                urlProvider().toHttpUrlOrNull()?.let { url(it) }
-                header("Authorization", "Bearer ${tokenProvider()}")
-            }
-            .build()
+        val request =
+            original
+                .newBuilder()
+                .apply {
+                    urlProvider().toHttpUrlOrNull()?.let { url(it) }
+                    header("Authorization", "Bearer ${tokenProvider()}")
+                }.build()
 
         return chain.proceed(request)
     }

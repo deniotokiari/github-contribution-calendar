@@ -28,7 +28,10 @@ class AppWidgetConfigurationViewModel(
         powerManager?.isIgnoringBatteryOptimizations(packageName.value) == true
 
     // The configuration activity finishes right after this call, so the work runs in the app scope.
-    fun setUpWidget(widgetId: Int, userName: String) {
+    fun setUpWidget(
+        widgetId: Int,
+        userName: String,
+    ) {
         applicationScope.launch {
             setUpWidgetUseCase(
                 WidgetIdentifiers(

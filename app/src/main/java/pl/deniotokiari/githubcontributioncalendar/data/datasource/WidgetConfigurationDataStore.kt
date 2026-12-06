@@ -7,10 +7,11 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import pl.deniotokiari.githubcontributioncalendar.core.Result
-import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 import pl.deniotokiari.githubcontributioncalendar.core.catchingData
 import pl.deniotokiari.githubcontributioncalendar.core.mapSuccess
+import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
+import pl.deniotokiari.githubcontributioncalendar.data.model.StoredWidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
@@ -21,7 +22,7 @@ class WidgetConfigurationDataStore(
     private val dataStore: DataStore<Preferences>,
     private val logger: Logger,
 ) {
-    fun allConfigurations(): Flow<Result<List<Pair<Pair<UserName, WidgetId>, WidgetConfiguration>>, DataError>> =
+    fun allConfigurations(): Flow<Result<List<StoredWidgetConfiguration>, DataError>> =
         dataStore.data.map {
             catchingData {
                 // Parse entry by entry: one malformed entry must not hide the valid ones.
@@ -34,8 +35,11 @@ class WidgetConfigurationDataStore(
                             throw Exception("Invalid widget id: $widgetId, key: ${key.name}, value: $value")
                         }
 
-                        (UserName(userName) to WidgetId(widgetId.toInt())) to
-                            WidgetConfiguration.fromLocalModel(value)
+                        val configuration =
+                            WidgetConfiguration.fromLocalModel(value as? String)
+                                ?: throw Exception("Invalid configuration, key: ${key.name}, value: $value")
+
+                        StoredWidgetConfiguration(UserName(userName), WidgetId(widgetId.toInt()), configuration)
                     } catch (e: Exception) {
                         logger.error(e)
                         null
@@ -46,19 +50,19 @@ class WidgetConfigurationDataStore(
 
     fun configuration(
         userName: UserName,
-        widgetId: WidgetId
-    ): Flow<Result<WidgetConfiguration, DataError>> = dataStore.data.map {
-        catchingData {
-            it[configurationKey(userName, widgetId)].let {
-                WidgetConfiguration.fromLocalModel(it)
+        widgetId: WidgetId,
+    ): Flow<Result<WidgetConfiguration, DataError>> =
+        dataStore.data.map {
+            catchingData {
+                WidgetConfiguration.fromLocalModel(it[configurationKey(userName, widgetId)])
+                    ?: throw Exception("No valid configuration for ${userName.value}:${widgetId.value}")
             }
         }
-    }
 
     suspend fun addConfiguration(
         userName: UserName,
         widgetId: WidgetId,
-        configuration: WidgetConfiguration
+        configuration: WidgetConfiguration,
     ): Result<Unit, DataError> =
         catchingData {
             dataStore.edit {
@@ -68,7 +72,7 @@ class WidgetConfigurationDataStore(
 
     suspend fun removeConfiguration(
         userName: UserName,
-        widgetId: WidgetId
+        widgetId: WidgetId,
     ): Result<Unit, DataError> =
         catchingData {
             dataStore.edit {
@@ -78,6 +82,8 @@ class WidgetConfigurationDataStore(
 
     fun defaultConfiguration(): WidgetConfiguration = WidgetConfiguration.default()
 
-    private fun configurationKey(userName: UserName, widgetId: WidgetId) =
-        stringPreferencesKey("${userName.value}$KEY_DELIMITER${widgetId.value}")
+    private fun configurationKey(
+        userName: UserName,
+        widgetId: WidgetId,
+    ) = stringPreferencesKey("${userName.value}$KEY_DELIMITER${widgetId.value}")
 }

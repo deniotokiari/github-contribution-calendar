@@ -2,10 +2,10 @@
 
 package pl.deniotokiari.githubcontributioncalendar.ui.viewmodel
 
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -20,7 +20,6 @@ import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetSupportEmail
 import pl.deniotokiari.githubcontributioncalendar.testutil.MainDispatcherRule
 
 class AboutViewModelTest {
-
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
@@ -47,6 +46,20 @@ class AboutViewModelTest {
         runTest(mainDispatcherRule.dispatcher) {
             // Given
             coEvery { getSupportEmailUseCase(Unit) } returns Failed(DomainError(IllegalStateException("no config")))
+
+            // When
+            val viewModel = AboutViewModel(appAnalytics, getSupportEmailUseCase)
+            advanceUntilIdle()
+
+            // Then
+            assertEquals(AboutViewModel.UiState.Loading, viewModel.uiState.value)
+        }
+
+    @Test
+    fun `given a blank support email, when the about screen opens, then it stays Loading`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // Given
+            coEvery { getSupportEmailUseCase(Unit) } returns Success(Email("  "))
 
             // When
             val viewModel = AboutViewModel(appAnalytics, getSupportEmailUseCase)

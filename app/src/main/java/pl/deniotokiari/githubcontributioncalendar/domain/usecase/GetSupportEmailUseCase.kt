@@ -6,14 +6,15 @@ import pl.deniotokiari.githubcontributioncalendar.core.mapFailure
 import pl.deniotokiari.githubcontributioncalendar.core.mapSuccess
 import pl.deniotokiari.githubcontributioncalendar.data.repository.AppConfigurationRepository
 import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
-import pl.deniotokiari.githubcontributioncalendar.domain.model.toDomain
 import pl.deniotokiari.githubcontributioncalendar.domain.model.Email
+import pl.deniotokiari.githubcontributioncalendar.domain.model.toDomain
 
 class GetSupportEmailUseCase(
-    private val appConfigurationRepository: AppConfigurationRepository
+    private val appConfigurationRepository: AppConfigurationRepository,
 ) : UseCase<Unit, Result<Email, DomainError>> {
     override suspend fun invoke(params: Unit): Result<Email, DomainError> =
-        appConfigurationRepository.getSupportEmail()
+        appConfigurationRepository
+            .getSupportEmail()
             .mapFailure { it.toDomain() }
             .mapSuccess(::Email)
 }

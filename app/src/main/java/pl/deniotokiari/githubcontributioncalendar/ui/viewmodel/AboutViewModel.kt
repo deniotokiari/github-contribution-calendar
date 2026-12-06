@@ -12,7 +12,7 @@ import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetSupportEmail
 
 class AboutViewModel(
     private val appAnalytics: AppAnalytics,
-    private val getSupportEmailUseCase: GetSupportEmailUseCase
+    private val getSupportEmailUseCase: GetSupportEmailUseCase,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow<UiState>(UiState.Loading)
     val uiState: StateFlow<UiState> = _uiState
@@ -22,8 +22,11 @@ class AboutViewModel(
 
         viewModelScope.launch {
             getSupportEmailUseCase(Unit).mapSuccess { email ->
-                _uiState.update {
-                    UiState.Idle(email = email.value)
+                // A blank email gives the user nothing to contact: stay in Loading, so no button.
+                if (email.value.isNotBlank()) {
+                    _uiState.update {
+                        UiState.Idle(email = email.value)
+                    }
                 }
             }
         }
@@ -39,8 +42,9 @@ class AboutViewModel(
 
     sealed class UiState {
         data object Loading : UiState()
+
         data class Idle(
-            val email: String
+            val email: String,
         ) : UiState()
     }
 }

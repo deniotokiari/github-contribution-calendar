@@ -4,30 +4,52 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.util.Log
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
+import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 import pl.deniotokiari.githubcontributioncalendar.ui.activity.AppWidgetConfigurationActivity
 
-class AppWidgetReceiver : GlanceAppWidgetReceiver(), KoinComponent {
+class AppWidgetReceiver :
+    GlanceAppWidgetReceiver(),
+    KoinComponent {
     override val glanceAppWidget: GlanceAppWidget = AppWidget()
 
-    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        Log.d("LOG", "AppWidgetReceiver onUpdate => $appWidgetIds")
+    private val logger: Logger by inject()
+
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray,
+    ) {
+        logger.message("AppWidgetReceiver onUpdate => ${appWidgetIds.contentToString()}")
 
         super.onUpdate(context, appWidgetManager, appWidgetIds)
     }
 
-    override fun onReceive(context: Context, intent: Intent) {
-        Log.d("LOG", "AppWidgetReceiver onReceive => ${intent.action}")
+    override fun onReceive(
+        context: Context,
+        intent: Intent,
+    ) {
+        logger.message("AppWidgetReceiver onReceive => ${intent.action}")
 
         super.onReceive(context, intent)
 
         when (intent.action) {
             ACTION_CONFIGURE_LATEST -> {
-                val widgetId = AppWidgetManager.getInstance(context)
-                    .getAppWidgetIds(ComponentName(context, AppWidgetReceiver::class.java)).lastOrNull()
+                val widgetId =
+                    selectWidgetId(
+                        extraId =
+                            intent.getIntExtra(
+                                AppWidgetManager.EXTRA_APPWIDGET_ID,
+                                AppWidgetManager.INVALID_APPWIDGET_ID,
+                            ),
+                        allIds =
+                            AppWidgetManager
+                                .getInstance(context)
+                                .getAppWidgetIds(ComponentName(context, AppWidgetReceiver::class.java)),
+                    )
 
                 if (widgetId != null) {
                     val configIntent = Intent(context, AppWidgetConfigurationActivity::class.java)
@@ -36,7 +58,7 @@ class AppWidgetReceiver : GlanceAppWidgetReceiver(), KoinComponent {
 
                     context.startActivity(configIntent)
                 } else {
-                    Log.d("LOG", "AppWidgetReceiver => ACTION_CONFIGURE_LATEST for null widgetId")
+                    logger.message("AppWidgetReceiver => ACTION_CONFIGURE_LATEST for null widgetId")
                 }
             }
         }
@@ -44,5 +66,14 @@ class AppWidgetReceiver : GlanceAppWidgetReceiver(), KoinComponent {
 
     companion object {
         const val ACTION_CONFIGURE_LATEST = "ACTION_CONFIGURE_LATEST"
+
+        /**
+         * Prefers the id the system put into the pin callback; only when it's missing falls back
+         * to the last known id, which isn't guaranteed to be the newest.
+         */
+        internal fun selectWidgetId(
+            extraId: Int,
+            allIds: IntArray,
+        ): Int? = if (extraId != AppWidgetManager.INVALID_APPWIDGET_ID) extraId else allIds.lastOrNull()
     }
 }

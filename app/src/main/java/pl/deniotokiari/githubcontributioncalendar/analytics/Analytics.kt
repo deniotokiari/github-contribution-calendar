@@ -4,13 +4,19 @@ import android.os.Bundle
 import com.google.firebase.analytics.FirebaseAnalytics
 
 interface Analytics {
-    fun track(name: String, values: Map<String, Any>)
+    fun track(
+        name: String,
+        values: Map<String, Any>,
+    )
 }
 
 class FirebaseAnalyticsImpl(
-    private val analytics: FirebaseAnalytics
+    private val analytics: FirebaseAnalytics,
 ) : Analytics {
-    override fun track(name: String, values: Map<String, Any>) {
+    override fun track(
+        name: String,
+        values: Map<String, Any>,
+    ) {
         analytics.logEvent(
             name,
             Bundle().apply {
@@ -23,7 +29,7 @@ class FirebaseAnalyticsImpl(
                         is Long -> putLong(key, value)
                     }
                 }
-            }
+            },
         )
     }
 }

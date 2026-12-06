@@ -8,12 +8,14 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -31,29 +33,33 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import org.koin.core.component.KoinComponent
-import pl.deniotokiari.githubcontributioncalendar.R
 import org.koin.core.component.inject
+import pl.deniotokiari.githubcontributioncalendar.R
 import pl.deniotokiari.githubcontributioncalendar.ui.theme.GitHubContributionCalendarTheme
 import pl.deniotokiari.githubcontributioncalendar.ui.viewmodel.AppWidgetConfigurationViewModel
 
-class AppWidgetConfigurationActivity : ComponentActivity(), KoinComponent {
+class AppWidgetConfigurationActivity :
+    ComponentActivity(),
+    KoinComponent {
     private val viewModel: AppWidgetConfigurationViewModel by inject()
     private val appWidgetId by lazy {
         intent?.extras?.getInt(
             AppWidgetManager.EXTRA_APPWIDGET_ID,
-            AppWidgetManager.INVALID_APPWIDGET_ID
+            AppWidgetManager.INVALID_APPWIDGET_ID,
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
     }
 
-    private val launcher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        viewModel.trackIsIgnoringBatteryOptimizations()
+    private val launcher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            viewModel.trackIsIgnoringBatteryOptimizations()
 
-        setContent { MainContent() }
-    }
+            setContent { MainContent() }
+        }
 
     @SuppressLint("BatteryLife")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         setResult(Activity.RESULT_CANCELED, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
 
@@ -66,9 +72,11 @@ class AppWidgetConfigurationActivity : ComponentActivity(), KoinComponent {
 
             setContent { MainContent() }
         } else {
-            launcher.launch(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                data = "package:$packageName".toUri()
-            })
+            launcher.launch(
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                    data = "package:$packageName".toUri()
+                },
+            )
         }
     }
 
@@ -76,16 +84,20 @@ class AppWidgetConfigurationActivity : ComponentActivity(), KoinComponent {
     private fun MainContent() {
         GitHubContributionCalendarTheme {
             Surface(
-                modifier = Modifier
-                    .wrapContentHeight()
-                    .fillMaxWidth(),
-                color = MaterialTheme.colorScheme.background
+                modifier =
+                    Modifier
+                        .wrapContentHeight()
+                        .fillMaxWidth(),
+                color = MaterialTheme.colorScheme.background,
             ) {
                 var username by remember { mutableStateOf("") }
 
                 Column(
-                    modifier = Modifier.padding(8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    modifier =
+                        Modifier
+                            .safeDrawingPadding()
+                            .padding(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     OutlinedTextField(
                         value = username,
@@ -93,14 +105,14 @@ class AppWidgetConfigurationActivity : ComponentActivity(), KoinComponent {
                             username = it.trim()
                         },
                         label = { Text(text = stringResource(R.string.username)) },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    )
-                    {
+                        modifier =
+                            Modifier
+                                .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
                         var okEnabled by remember { mutableStateOf(true) }
 
                         TextButton(onClick = {
@@ -119,12 +131,12 @@ class AppWidgetConfigurationActivity : ComponentActivity(), KoinComponent {
 
                                 setResult(
                                     Activity.RESULT_OK,
-                                    Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                                    Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId),
                                 )
 
                                 finish()
                             },
-                            enabled = username.isNotEmpty() && okEnabled
+                            enabled = username.isNotEmpty() && okEnabled,
                         ) {
                             Text(text = stringResource(id = android.R.string.ok))
                         }

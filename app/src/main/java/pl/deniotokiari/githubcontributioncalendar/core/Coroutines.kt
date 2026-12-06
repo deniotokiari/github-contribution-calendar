@@ -10,4 +10,6 @@ class AppDispatchers(
 )
 
 /** App-wide scope for work that must outlive a screen, such as finishing widget setup after the activity closes. */
-class ApplicationScope(scope: CoroutineScope) : CoroutineScope by scope
+class ApplicationScope(
+    scope: CoroutineScope,
+) : CoroutineScope by scope

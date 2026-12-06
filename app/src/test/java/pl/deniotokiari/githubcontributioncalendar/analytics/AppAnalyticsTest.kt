@@ -10,7 +10,6 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 
 /** Event names and keys are a contract with the Firebase dashboards: a rename here breaks reporting. */
 class AppAnalyticsTest {
-
     private val analytics: Analytics = mockk(relaxed = true)
     private val appAnalytics = AppAnalytics(analytics)
 

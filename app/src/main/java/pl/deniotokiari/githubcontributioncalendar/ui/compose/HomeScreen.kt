@@ -8,11 +8,15 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Add
@@ -29,6 +33,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -40,9 +45,9 @@ import androidx.compose.ui.unit.sp
 import org.koin.compose.viewmodel.koinViewModel
 import pl.deniotokiari.githubcontributioncalendar.R
 import pl.deniotokiari.githubcontributioncalendar.core.LocalNavController
-import pl.deniotokiari.githubcontributioncalendar.ui.navigation.safeNavigate
 import pl.deniotokiari.githubcontributioncalendar.ui.navigation.AboutRoute
 import pl.deniotokiari.githubcontributioncalendar.ui.navigation.UserRoute
+import pl.deniotokiari.githubcontributioncalendar.ui.navigation.safeNavigate
 import pl.deniotokiari.githubcontributioncalendar.ui.viewmodel.HomeViewModel
 import pl.deniotokiari.githubcontributioncalendar.ui.viewmodel.HomeViewModel.UiState.Empty.items
 import pl.deniotokiari.githubcontributioncalendar.ui.widget.AppWidgetReceiver
@@ -52,7 +57,6 @@ fun HomeScreen() {
     val viewModel: HomeViewModel = koinViewModel()
     val navController = LocalNavController.current
     val context = LocalContext.current
-
 
     val uiState by viewModel.uiState.collectAsState()
 
@@ -64,23 +68,22 @@ fun HomeScreen() {
         onRefresh = { viewModel.refreshUsersContributions() },
         onWidgetClick = { user, widgetId ->
             navController.safeNavigate(UserRoute(user = user, widgetId = widgetId))
-        }
+        },
     )
 }
 
 @Composable
-private fun HomeEmpty(
-    onAddWidgetClick: () -> Unit,
-) = TextButton(
-    onClick = { onAddWidgetClick() },
-) {
-    Icon(
-        imageVector = Icons.Filled.Add,
-        contentDescription = stringResource(id = R.string.add_widget_button_description)
-    )
+private fun HomeEmpty(onAddWidgetClick: () -> Unit) =
+    TextButton(
+        onClick = { onAddWidgetClick() },
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Add,
+            contentDescription = stringResource(id = R.string.add_widget_button_description),
+        )
 
-    Text(text = stringResource(id = R.string.add_widget))
-}
+        Text(text = stringResource(id = R.string.add_widget))
+    }
 
 @Composable
 private fun HomeItems(
@@ -89,6 +92,8 @@ private fun HomeItems(
     onWidgetClick: (String, Int) -> Unit,
 ) {
     val pullToRefreshState = rememberPullToRefreshState()
+    val items = remember(uiState) { uiState.items }
+    val contributionsByWidget = remember(items) { items.associate { it.widgetId to it.contributions } }
 
     PullToRefreshBox(
         isRefreshing = uiState.refreshing,
@@ -97,48 +102,47 @@ private fun HomeItems(
         state = pullToRefreshState,
         contentAlignment = Alignment.Center,
         indicator = {
-            if (uiState.items.isNotEmpty()) {
+            if (items.isNotEmpty()) {
                 PullToRefreshDefaults.Indicator(
                     state = pullToRefreshState,
                     isRefreshing = uiState.refreshing,
-                    modifier = Modifier.align(Alignment.TopCenter)
+                    modifier = Modifier.align(Alignment.TopCenter),
                 )
             }
-        }
+        },
     ) {
-        Column(
+        LazyColumn(
             modifier = Modifier.fillMaxSize(),
+            contentPadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues(),
         ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1F),
-            ) {
-                uiState.items.forEach { (userName, widgetId, config, items) ->
-                    item {
-                        ContributionWidget(
-                            user = userName,
-                            colors = items.asIntColors(),
-                            config = config,
-                            onClicked = {
-                                onWidgetClick(userName, widgetId)
-                            },
-                            content = {
-                                Box(
-                                    modifier = Modifier.background(MaterialTheme.colorScheme.background)
-                                ) {
-                                    Text(
-                                        text = userName,
-                                        style = TextStyle(
-                                            fontSize = 18.sp,
-                                        ),
-                                        modifier = Modifier.padding(4.dp)
-                                    )
-                                }
-                            }
-                        )
+            items(items, key = { it.widgetId }) { (userName, widgetId, config, _) ->
+                val colors =
+                    remember(contributionsByWidget[widgetId]) {
+                        contributionsByWidget.getValue(widgetId).asIntColors()
                     }
-                }
+
+                ContributionWidget(
+                    user = userName,
+                    colors = colors,
+                    config = config,
+                    onClicked = {
+                        onWidgetClick(userName, widgetId)
+                    },
+                    content = {
+                        Box(
+                            modifier = Modifier.background(MaterialTheme.colorScheme.background),
+                        ) {
+                            Text(
+                                text = userName,
+                                style =
+                                    TextStyle(
+                                        fontSize = 18.sp,
+                                    ),
+                                modifier = Modifier.padding(4.dp),
+                            )
+                        }
+                    },
+                )
             }
         }
     }
@@ -165,7 +169,8 @@ private fun HomeContent(
     endAction = {
         IconButton(
             modifier = Modifier.align(Alignment.CenterEnd),
-            onClick = { onEndActionClick() }) {
+            onClick = { onEndActionClick() },
+        ) {
             Icon(
                 imageVector = Icons.Outlined.Add,
                 contentDescription = stringResource(id = R.string.add_widget_button_description),
@@ -174,23 +179,26 @@ private fun HomeContent(
     },
 ) {
     when (uiState) {
-        is HomeViewModel.UiState.Content -> HomeItems(
-            uiState = uiState,
-            onRefresh = onRefresh,
-            onWidgetClick = onWidgetClick,
-        )
+        is HomeViewModel.UiState.Content ->
+            HomeItems(
+                uiState = uiState,
+                onRefresh = onRefresh,
+                onWidgetClick = onWidgetClick,
+            )
 
-        HomeViewModel.UiState.Empty -> Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            HomeEmpty(onAddWidgetClick = onAddWidgetClick)
-        }
+        HomeViewModel.UiState.Empty ->
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                HomeEmpty(onAddWidgetClick = onAddWidgetClick)
+            }
 
-        HomeViewModel.UiState.Loading -> Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {CircularProgressIndicator()}
+        HomeViewModel.UiState.Loading ->
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) { CircularProgressIndicator() }
     }
 }
 
@@ -207,8 +215,10 @@ private fun addWidget(context: Context) {
                 Intent(context, AppWidgetReceiver::class.java).apply {
                     action = AppWidgetReceiver.ACTION_CONFIGURE_LATEST
                 },
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
+                // Mutable on purpose: the system adds EXTRA_APPWIDGET_ID to this callback. The
+                // intent is explicit (targets our receiver), so mutability is safe.
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+            ),
         )
     } else {
         Toast.makeText(context, R.string.add_widget_on_home_screen, Toast.LENGTH_LONG).show()
@@ -217,22 +227,24 @@ private fun addWidget(context: Context) {
 
 @Preview(showBackground = true)
 @Composable
-private fun HomeScreenLoadingPreview() = HomeContent(
-    uiState = HomeViewModel.UiState.Loading,
-    onAddWidgetClick = {},
-    onStartActionClick = {},
-    onEndActionClick = {},
-    onRefresh = {},
-    onWidgetClick = { _, _ -> }
-)
+private fun HomeScreenLoadingPreview() =
+    HomeContent(
+        uiState = HomeViewModel.UiState.Loading,
+        onAddWidgetClick = {},
+        onStartActionClick = {},
+        onEndActionClick = {},
+        onRefresh = {},
+        onWidgetClick = { _, _ -> },
+    )
 
 @Preview(showBackground = true)
 @Composable
-private fun HomeScreenEmptyPreview() = HomeContent(
-    uiState = HomeViewModel.UiState.Empty,
-    onAddWidgetClick = {},
-    onStartActionClick = {},
-    onEndActionClick = {},
-    onRefresh = {},
-    onWidgetClick = { _, _ -> }
-)
+private fun HomeScreenEmptyPreview() =
+    HomeContent(
+        uiState = HomeViewModel.UiState.Empty,
+        onAddWidgetClick = {},
+        onStartActionClick = {},
+        onEndActionClick = {},
+        onRefresh = {},
+        onWidgetClick = { _, _ -> },
+    )

@@ -7,9 +7,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import pl.deniotokiari.githubcontributioncalendar.core.Result
-import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 import pl.deniotokiari.githubcontributioncalendar.core.catchingData
 import pl.deniotokiari.githubcontributioncalendar.core.mapSuccess
+import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
@@ -24,7 +24,7 @@ private const val DAYS_PER_RANGE = 365L
 
 class GitHubRemoteDataSource(
     private val gitHubService: GitHubService,
-    private val appConfiguration: AppConfigurationRemoteDataSource
+    private val appConfiguration: AppConfigurationRemoteDataSource,
 ) {
     /**
      * Rolling windows of 365 days (the API's one-year limit), oldest first. The last one ends at [now]; each
@@ -33,7 +33,7 @@ class GitHubRemoteDataSource(
      */
     fun getDateRangesFor(
         years: Year,
-        now: LocalDateTime = LocalDateTime.now()
+        now: LocalDateTime = LocalDateTime.now(),
     ): Result<List<Pair<LocalDateTime, LocalDateTime>>, DataError> =
         catchingData {
             val lastFrom = now.minusDays(DAYS_PER_RANGE - 1).with(LocalTime.MIN)
@@ -49,22 +49,25 @@ class GitHubRemoteDataSource(
 
     suspend fun getUserContributions(
         userName: UserName,
-        dateRanges: List<Pair<LocalDateTime, LocalDateTime>>
-    ): Result<Contributions, DataError> = catchingData {
-        // On a fresh install the first fetch may not have landed yet. Never send an unauthenticated request.
-        appConfiguration.awaitActivation()
-        check(appConfiguration.getGitHubToken().isNotEmpty()) { "GitHub token is not available in Remote Config" }
+        dateRanges: List<Pair<LocalDateTime, LocalDateTime>>,
+    ): Result<Contributions, DataError> =
+        catchingData {
+            // On a fresh install the first fetch may not have landed yet. Never send an unauthenticated request.
+            appConfiguration.awaitActivation()
+            check(appConfiguration.getGitHubToken().isNotEmpty()) { "GitHub token is not available in Remote Config" }
 
-        dateRanges.map { (from, to) ->
-            val result = gitHubService.queryUserContribution(
-                username = userName.value,
-                from = formatter.format(from),
-                to = formatter.format(to)
-            )
+            dateRanges
+                .map { (from, to) ->
+                    val result =
+                        gitHubService.queryUserContribution(
+                            username = userName.value,
+                            from = formatter.format(from),
+                            to = formatter.format(to),
+                        )
 
-            result ?: throw Exception("Null response from git hub service $from - $to")
-        }.flatten()
-    }.mapSuccess { Contributions(it) }
+                    result ?: throw Exception("Null response from git hub service $from - $to")
+                }.flatten()
+        }.mapSuccess { Contributions(it) }
 }
 
 class GitHubLocalDataSource(
@@ -77,7 +80,10 @@ class GitHubLocalDataSource(
                 // Parse entry by entry: one malformed entry must not hide the valid ones.
                 prefs.asMap().mapNotNull { (key, item) ->
                     try {
-                        key.name to Contributions.fromLocalModel(item)
+                        key.name to (
+                            Contributions.fromLocalModel(item as? String)
+                                ?: throw Exception("Invalid contributions, key: ${key.name}")
+                        )
                     } catch (e: Exception) {
                         logger.error(e)
                         null
@@ -86,20 +92,28 @@ class GitHubLocalDataSource(
             }
         }
 
-    fun contributions(userName: UserName): Flow<Result<Contributions, DataError>> = dataStore.data.map {
-        catchingData { Contributions.fromLocalModel(it[stringPreferencesKey(userName.value)]) }
-    }
+    fun contributions(userName: UserName): Flow<Result<Contributions, DataError>> =
+        dataStore.data.map {
+            catchingData {
+                Contributions.fromLocalModel(it[stringPreferencesKey(userName.value)])
+                    ?: throw Exception("No contributions for ${userName.value}")
+            }
+        }
 
-    suspend fun addContributions(userName: UserName, contributions: Contributions): Result<Unit, DataError> =
+    suspend fun addContributions(
+        userName: UserName,
+        contributions: Contributions,
+    ): Result<Unit, DataError> =
         catchingData {
             dataStore.edit {
                 it[stringPreferencesKey(userName.value)] = contributions.toLocalModel()
             }
         }.mapSuccess { }
 
-    suspend fun removeContributions(userName: UserName): Result<Unit, DataError> = catchingData {
-        dataStore.edit {
-            it.remove(stringPreferencesKey(userName.value))
-        }
-    }.mapSuccess { }
+    suspend fun removeContributions(userName: UserName): Result<Unit, DataError> =
+        catchingData {
+            dataStore.edit {
+                it.remove(stringPreferencesKey(userName.value))
+            }
+        }.mapSuccess { }
 }

@@ -15,7 +15,6 @@ import org.junit.Test
 import pl.deniotokiari.githubcontributioncalendar.data.model.BlockSize
 
 class FirebaseAnalyticsImplTest {
-
     private val firebaseAnalytics: FirebaseAnalytics = mockk(relaxed = true)
     private val analytics = FirebaseAnalyticsImpl(firebaseAnalytics)
 
