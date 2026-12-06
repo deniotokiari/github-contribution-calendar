@@ -33,13 +33,19 @@ class SetUpWidgetUseCase(
                     widgetId = params.widgetId
                 ).flatMap {
                     widgetRepository.addConfiguration(params.userName, params.widgetId, configuration)
-                }.flatMap { widgetRepository.updateWidget(glanceId) }
-                    .mapSuccess { glanceId }
+                }.mapSuccess { glanceId }
             }
             .flatMap { glanceId ->
-                appConfigurationRepository.getYears()
+                val fetched = appConfigurationRepository.getYears()
                     .flatMap { years -> contributionsRepository.updateContributions(params.userName, years) }
-                    .flatMap { widgetRepository.updateWidget(glanceId) }
+                    .mapSuccess { }
+
+                // Render only after the fetch: before it the widget has an identity but no contributions,
+                // which would look like a failed load. After a failed fetch render anyway, so the widget
+                // shows the retry state.
+                val rendered = widgetRepository.updateWidget(glanceId)
+
+                if (fetched is Failed) fetched else rendered
             }
             .fold(
                 success = { Unit.success() },

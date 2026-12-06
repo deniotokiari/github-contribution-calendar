@@ -68,7 +68,6 @@ class SetUpWidgetUseCaseTest {
                 store.getGlanceId(WidgetId(12))
                 store.setWidgetIdentity(glanceId, octo, WidgetId(12))
                 store.addConfiguration(octo, WidgetId(12), default)
-                store.updateWidget(glanceId)
                 appConfigurationRepository.getYears()
                 contributionsRepository.updateContributions(octo, years)
                 store.updateWidget(glanceId)
@@ -104,6 +103,7 @@ class SetUpWidgetUseCaseTest {
             coVerify { store.setWidgetIdentity(glanceId, octo, WidgetId(12)) }
             coVerify { store.addConfiguration(octo, WidgetId(12), default) }
             coVerify(exactly = 0) { contributionsRepository.updateContributions(any(), any()) }
+            coVerify(exactly = 1) { store.updateWidget(glanceId) }
         }
 
     @Test
@@ -154,7 +154,7 @@ class SetUpWidgetUseCaseTest {
     @Test
     fun `given the final re-render fails, when invoked, then the error is returned`() = runTest {
         // Given
-        coEvery { store.updateWidget(glanceId) } returnsMany listOf(Success(Unit), failedWith(failure))
+        coEvery { store.updateWidget(glanceId) } returns failedWith(failure)
 
         // When
         val result = useCase(octoWidget)
