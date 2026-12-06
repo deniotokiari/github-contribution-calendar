@@ -3,9 +3,9 @@ name: Review eval
 # Measures the Claude PR review against seeded bugs: each case in .github/evals/review/ is a patch on a
 # pinned base commit with a known problem (or, for the control case, none). The review prompt below
 # mirrors ci.yml's review job, and it reads main's CLAUDE.md and review-guidelines.md, which are what
-# changes most. Scores come from review-eval-score.sh (no model). Run it after changing either file
-# (it starts on its own when they change on main), after changing the review prompt in ci.yml, and
-# when the default model changes. Not a required check.
+# changes most. Scores come from review-eval-score.sh (no model). It runs weekly; run it by hand after
+# changing either file, after changing the review prompt in ci.yml, and when the default model
+# changes. No push trigger: claude-code-action refuses push events. Not a required check.
 #
 # Run: gh workflow run review-eval.yml
 # Add a case: write the patch against cases.json's `base` (git diff > .github/evals/review/<id>.patch)
@@ -13,12 +13,8 @@ name: Review eval
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
-    paths:
-      - CLAUDE.md
-      - .github/review-guidelines.md
-      - .github/evals/review/**
+  schedule:
+    - cron: "0 3 * * 0"   # Sundays 03:00 UTC: after Saturday's weekly review, before Monday's audit
 
 concurrency:
   group: review-eval

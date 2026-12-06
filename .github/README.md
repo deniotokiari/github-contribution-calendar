@@ -12,7 +12,7 @@
 | `agent-events.yml` | Owner removes `hold`/`needs-human` from an in-scope PR (job `judge`), or submits "Request changes" on one (job `fix`) | Only dispatches: `agent-judge.yml` for the PR, or `agent-pr-fix.yml` with `reason=owner-review`, so the jobs with secrets run from main, not the PR's merge ref |
 | `weekly-review.yml` | Saturdays 04:00 UTC, or manual | Weekly project review: five read-only Claude angles and a triage file bundle issues for the agent loop (`weekly-review` + `queued`), held-back issues for the owner and a summary; then runs the drip |
 | `agent-audit.yml` | Mondays 05:00 UTC, or manual | Weekly audit of the agent loop: metrics, a re-review of every PR it merged by itself, anomalies; posts issues labeled `agent-audit` |
-| `review-eval.yml` | `CLAUDE.md`, `review-guidelines.md` or `.github/evals/review/` changed on main, or manual | Runs the review prompt on seeded-bug patches and scores the results (no model in the scoring) |
+| `review-eval.yml` | Weekly (Sunday), or manual | Runs the review prompt on seeded-bug patches and scores the results (no model in the scoring) |
 | `claude.yml` | `@claude` in issues, PR comments, reviews, by someone with write access | Claude answers, investigates or opens a fix PR |
 | `release.yml` | Manual | Runs CI on main HEAD (skipped when `build`, `unit-tests` and `android-test` already passed on that commit), writes release notes in a read-only job (Claude, or your input), builds a signed bundle, uploads to Google Play, then tags `versionName` and bumps the patch version on main |
 | `lint.yml` (**Lint automation**) | PRs and pushes to `main` that change `.github/` | `actionlint` (with shellcheck on `run:` blocks), `zizmor` (Actions security audit, settings in `zizmor.yml`), shellcheck on `.github/scripts/` (tests included), the judge's decision tests, the weekly-review tests (`tests/test-weekly-review.sh`), the review-eval scoring tests and patch check, Python syntax check. Not a required check |
@@ -111,7 +111,7 @@ already exists on another commit. Use status `draft` while the listing has never
 ## Required checks
 
 `main` has a ruleset ("main: CI must pass") that requires `build`, `unit-tests`, `android-test` and `lint` to pass before a PR
-can merge. (Owner step: add `android-test` and `lint` to the ruleset's required checks; the judge requires them regardless.) Admins and deploy keys can bypass it. The release version bump pushes to `main` with the
+can merge. The judge checks the same four itself, because `MERGE_TOKEN` bypasses the ruleset. Admins and deploy keys can bypass it. The release version bump pushes to `main` with the
 write deploy key `release-version-bump` (private key in `RELEASE_BUMP_DEPLOY_KEY`); `GITHUB_TOKEN`
 can't bypass rulesets on a personal repo.
 
@@ -363,9 +363,10 @@ main's `CLAUDE.md` and guidelines, and `review-eval-score.sh` checks the risk an
 should-fix finding lands on the right file (and none on the control). Results are in the run summary
 and the `review-eval-<case>` artifacts.
 
-It runs when `CLAUDE.md`, `review-guidelines.md` or the cases change on main. Run it by hand after
-changing the review prompt in `ci.yml` (the eval prompt mirrors it; keep them in step) or when the
-default model changes: `gh workflow run review-eval.yml`. Add a case for every review miss the audit
+It runs every Sunday (7 Claude runs). Run it by hand after changing `CLAUDE.md`,
+`review-guidelines.md`, the cases or the review prompt in `ci.yml` (the eval prompt mirrors it; keep
+them in step), or when the default model changes: `gh workflow run review-eval.yml`. It has no push
+trigger because claude-code-action refuses push events. Add a case for every review miss the audit
 finds: `git diff > .github/evals/review/<id>.patch` on the base commit, then an entry in `cases.json`.
 
 ## Debugging
