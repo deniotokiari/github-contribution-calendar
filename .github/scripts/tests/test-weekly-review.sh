@@ -124,5 +124,18 @@ out=$(wr_filter_triage "$D/t3.json" "$D/n6.json" 3 "$NOW")
 check "held_back deduped and capped at 3" "h3 h4 h5" "$(echo "$out" | ids held_back)"
 check "held_back works without finding_ids" "h3 h4 h5" "$(wr_filter_triage "$D/t3.json" "$D/n6.json" 0 "$NOW" | ids held_back)"
 
+# --- hardening: null labels, negative slots ---
+jq -s . <(kissue 16 open null null "$BOT" "" $'<!-- weekly-review-id: nl -->' | jq -c '.labels = null')> "$D/k6.json"
+check "known tolerates null labels" "nl" "$(wr_known "$D/k6.json" | jq -r '.[0].id')"
+check "negative slots keep no bundles" "" "$(wr_filter_triage "$D/t2.json" "$D/e.json" -1 "$NOW" | ids bundles)"
+
+# --- wr_review_slots ---
+kb() { kitem "$1" "$2" false null | jq -c --argjson nh "$3" --arg k "$4" '.needs_human = $nh | .kind = $k'; }
+jq -s . <(kb a true false bundle) <(kb b true true bundle) <(kb c true false held) <(kb d false false bundle) > "$D/s1.json"
+check "slots subtract open bundles without needs-human" 2 "$(wr_review_slots 3 "$D/s1.json")"
+jq -s . <(kb a true false bundle) <(kb b true false bundle) <(kb c true false bundle) <(kb d true false bundle) > "$D/s2.json"
+check "slots floor 0" 0 "$(wr_review_slots 3 "$D/s2.json")"
+check "slots empty known" 3 "$(wr_review_slots 3 "$D/e.json")"
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

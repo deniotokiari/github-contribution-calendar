@@ -39,7 +39,7 @@ wr_known() {
   jq -c '
     [.[] | select(.author == "github-actions[bot]")
       | (.body // "") as $b
-      | ([.labels[].name] | index("needs-human") != null) as $nh
+      | ((.labels // []) | map(.name) | index("needs-human") != null) as $nh
       | ($b | capture("<!-- weekly-review-id: (?<id>[a-z0-9-]+) -->")? // null) as $idm
       | select($idm != null)
       | ($b | capture("<!-- weekly-review-kind: (?<k>bundle|held) -->")? // null) as $km
@@ -56,8 +56,9 @@ wr_known() {
 # days of now; then cuts bundles to <slots> and held_back to 3 (overflow reason "over cap"). Prints the
 # triage JSON with bundles, held_back and dropped [{id, title, reason}]. Order is kept.
 wr_filter_triage() {
-  jq -c --slurpfile known "$2" --argjson slots "$3" --arg now "$4" '
+  jq -c --slurpfile known "$2" --argjson slots0 "$3" --arg now "$4" '
     ($now | fromdateiso8601) as $n
+    | ([$slots0, 0] | max) as $slots
     | [$known[0][]
         | select(.open or (.rejected and .closed_at != null and ($n - (.closed_at | fromdateiso8601)) <= 90 * 86400))
         | .id, .finding_ids[]] as $block
@@ -69,4 +70,12 @@ wr_filter_triage() {
     | .dropped = ([.bundles[], .held_back[] | select(hit) | gone("already known (open or recently rejected)")]
                   + $b.over + $h.over)
     | .bundles = $b.keep | .held_back = $h.keep' "$1"
+}
+
+# Free review slots: max(0, <max> - open bundles without needs-human), from <known.json> (wr_known
+# output). Held items and handed-off bundles don't hold a slot.
+wr_review_slots() {
+  jq -r --argjson max "$1" '
+    [.[] | select(.open and .kind == "bundle" and (.needs_human | not))] | length as $used
+    | [$max - $used, 0] | max' "$2"
 }
