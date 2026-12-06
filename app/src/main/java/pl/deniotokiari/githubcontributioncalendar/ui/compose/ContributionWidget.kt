@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.ui.res.stringResource
-import pl.deniotokiari.githubcontributioncalendar.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,12 +21,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+import pl.deniotokiari.githubcontributioncalendar.R
 import pl.deniotokiari.githubcontributioncalendar.core.successOrNull
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.AndroidBitmapDataSource
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
@@ -43,32 +43,32 @@ fun ContributionWidget(
     modifier: Modifier = Modifier,
     onClicked: ((String) -> Unit)? = null,
     content: (@Composable BoxScope.() -> Unit)? = null,
-    bitmapRepository: BitmapRepository = koinInject()
+    bitmapRepository: BitmapRepository = koinInject(),
 ) {
     var size: IntSize by remember(user) { mutableStateOf(IntSize.Zero) }
 
     Box(
-        modifier = modifier
-            .padding(vertical = 4.dp)
-            .fillMaxWidth()
-            .height(110.dp)
-            .onGloballyPositioned {
-                if (it.size != IntSize.Zero) {
-                    size = it.size
-                }
-            }
-            .let {
-                if (onClicked != null) {
-                    it.clickable { onClicked(user) }
-                } else {
-                    it
-                }
-            }
+        modifier =
+            modifier
+                .padding(vertical = 4.dp)
+                .fillMaxWidth()
+                .height(110.dp)
+                .onGloballyPositioned {
+                    if (it.size != IntSize.Zero) {
+                        size = it.size
+                    }
+                }.let {
+                    if (onClicked != null) {
+                        it.clickable { onClicked(user) }
+                    } else {
+                        it
+                    }
+                },
     ) {
         if (size == IntSize.Zero || colors.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator()
             }
@@ -77,17 +77,21 @@ fun ContributionWidget(
             val height = size.height
             val bitmap by produceState<Bitmap?>(
                 initialValue = null,
-                width, height, colors, config
+                width,
+                height,
+                colors,
+                config,
             ) {
                 value = withContext(Dispatchers.Default) {
-                    bitmapRepository.getBitmap(
-                        width = width,
-                        height = height,
-                        padding = config.padding.value,
-                        colors = colors,
-                        opacity = config.opacity.value,
-                        blockSize = config.blockSize.value
-                    ).successOrNull()
+                    bitmapRepository
+                        .getBitmap(
+                            width = width,
+                            height = height,
+                            padding = config.padding.value,
+                            colors = colors,
+                            opacity = config.opacity.value,
+                            blockSize = config.blockSize.value,
+                        ).successOrNull()
                 } ?: value
             }
 
@@ -95,7 +99,7 @@ fun ContributionWidget(
                 Image(
                     bitmap = it.asImageBitmap(),
                     contentDescription = stringResource(id = R.string.blocks_description),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
 
@@ -106,52 +110,55 @@ fun ContributionWidget(
 
 @Preview(showBackground = false)
 @Composable
-fun ContributionWidgetLoadingPreview() = ContributionWidget(
-    user = "deniotokiari",
-    colors = listOf(),
-    config = WidgetConfiguration.default(),
-    modifier = Modifier,
-    onClicked = {},
-    content = {},
-    bitmapRepository = AndroidBitmapRepository(AndroidBitmapDataSource())
-)
+fun ContributionWidgetLoadingPreview() =
+    ContributionWidget(
+        user = "deniotokiari",
+        colors = listOf(),
+        config = WidgetConfiguration.default(),
+        modifier = Modifier,
+        onClicked = {},
+        content = {},
+        bitmapRepository = AndroidBitmapRepository(AndroidBitmapDataSource()),
+    )
 
 @Preview(showBackground = false)
 @Composable
-fun ContributionWidgetColorsPreview() = Box {
-    fun generate(): List<Int> = run {
-        val list = mutableListOf<Int>()
+fun ContributionWidgetColorsPreview() =
+    Box {
+        fun generate(): List<Int> =
+            run {
+                val list = mutableListOf<Int>()
 
-        repeat(1000) {
-            listOf(
-                Color.BLACK,
-                Color.DKGRAY,
-                Color.GRAY,
-                Color.LTGRAY,
-                Color.WHITE,
-                Color.RED,
-                Color.GREEN,
-                Color.BLUE,
-                Color.YELLOW,
-                Color.CYAN,
-                Color.MAGENTA,
-            ).random().let(list::add)
-        }
+                repeat(1000) {
+                    listOf(
+                        Color.BLACK,
+                        Color.DKGRAY,
+                        Color.GRAY,
+                        Color.LTGRAY,
+                        Color.WHITE,
+                        Color.RED,
+                        Color.GREEN,
+                        Color.BLUE,
+                        Color.YELLOW,
+                        Color.CYAN,
+                        Color.MAGENTA,
+                    ).random().let(list::add)
+                }
 
-        list
+                list
+            }
+
+        var colors by remember { mutableStateOf(generate()) }
+
+        ContributionWidget(
+            user = "deniotokiari",
+            colors = colors,
+            config = WidgetConfiguration.default(),
+            modifier = Modifier,
+            onClicked = {
+                colors = generate()
+            },
+            content = {},
+            bitmapRepository = AndroidBitmapRepository(AndroidBitmapDataSource()),
+        )
     }
-
-    var colors by remember { mutableStateOf(generate()) }
-
-    ContributionWidget(
-        user = "deniotokiari",
-        colors = colors,
-        config = WidgetConfiguration.default(),
-        modifier = Modifier,
-        onClicked = {
-            colors = generate()
-        },
-        content = {},
-        bitmapRepository = AndroidBitmapRepository(AndroidBitmapDataSource())
-    )
-}

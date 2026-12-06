@@ -19,5 +19,6 @@
     <string name="username">Username</string>
     <string name="add_widget_on_home_screen">You should add widget via home screen</string>
     <string name="blocks_description">Contribution blocks</string>
+    <string name="widget_description">Your contribution calendar as a grid of colored blocks</string>
     <string name="email_client_not_found">Failed to find email client</string>
 </resources>

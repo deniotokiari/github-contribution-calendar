@@ -24,7 +24,7 @@ private const val PARAM_TIME = "time"
 private const val PARAM_USER = "user"
 
 class AppAnalytics(
-    private val analytics: Analytics
+    private val analytics: Analytics,
 ) {
     fun trackWidgetAdd(userName: String) {
         analytics.track(EVENT_WIDGET_ADD, mapOf(PARAM_USER to userName))
@@ -34,15 +34,18 @@ class AppAnalytics(
         analytics.track(EVENT_WIDGET_REMOVE, mapOf(PARAM_USER to userName))
     }
 
-    fun trackWidgetConfigUpdate(userName: String, config: WidgetConfiguration) {
+    fun trackWidgetConfigUpdate(
+        userName: String,
+        config: WidgetConfiguration,
+    ) {
         analytics.track(
             EVENT_WIDGET_UPDATE,
             mapOf(
                 PARAM_USER to userName,
                 PARAM_BLOCK_SIZE to config.blockSize.value,
                 PARAM_PADDING to config.padding.value,
-                PARAM_OPACITY to config.opacity.value
-            )
+                PARAM_OPACITY to config.opacity.value,
+            ),
         )
     }
 
@@ -78,7 +81,10 @@ class AppAnalytics(
         analytics.track(EVENT_IS_IGNORING_BATTERY_OPTIMIZATIONS, mapOf(PARAM_IGNORING to value))
     }
 
-    fun trackAllWidgetsUpdate(count: Int, time: Long) {
+    fun trackAllWidgetsUpdate(
+        count: Int,
+        time: Long,
+    ) {
         analytics.track(EVENT_ALL_WIDGETS_UPDATE, mapOf(PARAM_COUNT to count, PARAM_TIME to time))
     }
 }

@@ -9,7 +9,7 @@ import pl.deniotokiari.githubcontributioncalendar.BuildConfig
 import kotlin.coroutines.resume
 
 class AppConfigurationRemoteDataSource(
-    private val remoteConfig: FirebaseRemoteConfig
+    private val remoteConfig: FirebaseRemoteConfig,
 ) {
     private val activation = CompletableDeferred<Unit>()
 
@@ -22,9 +22,8 @@ class AppConfigurationRemoteDataSource(
                         0
                     } else {
                         MIN_FETCH_INTERVAL_SECONDS
-                    }
-                )
-                .build()
+                    },
+                ).build(),
         )
 
         // Used until the first fetch lands, so a widget added right after install still gets data.
@@ -55,11 +54,12 @@ class AppConfigurationRemoteDataSource(
         const val MIN_FETCH_INTERVAL_SECONDS = 3600L
 
         // No default for github_token: it must not be in the APK.
-        val DEFAULTS: Map<String, Any> = mapOf(
-            "years" to 1L,
-            "repeat_interval" to 6L,
-            "github_url" to "https://api.github.com/graphql",
-        )
+        val DEFAULTS: Map<String, Any> =
+            mapOf(
+                "years" to 1L,
+                "repeat_interval" to 6L,
+                "github_url" to "https://api.github.com/graphql",
+            )
     }
 
     fun getRepeatInterval(): Long = remoteConfig.getLong("repeat_interval")

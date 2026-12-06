@@ -13,7 +13,6 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 import pl.deniotokiari.githubcontributioncalendar.core.Failed
 import pl.deniotokiari.githubcontributioncalendar.core.Success
-import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetRepository
 import pl.deniotokiari.githubcontributioncalendar.data.model.BlockSize
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
@@ -25,6 +24,7 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
 import pl.deniotokiari.githubcontributioncalendar.data.model.Year
 import pl.deniotokiari.githubcontributioncalendar.data.repository.AppConfigurationRepository
 import pl.deniotokiari.githubcontributioncalendar.data.repository.ContributionsRepository
+import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetRepository
 import pl.deniotokiari.githubcontributioncalendar.domain.model.WidgetIdentifiers
 
 private val octo = UserName("octo")
@@ -36,7 +36,6 @@ private val years = Year(1)
 private fun failedWith(throwable: Throwable) = Failed(DataError(throwable))
 
 class SetUpWidgetUseCaseTest {
-
     private val store: WidgetRepository = mockk()
     private val contributionsRepository: ContributionsRepository = mockk()
     private val appConfigurationRepository: AppConfigurationRepository = mockk()
@@ -75,19 +74,20 @@ class SetUpWidgetUseCaseTest {
         }
 
     @Test
-    fun `given the glance id is not found, when invoked, then nothing is written or fetched and the error is returned`() = runTest {
-        // Given
-        coEvery { store.getGlanceId(WidgetId(12)) } returns failedWith(failure)
+    fun `given the glance id is not found, when invoked, then nothing is written or fetched and the error is returned`() =
+        runTest {
+            // Given
+            coEvery { store.getGlanceId(WidgetId(12)) } returns failedWith(failure)
 
-        // When
-        val result = useCase(octoWidget)
+            // When
+            val result = useCase(octoWidget)
 
-        // Then
-        assertSame(failure, (result as Failed).value.throwable)
-        verify(exactly = 0) { appConfigurationRepository.getYears() }
-        coVerify(exactly = 0) { store.setWidgetIdentity(any(), any(), any()) }
-        coVerify(exactly = 0) { contributionsRepository.updateContributions(any(), any()) }
-    }
+            // Then
+            assertSame(failure, (result as Failed).value.throwable)
+            verify(exactly = 0) { appConfigurationRepository.getYears() }
+            coVerify(exactly = 0) { store.setWidgetIdentity(any(), any(), any()) }
+            coVerify(exactly = 0) { contributionsRepository.updateContributions(any(), any()) }
+        }
 
     @Test
     fun `given the years can't be read, when invoked, then the user and config are kept and the error is returned`() =
@@ -120,7 +120,7 @@ class SetUpWidgetUseCaseTest {
             coVerify { store.setWidgetIdentity(glanceId, octo, WidgetId(12)) }
             coVerify { store.addConfiguration(octo, WidgetId(12), default) }
             coVerify(exactly = 1) { store.updateWidget(glanceId) }
-            }
+        }
 
     @Test
     fun `given the widget state write fails, when invoked, then nothing else is stored, fetched or re-rendered`() =
@@ -139,28 +139,29 @@ class SetUpWidgetUseCaseTest {
         }
 
     @Test
-    fun `given the config store write fails, when invoked, then the widget is not re-rendered or fetched`() = runTest {
-        // Given
-        coEvery { store.addConfiguration(any(), any(), any()) } returns failedWith(failure)
+    fun `given the config store write fails, when invoked, then the widget is not re-rendered or fetched`() =
+        runTest {
+            // Given
+            coEvery { store.addConfiguration(any(), any(), any()) } returns failedWith(failure)
 
-        // When
-        val result = useCase(octoWidget)
+            // When
+            val result = useCase(octoWidget)
 
-        // Then
-        assertSame(failure, (result as Failed).value.throwable)
-        coVerify(exactly = 0) { store.updateWidget(any()) }
-    }
+            // Then
+            assertSame(failure, (result as Failed).value.throwable)
+            coVerify(exactly = 0) { store.updateWidget(any()) }
+        }
 
     @Test
-    fun `given the final re-render fails, when invoked, then the error is returned`() = runTest {
-        // Given
-        coEvery { store.updateWidget(glanceId) } returns failedWith(failure)
+    fun `given the final re-render fails, when invoked, then the error is returned`() =
+        runTest {
+            // Given
+            coEvery { store.updateWidget(glanceId) } returns failedWith(failure)
 
-        // When
-        val result = useCase(octoWidget)
+            // When
+            val result = useCase(octoWidget)
 
-        // Then
-        assertSame(failure, (result as Failed).value.throwable)
-    }
+            // Then
+            assertSame(failure, (result as Failed).value.throwable)
+        }
 }
-

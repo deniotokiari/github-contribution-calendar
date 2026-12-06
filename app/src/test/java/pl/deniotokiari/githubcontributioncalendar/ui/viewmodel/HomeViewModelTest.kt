@@ -2,12 +2,12 @@
 
 package pl.deniotokiari.githubcontributioncalendar.ui.viewmodel
 
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -37,16 +37,16 @@ import pl.deniotokiari.githubcontributioncalendar.testutil.MainDispatcherRule
 import pl.deniotokiari.githubcontributioncalendar.ui.viewmodel.HomeViewModel.UiState
 
 class HomeViewModelTest {
-
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
     private val getAllWidgetsConfigurationsUseCase: GetAllWidgetsConfigurationsUseCase = mockk()
     private val getAllContributionsUseCase: GetAllContributionsUseCase = mockk()
     private val refreshContributionsUseCase: RefreshContributionsUseCase = mockk()
-    private val reconcileWidgetsUseCase: ReconcileWidgetsUseCase = mockk {
-        coEvery { this@mockk(Unit) } returns Success(Count(0))
-    }
+    private val reconcileWidgetsUseCase: ReconcileWidgetsUseCase =
+        mockk {
+            coEvery { this@mockk(Unit) } returns Success(Count(0))
+        }
     private val appAnalytics: AppAnalytics = mockk(relaxed = true)
     private val logger: Logger = mockk(relaxed = true)
 
@@ -64,15 +64,16 @@ class HomeViewModelTest {
         every { getAllContributionsUseCase(Unit) } returns flowOf(Success(items.toList()))
     }
 
-    private fun createViewModel() = HomeViewModel(
-        getAllWidgetsConfigurationsUseCase,
-        getAllContributionsUseCase,
-        refreshContributionsUseCase,
-        reconcileWidgetsUseCase,
-        appAnalytics,
-        logger,
-        mainDispatcherRule.dispatchers,
-    )
+    private fun createViewModel() =
+        HomeViewModel(
+            getAllWidgetsConfigurationsUseCase,
+            getAllContributionsUseCase,
+            refreshContributionsUseCase,
+            reconcileWidgetsUseCase,
+            appAnalytics,
+            logger,
+            mainDispatcherRule.dispatchers,
+        )
 
     @Test
     fun `given the home screen opens, when the ViewModel is created, then the view is tracked and state is Loading`() =
@@ -93,7 +94,10 @@ class HomeViewModelTest {
     fun `given widgets and their contributions, when loaded, then Content joins each widget with its user's colors`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
-            givenConfigurations(StoredWidgetConfiguration(octo, WidgetId(12), config), StoredWidgetConfiguration(mona, WidgetId(7), config))
+            givenConfigurations(
+                StoredWidgetConfiguration(octo, WidgetId(12), config),
+                StoredWidgetConfiguration(mona, WidgetId(7), config),
+            )
             givenContributions(octo to octoColors, mona to Contributions(listOf("#c")))
 
             // When
@@ -116,7 +120,10 @@ class HomeViewModelTest {
     fun `given a widget whose user has no cached contributions, when items are built, then it gets an empty grid`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
-            givenConfigurations(StoredWidgetConfiguration(octo, WidgetId(12), config), StoredWidgetConfiguration(mona, WidgetId(7), config))
+            givenConfigurations(
+                StoredWidgetConfiguration(octo, WidgetId(12), config),
+                StoredWidgetConfiguration(mona, WidgetId(7), config),
+            )
             givenContributions(octo to octoColors)
 
             // When
@@ -205,9 +212,10 @@ class HomeViewModelTest {
         runTest(mainDispatcherRule.dispatcher) {
             // Given
             givenConfigurations(StoredWidgetConfiguration(octo, WidgetId(12), config))
-            val contributions = MutableStateFlow<Result<List<Pair<UserName, Contributions>>, DomainError>>(
-                Success(listOf(octo to octoColors)),
-            )
+            val contributions =
+                MutableStateFlow<Result<List<Pair<UserName, Contributions>>, DomainError>>(
+                    Success(listOf(octo to octoColors)),
+                )
             every { getAllContributionsUseCase(Unit) } returns contributions
             val viewModel = createViewModel()
             advanceUntilIdle()
@@ -244,9 +252,10 @@ class HomeViewModelTest {
     fun `given Content, when the configurations stream later fails, then the last Content is kept`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
-            val configurations = MutableStateFlow<Result<List<StoredWidgetConfiguration>, DomainError>>(
-                Success(listOf(StoredWidgetConfiguration(octo, WidgetId(12), config))),
-            )
+            val configurations =
+                MutableStateFlow<Result<List<StoredWidgetConfiguration>, DomainError>>(
+                    Success(listOf(StoredWidgetConfiguration(octo, WidgetId(12), config))),
+                )
             every { getAllWidgetsConfigurationsUseCase(Unit) } returns configurations
             givenContributions(octo to octoColors)
             val viewModel = createViewModel()
@@ -330,19 +339,20 @@ class HomeViewModelTest {
         }
 
     @Test
-    fun `given Empty, when refreshing, then state stays Empty`() = runTest(mainDispatcherRule.dispatcher) {
-        // Given
-        givenConfigurations()
-        givenContributions()
-        coEvery { refreshContributionsUseCase(null) } returns Success(Count(0))
-        val viewModel = createViewModel()
-        advanceUntilIdle()
+    fun `given Empty, when refreshing, then state stays Empty`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // Given
+            givenConfigurations()
+            givenContributions()
+            coEvery { refreshContributionsUseCase(null) } returns Success(Count(0))
+            val viewModel = createViewModel()
+            advanceUntilIdle()
 
-        // When
-        viewModel.refreshUsersContributions()
-        advanceUntilIdle()
+            // When
+            viewModel.refreshUsersContributions()
+            advanceUntilIdle()
 
-        // Then
-        assertEquals(UiState.Empty, viewModel.uiState.value)
-    }
+            // Then
+            assertEquals(UiState.Empty, viewModel.uiState.value)
+        }
 }

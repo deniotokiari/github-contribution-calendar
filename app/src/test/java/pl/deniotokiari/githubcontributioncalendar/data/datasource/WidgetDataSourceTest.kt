@@ -32,7 +32,6 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
 import pl.deniotokiari.githubcontributioncalendar.ui.widget.AppWidget
 
 class WidgetDataSourceTest {
-
     private val context: Context = mockk()
     private val glanceIdProvider: GlanceIdProvider = mockk()
     private val widget: AppWidget = mockk()
@@ -52,34 +51,36 @@ class WidgetDataSourceTest {
     }
 
     @Test
-    fun `given a widget whose state holds the widget id, when getGlanceId, then its glance id is returned`() = runTest {
-        // Given
-        givenGlanceIds(firstId, secondId)
-        givenState(firstId, preferencesOf(AppWidget.WIDGET_ID_KEY to 7))
-        givenState(secondId, preferencesOf(AppWidget.WIDGET_ID_KEY to 12))
+    fun `given a widget whose state holds the widget id, when getGlanceId, then its glance id is returned`() =
+        runTest {
+            // Given
+            givenGlanceIds(firstId, secondId)
+            givenState(firstId, preferencesOf(AppWidget.WIDGET_ID_KEY to 7))
+            givenState(secondId, preferencesOf(AppWidget.WIDGET_ID_KEY to 12))
 
-        // When
-        val result = dataSource.getGlanceId(WidgetId(12))
+            // When
+            val result = dataSource.getGlanceId(WidgetId(12))
 
-        // Then
-        assertEquals(Success(secondId), result)
-        verify(exactly = 0) { glanceIdProvider.getGlanceIdBy(any()) }
-    }
+            // Then
+            assertEquals(Success(secondId), result)
+            verify(exactly = 0) { glanceIdProvider.getGlanceIdBy(any()) }
+        }
 
     @Test
-    fun `given no widget state holds the widget id, when getGlanceId, then it falls back to the app widget id`() = runTest {
-        // Given
-        val fallback: GlanceId = mockk()
-        givenGlanceIds(firstId)
-        givenState(firstId, preferencesOf())
-        every { glanceIdProvider.getGlanceIdBy(12) } returns fallback
+    fun `given no widget state holds the widget id, when getGlanceId, then it falls back to the app widget id`() =
+        runTest {
+            // Given
+            val fallback: GlanceId = mockk()
+            givenGlanceIds(firstId)
+            givenState(firstId, preferencesOf())
+            every { glanceIdProvider.getGlanceIdBy(12) } returns fallback
 
-        // When
-        val result = dataSource.getGlanceId(WidgetId(12))
+            // When
+            val result = dataSource.getGlanceId(WidgetId(12))
 
-        // Then
-        assertEquals(Success(fallback), result)
-    }
+            // Then
+            assertEquals(Success(fallback), result)
+        }
 
     @Test
     fun `given the glance id lookup fails, when getGlanceId or getAllGlanceIds, then the DataError keeps the exception`() =
@@ -98,16 +99,17 @@ class WidgetDataSourceTest {
         }
 
     @Test
-    fun `given installed widgets, when getAllGlanceIds, then all glance ids are returned`() = runTest {
-        // Given
-        givenGlanceIds(firstId, secondId)
+    fun `given installed widgets, when getAllGlanceIds, then all glance ids are returned`() =
+        runTest {
+            // Given
+            givenGlanceIds(firstId, secondId)
 
-        // When
-        val result = dataSource.getAllGlanceIds()
+            // When
+            val result = dataSource.getAllGlanceIds()
 
-        // Then
-        assertEquals(Success(listOf(firstId, secondId)), result)
-    }
+            // Then
+            assertEquals(Success(listOf(firstId, secondId)), result)
+        }
 
     @Test
     fun `given widget data, when setWidgetIdentity, then only the user and widget id are written to widget state`() =
@@ -116,11 +118,12 @@ class WidgetDataSourceTest {
             val state = givenStateUpdatesApplyTo(firstId)
 
             // When
-            val result = dataSource.setWidgetIdentity(
-                glanceId = firstId,
-                userName = UserName("octo"),
-                widgetId = WidgetId(12),
-            )
+            val result =
+                dataSource.setWidgetIdentity(
+                    glanceId = firstId,
+                    userName = UserName("octo"),
+                    widgetId = WidgetId(12),
+                )
 
             // Then
             assertEquals(Success(Unit), result)
@@ -134,67 +137,77 @@ class WidgetDataSourceTest {
         }
 
     @Test
-    fun `given the state write fails, when setWidgetIdentity, then the DataError keeps the exception`() = runTest {
-        // Given
-        val failure = java.io.IOException("disk full")
-        coEvery { updateAppWidgetState(context, firstId, any()) } throws failure
+    fun `given the state write fails, when setWidgetIdentity, then the DataError keeps the exception`() =
+        runTest {
+            // Given
+            val failure = java.io.IOException("disk full")
+            coEvery { updateAppWidgetState(context, firstId, any()) } throws failure
 
-        // When
-        val result = dataSource.setWidgetIdentity(firstId, UserName("octo"), WidgetId(12))
+            // When
+            val result = dataSource.setWidgetIdentity(firstId, UserName("octo"), WidgetId(12))
 
-        // Then
-        assertSame(failure, (result as Failed).value.throwable)
-    }
-
-    @Test
-    fun `given a widget state with a user name, when getUserName, then it is returned`() = runTest {
-        // Given
-        givenState(firstId, preferencesOf(AppWidget.USER_NAME_KEY to "octo"))
-
-        // When
-        val result = dataSource.getUserName(firstId)
-
-        // Then
-        assertEquals(Success(UserName("octo")), result)
-    }
+            // Then
+            assertSame(failure, (result as Failed).value.throwable)
+        }
 
     @Test
-    fun `given a widget state without a user name, when getUserName, then a DataError is returned`() = runTest {
-        // Given
-        givenState(firstId, preferencesOf())
+    fun `given a widget state with a user name, when getUserName, then it is returned`() =
+        runTest {
+            // Given
+            givenState(firstId, preferencesOf(AppWidget.USER_NAME_KEY to "octo"))
 
-        // When
-        val result = dataSource.getUserName(firstId)
+            // When
+            val result = dataSource.getUserName(firstId)
 
-        // Then
-        assertTrue((result as Failed).value.throwable.message.orEmpty().startsWith("Null user name"))
-    }
-
-    @Test
-    fun `given a glance id, when updateWidget, then that widget is re-rendered`() = runTest {
-        // Given
-        coEvery { widget.update(context, firstId) } just runs
-
-        // When
-        val result = dataSource.updateWidget(firstId)
-
-        // Then
-        assertEquals(Success(Unit), result)
-        coVerify { widget.update(context, firstId) }
-    }
+            // Then
+            assertEquals(Success(UserName("octo")), result)
+        }
 
     @Test
-    fun `given installed widgets, when updateAllWidgets, then all are re-rendered`() = runTest {
-        // Given
-        coEvery { widget.updateAll(context) } just runs
+    fun `given a widget state without a user name, when getUserName, then a DataError is returned`() =
+        runTest {
+            // Given
+            givenState(firstId, preferencesOf())
 
-        // When
-        val result = dataSource.updateAllWidgets()
+            // When
+            val result = dataSource.getUserName(firstId)
 
-        // Then
-        assertEquals(Success(Unit), result)
-        coVerify { widget.updateAll(context) }
-    }
+            // Then
+            assertTrue(
+                (result as Failed)
+                    .value.throwable.message
+                    .orEmpty()
+                    .startsWith("Null user name"),
+            )
+        }
+
+    @Test
+    fun `given a glance id, when updateWidget, then that widget is re-rendered`() =
+        runTest {
+            // Given
+            coEvery { widget.update(context, firstId) } just runs
+
+            // When
+            val result = dataSource.updateWidget(firstId)
+
+            // Then
+            assertEquals(Success(Unit), result)
+            coVerify { widget.update(context, firstId) }
+        }
+
+    @Test
+    fun `given installed widgets, when updateAllWidgets, then all are re-rendered`() =
+        runTest {
+            // Given
+            coEvery { widget.updateAll(context) } just runs
+
+            // When
+            val result = dataSource.updateAllWidgets()
+
+            // Then
+            assertEquals(Success(Unit), result)
+            coVerify { widget.updateAll(context) }
+        }
 
     @Test
     fun `given rendering fails, when updateWidget or updateAllWidgets, then the DataError keeps the exception`() =
@@ -217,12 +230,18 @@ class WidgetDataSourceTest {
         coEvery { glanceIdProvider.getGlanceIds() } returns ids.toList()
     }
 
-    private fun givenState(id: GlanceId, preferences: Preferences) {
+    private fun givenState(
+        id: GlanceId,
+        preferences: Preferences,
+    ) {
         coEvery { widget.getAppWidgetState<Preferences>(context, id) } returns preferences
     }
 
     /** Applies every `updateAppWidgetState` on [id] to one mutable state, returned for assertions. */
-    private fun givenStateUpdatesApplyTo(id: GlanceId, vararg initial: Preferences.Pair<*>): MutablePreferences {
+    private fun givenStateUpdatesApplyTo(
+        id: GlanceId,
+        vararg initial: Preferences.Pair<*>,
+    ): MutablePreferences {
         val state = mutablePreferencesOf(*initial)
         coEvery { updateAppWidgetState(context, id, any()) } coAnswers {
             thirdArg<suspend (MutablePreferences) -> Unit>().invoke(state)

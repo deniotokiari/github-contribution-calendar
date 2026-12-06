@@ -38,46 +38,49 @@ const val WIDGET_CONFIGURATION_STORE = "widgetConfiguration"
 private const val LOG_TAG = "commitgrid"
 
 @JvmInline
-value class PackageName(val value: String)
+value class PackageName(
+    val value: String,
+)
 
-val appModule = module {
-    single {
-        val appConfiguration = get<AppConfigurationRemoteDataSource>()
-        createApolloClient(
-            tokenProvider = appConfiguration::getGitHubToken,
-            urlProvider = appConfiguration::getGitHubUrl
-        )
-    }
-    single { Firebase.analytics }
-    single { FirebaseRemoteConfig.getInstance() }
-    singleOf(::FirebaseAnalyticsImpl) bind Analytics::class
-    singleOf(::AppAnalytics)
-    singleOf(::GitHubService)
-    single(named(CONTRIBUTION_STORE)) { get<Context>().contributionsDataStore }
-    single(named(WIDGET_CONFIGURATION_STORE)) { get<Context>().widgetConfigurationDataStore }
-    single { GlanceAppWidgetManager(get()) }
-    factory { AppWidget() }
-    single { WorkManager.getInstance(get()) }
-    single { PackageName(get<Context>().packageName) }
-    single<PowerManager?> { get<Context>().getSystemService<PowerManager>() }
-    single { AppDispatchers() }
-    single { ApplicationScope(CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
+val appModule =
+    module {
+        single {
+            val appConfiguration = get<AppConfigurationRemoteDataSource>()
+            createApolloClient(
+                tokenProvider = appConfiguration::getGitHubToken,
+                urlProvider = appConfiguration::getGitHubUrl,
+            )
+        }
+        single { Firebase.analytics }
+        single { FirebaseRemoteConfig.getInstance() }
+        singleOf(::FirebaseAnalyticsImpl) bind Analytics::class
+        singleOf(::AppAnalytics)
+        singleOf(::GitHubService)
+        single(named(CONTRIBUTION_STORE)) { get<Context>().contributionsDataStore }
+        single(named(WIDGET_CONFIGURATION_STORE)) { get<Context>().widgetConfigurationDataStore }
+        single { GlanceAppWidgetManager(get()) }
+        factory { AppWidget() }
+        single { WorkManager.getInstance(get()) }
+        single { PackageName(get<Context>().packageName) }
+        single<PowerManager?> { get<Context>().getSystemService<PowerManager>() }
+        single { AppDispatchers() }
+        single { ApplicationScope(CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
 
-    single<Logger> {
-        if (BuildConfig.DEBUG) {
-            LogLogger()
-        } else {
-            FirebaseLogger()
+        single<Logger> {
+            if (BuildConfig.DEBUG) {
+                LogLogger()
+            } else {
+                FirebaseLogger()
+            }
         }
     }
-}
 
 // for user contributions
 private val Context.contributionsDataStore: DataStore<Preferences> by preferencesDataStore(name = CONTRIBUTION_STORE)
 
 // for widget configuration
 private val Context.widgetConfigurationDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = WIDGET_CONFIGURATION_STORE
+    name = WIDGET_CONFIGURATION_STORE,
 )
 
 private class FirebaseLogger : Logger {

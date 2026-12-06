@@ -7,4 +7,10 @@ plugins {
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.android.library) apply false
     alias(libs.plugins.com.apollographql.apollo) apply false
+    alias(libs.plugins.ktlint) apply false
+}
+
+// `./gradlew ktlintCheck` checks formatting, `./gradlew ktlintFormat` fixes it.
+subprojects {
+    apply(plugin = "org.jlleitschuh.gradle.ktlint")
 }

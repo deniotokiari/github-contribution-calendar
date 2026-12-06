@@ -3,19 +3,29 @@ package pl.deniotokiari.githubcontributioncalendar.data.model
 import android.graphics.Color
 
 @JvmInline
-value class DataError(val throwable: Throwable)
+value class DataError(
+    val throwable: Throwable,
+)
 
 @JvmInline
-value class UserName(val value: String)
+value class UserName(
+    val value: String,
+)
 
 @JvmInline
-value class Year(val value: Int)
+value class Year(
+    val value: Int,
+)
 
 @JvmInline
-value class WidgetId(val value: Int)
+value class WidgetId(
+    val value: Int,
+)
 
 @JvmInline
-value class Contributions(val colors: List<String>) {
+value class Contributions(
+    val colors: List<String>,
+) {
     fun isEmpty(): Boolean = colors.isEmpty()
 
     fun asIntColors(): List<Int> = colors.map(Color::parseColor)
@@ -24,25 +34,32 @@ value class Contributions(val colors: List<String>) {
 
     companion object {
         /** Returns null when there is no stored model. */
-        fun fromLocalModel(model: String?): Contributions? = model?.let {
-            Contributions(if (it.isEmpty()) emptyList() else it.split(","))
-        }
+        fun fromLocalModel(model: String?): Contributions? =
+            model?.let {
+                Contributions(if (it.isEmpty()) emptyList() else it.split(","))
+            }
     }
 }
 
 @JvmInline
-value class Padding(val value: Int)
+value class Padding(
+    val value: Int,
+)
 
 @JvmInline
-value class Opacity(val value: Int)
+value class Opacity(
+    val value: Int,
+)
 
 @JvmInline
-value class BlockSize(val value: Int)
+value class BlockSize(
+    val value: Int,
+)
 
 data class WidgetConfiguration(
     val padding: Padding,
     val opacity: Opacity,
-    val blockSize: BlockSize
+    val blockSize: BlockSize,
 ) {
     fun toLocalModel(): String = "${padding.value}:${opacity.value}:${blockSize.value}"
 
@@ -72,16 +89,17 @@ data class WidgetConfiguration(
             return WidgetConfiguration(Padding(padding), Opacity(opacity), BlockSize(blockSize))
         }
 
-        fun default(): WidgetConfiguration = WidgetConfiguration(
-            padding = Padding(DEFAULT_PADDING),
-            opacity = Opacity(DEFAULT_OPACITY),
-            blockSize = BlockSize(DEFAULT_BLOCK_SIZE)
-        )
+        fun default(): WidgetConfiguration =
+            WidgetConfiguration(
+                padding = Padding(DEFAULT_PADDING),
+                opacity = Opacity(DEFAULT_OPACITY),
+                blockSize = BlockSize(DEFAULT_BLOCK_SIZE),
+            )
     }
 }
 
 data class StoredWidgetConfiguration(
     val userName: UserName,
     val widgetId: WidgetId,
-    val configuration: WidgetConfiguration
+    val configuration: WidgetConfiguration,
 )

@@ -2,12 +2,12 @@ package pl.deniotokiari.githubcontributioncalendar.data.datasource
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.verify
-import androidx.datastore.preferences.core.intPreferencesKey
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -23,7 +23,6 @@ import pl.deniotokiari.githubcontributioncalendar.testutil.givenEditsApplyTo
 import pl.deniotokiari.githubcontributioncalendar.testutil.givenStored
 
 class GitHubLocalDataSourceTest {
-
     private val dataStore: DataStore<Preferences> = mockk()
     private val logger: Logger = mockk(relaxed = true)
     private val dataSource = GitHubLocalDataSource(dataStore, logger)
@@ -32,19 +31,20 @@ class GitHubLocalDataSourceTest {
     private val monaKey = stringPreferencesKey("mona")
 
     @Test
-    fun `given two cached users, when allContributions, then each user is paired with its colors`() = runTest {
-        // Given
-        dataStore.givenStored(preferencesOf(octoKey to "#a,#b", monaKey to "#c"))
+    fun `given two cached users, when allContributions, then each user is paired with its colors`() =
+        runTest {
+            // Given
+            dataStore.givenStored(preferencesOf(octoKey to "#a,#b", monaKey to "#c"))
 
-        // When
-        val result = dataSource.allContributions().first()
+            // When
+            val result = dataSource.allContributions().first()
 
-        // Then
-        assertEquals(
-            setOf("octo" to Contributions(listOf("#a", "#b")), "mona" to Contributions(listOf("#c"))),
-            (result as Success).value.toSet(),
-        )
-    }
+            // Then
+            assertEquals(
+                setOf("octo" to Contributions(listOf("#a", "#b")), "mona" to Contributions(listOf("#c"))),
+                (result as Success).value.toSet(),
+            )
+        }
 
     @Test
     fun `given one malformed entry, when allContributions, then valid entries are returned and the bad one is logged`() =
@@ -61,28 +61,30 @@ class GitHubLocalDataSourceTest {
         }
 
     @Test
-    fun `given a cached user, when contributions, then the colors are returned`() = runTest {
-        // Given
-        dataStore.givenStored(preferencesOf(octoKey to "#a,#b"))
+    fun `given a cached user, when contributions, then the colors are returned`() =
+        runTest {
+            // Given
+            dataStore.givenStored(preferencesOf(octoKey to "#a,#b"))
 
-        // When
-        val result = dataSource.contributions(UserName("octo")).first()
+            // When
+            val result = dataSource.contributions(UserName("octo")).first()
 
-        // Then
-        assertEquals(Success(Contributions(listOf("#a", "#b"))), result)
-    }
+            // Then
+            assertEquals(Success(Contributions(listOf("#a", "#b"))), result)
+        }
 
     @Test
-    fun `given an uncached user, when contributions, then a DataError is returned`() = runTest {
-        // Given
-        dataStore.givenStored(preferencesOf(monaKey to "#c"))
+    fun `given an uncached user, when contributions, then a DataError is returned`() =
+        runTest {
+            // Given
+            dataStore.givenStored(preferencesOf(monaKey to "#c"))
 
-        // When
-        val result = dataSource.contributions(UserName("octo")).first()
+            // When
+            val result = dataSource.contributions(UserName("octo")).first()
 
-        // Then
-        assertTrue(result is Failed)
-    }
+            // Then
+            assertTrue(result is Failed)
+        }
 
     @Test
     fun `given contributions, when addContributions, then they are stored comma separated under the user name`() =
@@ -99,17 +101,18 @@ class GitHubLocalDataSourceTest {
         }
 
     @Test
-    fun `given a cached user, when removeContributions, then only that key is removed`() = runTest {
-        // Given
-        val written = dataStore.givenEditsApplyTo(preferencesOf(octoKey to "#a", monaKey to "#c"))
+    fun `given a cached user, when removeContributions, then only that key is removed`() =
+        runTest {
+            // Given
+            val written = dataStore.givenEditsApplyTo(preferencesOf(octoKey to "#a", monaKey to "#c"))
 
-        // When
-        val result = dataSource.removeContributions(UserName("octo"))
+            // When
+            val result = dataSource.removeContributions(UserName("octo"))
 
-        // Then
-        assertEquals(Success(Unit), result)
-        assertEquals(preferencesOf(monaKey to "#c"), written())
-    }
+            // Then
+            assertEquals(Success(Unit), result)
+            assertEquals(preferencesOf(monaKey to "#c"), written())
+        }
 
     @Test
     fun `given the store fails to write, when addContributions or removeContributions, then the DataError keeps the exception`() =

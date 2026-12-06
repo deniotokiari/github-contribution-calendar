@@ -17,7 +17,10 @@ class SafeNavigationTest {
         return mockk { every { this@mockk.lifecycle } returns lifecycle }
     }
 
-    private fun controller(state: Lifecycle.State?, hasPrevious: Boolean = true): NavController =
+    private fun controller(
+        state: Lifecycle.State?,
+        hasPrevious: Boolean = true,
+    ): NavController =
         mockk(relaxed = true) {
             every { currentBackStackEntry } returns state?.let { entry(it) }
             every { previousBackStackEntry } returns if (hasPrevious) mockk() else null

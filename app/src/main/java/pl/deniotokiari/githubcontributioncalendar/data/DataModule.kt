@@ -21,21 +21,22 @@ import pl.deniotokiari.githubcontributioncalendar.data.repository.BitmapReposito
 import pl.deniotokiari.githubcontributioncalendar.data.repository.ContributionsRepository
 import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetRepository
 
-val dataModule = module {
-    // dataSource
-    single {
-        AppConfigurationRemoteDataSource(get())
-    }
-    factoryOf(::AndroidBitmapDataSource) bind BitmapDataSource::class
-    factoryOf(::GitHubRemoteDataSource)
-    factory { GitHubLocalDataSource(get(named(CONTRIBUTION_STORE)), get()) }
-    factory { WidgetConfigurationDataStore(get(named(WIDGET_CONFIGURATION_STORE)), get()) }
-    factoryOf(::AppWidgetGlanceIdProvider) bind GlanceIdProvider::class
-    factoryOf(::WidgetDataSource)
+val dataModule =
+    module {
+        // dataSource
+        single {
+            AppConfigurationRemoteDataSource(get())
+        }
+        factoryOf(::AndroidBitmapDataSource) bind BitmapDataSource::class
+        factoryOf(::GitHubRemoteDataSource)
+        factory { GitHubLocalDataSource(get(named(CONTRIBUTION_STORE)), get()) }
+        factory { WidgetConfigurationDataStore(get(named(WIDGET_CONFIGURATION_STORE)), get()) }
+        factoryOf(::AppWidgetGlanceIdProvider) bind GlanceIdProvider::class
+        factoryOf(::WidgetDataSource)
 
-    // repository
-    factoryOf(::AppConfigurationRepository)
-    factoryOf(::AndroidBitmapRepository) bind BitmapRepository::class
-    factoryOf(::ContributionsRepository)
-    factoryOf(::WidgetRepository)
-}
+        // repository
+        factoryOf(::AppConfigurationRepository)
+        factoryOf(::AndroidBitmapRepository) bind BitmapRepository::class
+        factoryOf(::ContributionsRepository)
+        factoryOf(::WidgetRepository)
+    }

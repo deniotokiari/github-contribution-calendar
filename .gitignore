@@ -16,3 +16,6 @@ local.properties
 design/v16/.venv/
 claude-output/
 __pycache__/
+
+# Gradle build output of every module
+build/

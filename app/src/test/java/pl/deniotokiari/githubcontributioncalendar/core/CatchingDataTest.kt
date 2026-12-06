@@ -8,7 +8,6 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 class CatchingDataTest {
-
     @Test
     fun `given a block that returns, when catchingData, then Success`() {
         assertEquals(Success(3), catchingData { 3 })
@@ -24,14 +23,15 @@ class CatchingDataTest {
     }
 
     @Test
-    fun `given a block that throws CancellationException, when catchingData, then it is rethrown`() = runTest {
-        val cancellation = CancellationException("cancelled")
+    fun `given a block that throws CancellationException, when catchingData, then it is rethrown`() =
+        runTest {
+            val cancellation = CancellationException("cancelled")
 
-        try {
-            catchingData { throw cancellation }
-            fail("expected CancellationException")
-        } catch (e: CancellationException) {
-            assertSame(cancellation, e)
+            try {
+                catchingData { throw cancellation }
+                fail("expected CancellationException")
+            } catch (e: CancellationException) {
+                assertSame(cancellation, e)
+            }
         }
-    }
 }

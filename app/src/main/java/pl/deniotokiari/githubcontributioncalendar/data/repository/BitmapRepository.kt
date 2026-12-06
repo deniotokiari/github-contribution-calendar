@@ -11,7 +11,7 @@ interface BitmapRepository {
         width: Int,
         height: Int,
         blockSize: Int,
-        colorsSize: Int
+        colorsSize: Int,
     ): Result<BitmapDataSource.MetaData, DataError>
 
     fun getBitmap(
@@ -20,24 +20,25 @@ interface BitmapRepository {
         blockSize: Int,
         padding: Int,
         colors: List<Int>,
-        opacity: Int
+        opacity: Int,
     ): Result<Bitmap, DataError>
 }
 
 class AndroidBitmapRepository(
-    private val bitmapDataSource: BitmapDataSource
+    private val bitmapDataSource: BitmapDataSource,
 ) : BitmapRepository {
     override fun getMetaData(
         width: Int,
         height: Int,
         blockSize: Int,
-        colorsSize: Int
-    ): Result<BitmapDataSource.MetaData, DataError> = bitmapDataSource.calculateMetaData(
-        width = width,
-        height = height,
-        blockSize = blockSize,
-        colorsSize = colorsSize
-    )
+        colorsSize: Int,
+    ): Result<BitmapDataSource.MetaData, DataError> =
+        bitmapDataSource.calculateMetaData(
+            width = width,
+            height = height,
+            blockSize = blockSize,
+            colorsSize = colorsSize,
+        )
 
     override fun getBitmap(
         width: Int,
@@ -45,24 +46,26 @@ class AndroidBitmapRepository(
         blockSize: Int,
         padding: Int,
         colors: List<Int>,
-        opacity: Int
-    ): Result<Bitmap, DataError> = bitmapDataSource.calculateMetaData(
-        width = width,
-        height = height,
-        blockSize = blockSize,
-        colorsSize = colors.size
-    ).flatMap { metaData ->
-        val blocksCount = metaData.blocksCount
-        val offset = colors.size - blocksCount
+        opacity: Int,
+    ): Result<Bitmap, DataError> =
+        bitmapDataSource
+            .calculateMetaData(
+                width = width,
+                height = height,
+                blockSize = blockSize,
+                colorsSize = colors.size,
+            ).flatMap { metaData ->
+                val blocksCount = metaData.blocksCount
+                val offset = colors.size - blocksCount
 
-        bitmapDataSource.getBitmap(
-            metaData = metaData,
-            width = width,
-            height = height,
-            blockSize = blockSize,
-            padding = padding,
-            colors = IntArray(blocksCount) { colors[it + offset] }.toList(),
-            opacity = opacity
-        )
-    }
+                bitmapDataSource.getBitmap(
+                    metaData = metaData,
+                    width = width,
+                    height = height,
+                    blockSize = blockSize,
+                    padding = padding,
+                    colors = IntArray(blocksCount) { colors[it + offset] }.toList(),
+                    opacity = opacity,
+                )
+            }
 }

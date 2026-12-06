@@ -27,7 +27,6 @@ import pl.deniotokiari.githubcontributioncalendar.testutil.givenEditsApplyTo
 import pl.deniotokiari.githubcontributioncalendar.testutil.givenStored
 
 class WidgetConfigurationDataStoreTest {
-
     private val dataStore: DataStore<Preferences> = mockk()
     private val logger: Logger = mockk(relaxed = true)
     private val store = WidgetConfigurationDataStore(dataStore, logger)
@@ -64,7 +63,10 @@ class WidgetConfigurationDataStoreTest {
             val result = store.allConfigurations().first()
 
             // Then
-            assertEquals(listOf(StoredWidgetConfiguration(UserName("octo"), WidgetId(12), config)), (result as Success).value)
+            assertEquals(
+                listOf(StoredWidgetConfiguration(UserName("octo"), WidgetId(12), config)),
+                (result as Success).value,
+            )
             verify { logger.error(match { it.message.orEmpty().startsWith("Invalid widget id: abc") }) }
         }
 
@@ -78,60 +80,67 @@ class WidgetConfigurationDataStoreTest {
             val result = store.allConfigurations().first()
 
             // Then
-            assertEquals(listOf(StoredWidgetConfiguration(UserName("octo"), WidgetId(12), config)), (result as Success).value)
+            assertEquals(
+                listOf(StoredWidgetConfiguration(UserName("octo"), WidgetId(12), config)),
+                (result as Success).value,
+            )
             verify(exactly = 1) { logger.error(any()) }
         }
 
     @Test
-    fun `given a stored configuration, when configuration, then it is parsed`() = runTest {
-        // Given
-        dataStore.givenStored(preferencesOf(octo12 to "1:120:30"))
+    fun `given a stored configuration, when configuration, then it is parsed`() =
+        runTest {
+            // Given
+            dataStore.givenStored(preferencesOf(octo12 to "1:120:30"))
 
-        // When
-        val result = store.configuration(UserName("octo"), WidgetId(12)).first()
+            // When
+            val result = store.configuration(UserName("octo"), WidgetId(12)).first()
 
-        // Then
-        assertEquals(Success(config), result)
-    }
-
-    @Test
-    fun `given no stored configuration, when configuration, then a DataError is returned`() = runTest {
-        // Given
-        dataStore.givenStored(preferencesOf(octo12 to "1:120:30"))
-
-        // When
-        val result = store.configuration(UserName("octo"), WidgetId(13)).first()
-
-        // Then
-        assertTrue(result is Failed)
-    }
+            // Then
+            assertEquals(Success(config), result)
+        }
 
     @Test
-    fun `given a configuration, when addConfiguration, then it is stored under user colon id`() = runTest {
-        // Given
-        val written = dataStore.givenEditsApplyTo()
+    fun `given no stored configuration, when configuration, then a DataError is returned`() =
+        runTest {
+            // Given
+            dataStore.givenStored(preferencesOf(octo12 to "1:120:30"))
 
-        // When
-        val result = store.addConfiguration(UserName("octo"), WidgetId(12), config)
+            // When
+            val result = store.configuration(UserName("octo"), WidgetId(13)).first()
 
-        // Then
-        assertEquals(Success(Unit), result)
-        assertEquals(preferencesOf(octo12 to "1:120:30"), written())
-    }
+            // Then
+            assertTrue(result is Failed)
+        }
 
     @Test
-    fun `given two widgets of one user, when removeConfiguration, then only that widget's key is removed`() = runTest {
-        // Given
-        val octo13 = stringPreferencesKey("octo:13")
-        val written = dataStore.givenEditsApplyTo(preferencesOf(octo12 to "1:120:30", octo13 to "2:255:40"))
+    fun `given a configuration, when addConfiguration, then it is stored under user colon id`() =
+        runTest {
+            // Given
+            val written = dataStore.givenEditsApplyTo()
 
-        // When
-        val result = store.removeConfiguration(UserName("octo"), WidgetId(12))
+            // When
+            val result = store.addConfiguration(UserName("octo"), WidgetId(12), config)
 
-        // Then
-        assertEquals(Success(Unit), result)
-        assertEquals(preferencesOf(octo13 to "2:255:40"), written())
-    }
+            // Then
+            assertEquals(Success(Unit), result)
+            assertEquals(preferencesOf(octo12 to "1:120:30"), written())
+        }
+
+    @Test
+    fun `given two widgets of one user, when removeConfiguration, then only that widget's key is removed`() =
+        runTest {
+            // Given
+            val octo13 = stringPreferencesKey("octo:13")
+            val written = dataStore.givenEditsApplyTo(preferencesOf(octo12 to "1:120:30", octo13 to "2:255:40"))
+
+            // When
+            val result = store.removeConfiguration(UserName("octo"), WidgetId(12))
+
+            // Then
+            assertEquals(Success(Unit), result)
+            assertEquals(preferencesOf(octo13 to "2:255:40"), written())
+        }
 
     @Test
     fun `given the store fails to write, when addConfiguration or removeConfiguration, then the DataError keeps the exception`() =

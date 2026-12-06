@@ -12,7 +12,7 @@ import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetSupportEmail
 
 class AboutViewModel(
     private val appAnalytics: AppAnalytics,
-    private val getSupportEmailUseCase: GetSupportEmailUseCase
+    private val getSupportEmailUseCase: GetSupportEmailUseCase,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow<UiState>(UiState.Loading)
     val uiState: StateFlow<UiState> = _uiState
@@ -42,8 +42,9 @@ class AboutViewModel(
 
     sealed class UiState {
         data object Loading : UiState()
+
         data class Idle(
-            val email: String
+            val email: String,
         ) : UiState()
     }
 }

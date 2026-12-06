@@ -35,7 +35,7 @@ Debug CI with `gh run list` and `gh run view <run-id> --log-failed`. The logs ne
 ./gradlew :app:testDebugUnitTest --tests "*ResultTest.someMethod"                                       # single test
 ```
 
-There's no lint/format task configured beyond the Android defaults.
+`./gradlew ktlintCheck` checks formatting (rules in `.editorconfig`), `./gradlew ktlintFormat` fixes it. There is no ktlint step in CI yet (agents can't edit `.github/workflows/`). Android lint: `./gradlew lintDebug`.
 
 ## Build logic
 
