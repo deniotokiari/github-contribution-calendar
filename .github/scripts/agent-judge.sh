@@ -186,7 +186,7 @@ review_risk_reason=$(jq -r '.risk_reason // ""' "$review")
 # ---------------------------------------------------------------- facts: path risk floor
 # Parts of the High-risk rubric that show in the file list. The review can raise risk; it can't
 # lower it below this.
-gh api --paginate "repos/$REPO/pulls/$pr/files" --jq '.[] | {filename, patch}' | jq -s . > "$WORK/files.json"
+gh api --paginate "repos/$REPO/pulls/$pr/files" --jq '.[] | {filename, status, patch}' | jq -s . > "$WORK/files.json"
 path_reasons=$(jq -r '
   .[] | .filename as $f
   | if   ($f | test("^\\.github/"))                         then "`\($f)`: CI / repo automation"
