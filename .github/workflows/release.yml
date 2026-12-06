@@ -81,7 +81,7 @@ jobs:
           if [ -n "$existing" ]; then echo "Tag $TAG is already on $SHA (re-run)."; else echo "Tag $TAG is free."; fi
 
       # main's push already ran CI on this commit in most cases: reuse that result instead of
-      # building and testing the same commit again. Anything but two green checks runs CI.
+      # building and testing the same commit again. Anything but three green checks runs CI.
       - name: Check CI on the release commit
         id: ci_state
         env:
@@ -89,16 +89,16 @@ jobs:
           REPO: ${{ github.repository }}
           SHA: ${{ steps.resolve.outputs.sha }}
         run: |
-          # On an API error gh prints the error body, so anything but exactly "2" runs CI.
+          # On an API error gh prints the error body, so anything but exactly "3" runs CI.
           green=$(gh api "repos/$REPO/commits/$SHA/check-runs?filter=latest&per_page=100" \
-            --jq '[.check_runs[] | select(.app.slug == "github-actions" and (.name == "build" or .name == "unit-tests") and .conclusion == "success") | .name] | unique | length' \
+            --jq '[.check_runs[] | select(.app.slug == "github-actions" and (.name == "build" or .name == "unit-tests" or .name == "android-test") and .conclusion == "success") | .name] | unique | length' \
             2>/dev/null) || green=0
-          if [ "$green" = 2 ]; then
+          if [ "$green" = 3 ]; then
             echo "needed=false" >> "$GITHUB_OUTPUT"
-            echo "build and unit-tests already passed on $SHA; skipping the CI call."
+            echo "build, unit-tests and android-test already passed on $SHA; skipping the CI call."
           else
             echo "needed=true" >> "$GITHUB_OUTPUT"
-            echo "CI hasn't passed on $SHA (green checks: ${green:-0} of 2); running it."
+            echo "CI hasn't passed on $SHA (green checks: ${green:-0} of 3); running it."
           fi
 
   ci:

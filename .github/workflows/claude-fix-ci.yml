@@ -137,6 +137,7 @@ jobs:
         uses: ./.github/actions/setup-android-env
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
+          emulator: "true"
 
       - name: Fix failure with Claude
         if: env.MODE == 'failure'
@@ -157,7 +158,9 @@ jobs:
             3. Otherwise fix the cause with the smallest change that does it. Don't
                weaken or delete tests to make them pass.
             4. Verify: `./gradlew assembleDebug` for build failures,
-               `./gradlew testDebugUnitTest` for test failures. Both must pass.
+               `./gradlew testDebugUnitTest` for test failures, and
+               `./gradlew ciGroupDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect`
+               for `android-test` (instrumented UI test) failures. The ones that apply must pass.
             5. Commit on a new branch named `claude/fix-ci-${{ env.RUN_ID }}`, push it,
                and open a PR against main with `gh pr create`. In the body, link the
                failed run, explain the root cause and the fix, and show the
@@ -213,7 +216,9 @@ jobs:
                `claude/fix-warnings-${{ env.RUN_ID }}`. Don't silence warnings with
                @Suppress, -nowarn or lint baselines unless the warning is a false
                positive, and say so in the PR if you do. Verify with
-               `./gradlew assembleDebug testDebugUnitTest`: both must pass and the
+               `./gradlew assembleDebug testDebugUnitTest`: both must pass (and
+               `./gradlew ciGroupDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect`
+               if you changed `ui/` or `androidTest/`), and the
                fixed warnings must be gone from the output. Commit, push, and open a
                PR against main with
                `gh pr create --label ${{ env.WARNINGS_LABEL }}`, titled

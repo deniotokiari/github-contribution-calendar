@@ -137,14 +137,15 @@ fi
 
 # ---------------------------------------------------------------- facts: CI
 checks=$(gh api "repos/$REPO/commits/$head/check-runs?filter=latest&per_page=100" \
-  --jq '[.check_runs[] | select(.name == "build" or .name == "unit-tests") | {name, status, conclusion}]')
-if [ "$(jq '[.[] | select(.status == "completed")] | length' <<<"$checks")" -lt 2 ]; then
+  --jq '[.check_runs[] | select(.name == "build" or .name == "unit-tests" or .name == "android-test") | {name, status, conclusion}]')
+if [ "$(jq '[.[] | select(.status == "completed")] | length' <<<"$checks")" -lt 3 ]; then
   log "CI not finished on ${head:0:7}"; exit 0
 fi
 build=$(jq -r 'map(select(.name == "build"))[0].conclusion' <<<"$checks")
 tests=$(jq -r 'map(select(.name == "unit-tests"))[0].conclusion' <<<"$checks")
+ui_tests=$(jq -r 'map(select(.name == "android-test"))[0].conclusion' <<<"$checks")
 ci_ok=false
-[ "$build" = success ] && [ "$tests" = success ] && ci_ok=true
+[ "$build" = success ] && [ "$tests" = success ] && [ "$ui_tests" = success ] && ci_ok=true
 
 run_json=$(ci_run_for_sha "$head")
 [ -n "$run_json" ] || { log "no CI run for ${head:0:7}"; exit 0; }
@@ -217,10 +218,13 @@ risk=$review_risk
 
 # ---------------------------------------------------------------- facts: findings
 # Open = unresolved blocking threads (the review resolved the ones it judged fixed; a thread it
-# didn't mention stays unresolved, so it counts) + findings it couldn't post as a thread.
+# didn't mention stays unresolved, so it counts) + findings it couldn't post as a thread + the
+# UI-test gap (ui-test-gap.sh, shared with agent-pr-fix.yml, which hands it to the fix agent).
 REPO=$REPO OWNER=$OWNER "$SCRIPTS/pr-threads.sh" "$pr" --tracked > "$WORK/open.json"
 open_threads=$(jq length "$WORK/open.json")
-unposted=$(jq '(.unposted // []) | length' "$review")
+"$SCRIPTS/ui-test-gap.sh" < "$WORK/files.json" > "$WORK/gap.json"
+jq -s '(.[0].unposted // []) + .[1]' "$review" "$WORK/gap.json" > "$WORK/unposted.json"
+unposted=$(jq length "$WORK/unposted.json")
 open=$((open_threads + unposted))
 
 # ---------------------------------------------------------------- facts: mergeability
@@ -234,10 +238,10 @@ done
 behind=$(gh api "repos/$REPO/compare/$base...$head" --jq .behind_by)
 
 facts=$(
-  printf -- '- CI: build **%s**, unit-tests **%s**\n' "$build" "$tests"
+  printf -- '- CI: build **%s**, unit-tests **%s**, android-test **%s**\n' "$build" "$tests" "$ui_tests"
   printf -- '- Open blocking findings: **%s**\n' "$open"
   jq -r '.[] | "  - \(.severity // "owner") `\(.path):\(.line // "file")` \(.body | sub("^\\s*\\*\\*[^*]+\\*\\*\\s*"; "") | split("\n")[0] | .[0:140])"' "$WORK/open.json"
-  jq -r '(.unposted // [])[] | "  - \(.severity) `\(.path):\(.line)` \(.body | split("\n")[0] | .[0:140])"' "$review"
+  jq -r '.[] | "  - \(.severity) `\(.path):\(.line // "file")` \(.body | split("\n")[0] | .[0:140])"' "$WORK/unposted.json"
   printf -- '- Risk: **%s** (review: %s — %s)\n' "$risk" "$review_risk" "$review_risk_reason"
   [ -n "$path_reasons" ] && while IFS= read -r r; do printf '  - %s\n' "$r"; done <<<"$path_reasons"
   printf -- '- Mergeable: **%s**, behind `%s` by %s commit(s)\n' "$mergeable" "$base" "$behind"
@@ -278,7 +282,7 @@ if [ "$ci_ok" != true ] && [ "$run_attempt" = 1 ]; then
     # The re-run's completion fires workflow_run again (attempt 2), which runs the judge: no need
     # to wait for it here or dispatch the judge by hand.
     act gh run rerun "$run_id" -R "$REPO" --failed
-    write_state "re-running flaky CI" "The failure looks like infrastructure (network, download, runner), so the failed jobs run once more before a fix round. The judge runs again when they finish."$'\n\n'"$facts"
+    write_state "re-running flaky CI" "The failure looks like infrastructure (network, download, runner, emulator), so the failed jobs run once more before a fix round. The judge runs again when they finish."$'\n\n'"$facts"
     exit 0
   fi
 fi

@@ -3,6 +3,7 @@
 # judge with JUDGE_PRINT_ONLY=true and checks the decision it logs. Nothing reaches GitHub.
 #
 #   .github/scripts/tests/test-agent-judge.sh        (run by lint.yml; needs bash and jq)
+# shellcheck disable=SC2016 # backticks in single quotes are Markdown, not command substitution
 set -euo pipefail
 
 TESTS=$(cd "$(dirname "$0")" && pwd)
@@ -19,7 +20,8 @@ base() {
     body: "Fixes #3", labels: [], mergeable: true}' > "$F/pr.json"
   echo '[{"filename": "app/src/main/java/A.kt", "patch": "+x"}]' > "$F/files.json"
   echo '{"check_runs": [{"name": "build", "status": "completed", "conclusion": "success"},
-    {"name": "unit-tests", "status": "completed", "conclusion": "success"}]}' > "$F/checks.json"
+    {"name": "unit-tests", "status": "completed", "conclusion": "success"},
+    {"name": "android-test", "status": "completed", "conclusion": "success"}]}' > "$F/checks.json"
   echo '{"workflow_runs": [{"id": 100, "run_attempt": 1, "status": "completed", "html_url": "u"}]}' > "$F/runs.json"
   echo '{"artifacts": [{"name": "review-1"}]}' > "$F/artifacts.json"
   jq -n --arg h "$HEAD" --argjson p "$PR" \
@@ -95,6 +97,73 @@ base; set_fx checks.json '.check_runs[1].status = "in_progress" | .check_runs[1]
 base; seq 1 10 | jq -s 'map({number: .})' > "$F/merged.json"
       printf '%s\n' '[{"id": 1, "user": {"login": "github-actions[bot]"}, "body": "<!-- claude-judge -->\n<!-- judge-state {\"key\":\"x\",\"action\":\"merged\"} -->"}]' > "$F/comments.json"
       expect "24 h merge cap reached: hand off" merge 'decision: handed off$'
+base; set_fx checks.json '.check_runs[2].conclusion = "failure"'
+      expect "android-test failed: fix round" merge 'decision: fix round started$'
+base; set_fx checks.json '.check_runs[2].status = "in_progress" | .check_runs[2].conclusion = null'
+      expect "android-test still running: wait" merge 'CI not finished'
+base; set_fx checks.json '.check_runs |= map(select(.name != "android-test"))'
+      expect "android-test missing: wait" merge 'CI not finished'
+
+# UI-test gap (ui-test-gap.sh): a ui/ change without an instrumented test is an open finding.
+GAP_TEXT='`ui/` changed without an instrumented test: add or update one in app/src/androidTest (see CLAUDE.md, UI tests)'
+base; echo '[{"filename": "app/src/main/java/p/ui/compose/HomeScreen.kt", "patch": "+x"}]' > "$F/files.json"
+      expect "ui change without androidTest: fix round" merge 'decision: fix round started$'
+base; echo '[{"filename": "app/src/main/java/p/ui/compose/HomeScreen.kt", "patch": "+x"}]' > "$F/files.json"
+      expect "ui gap listed in the facts" merge 'blocker `app/src/androidTest:file` `ui/` changed without an instrumented test'
+base; echo '[{"filename": "app/src/main/java/p/ui/compose/HomeScreen.kt", "patch": "+x"},
+             {"filename": "app/src/androidTest/java/p/ui/screen/HomeScreenTest.kt", "patch": "+x"}]' > "$F/files.json"
+      expect "ui change with androidTest: merge" merge 'decision: merged$'
+base; echo '[{"filename": "app/src/main/java/p/ui/viewmodel/HomeViewModel.kt", "patch": "+x"}]' > "$F/files.json"
+      expect "viewmodel-only change: merge" merge 'decision: merged$'
+base; echo '[{"filename": "app/src/main/java/p/ui/theme/Color.kt", "patch": "+x"}]' > "$F/files.json"
+      expect "theme-only change: merge" merge 'decision: merged$'
+base; echo '[{"filename": "app/src/main/java/p/ui/widget/AppWidget.kt", "patch": "+x"}]' > "$F/files.json"
+      set_fx pr.json '.labels = [{"name": "fix-round-3"}]'
+      expect "ui gap after 3 rounds: hand off" merge 'decision: handed off$'
+
+# Emulator infrastructure failures (Gradle Managed Devices) are flaky: one free re-run.
+emulator_flaky() {   # <name> <log line>
+  base; set_fx checks.json '.check_runs[2].conclusion = "failure"'
+  printf '%s\n' "$2" > "$F/failed.log"
+  expect "$1" merge 'decision: re-running flaky CI$'
+}
+emulator_flaky "emulator boot failure on attempt 1: re-run" \
+  "> Unable to start Android emulator for dev34_aosp_atd_x86_64_Pixel_6. Error message from emulator process = [ERROR | Unknown AVD name]"
+emulator_flaky "emulator process exited: re-run" \
+  "com.android.build.gradle.internal.AvdSnapshotHandler\$EmulatorStartFailedException: Emulator process exited unexpectedly with the return code 1."
+emulator_flaky "no emulator serial: re-run" \
+  "> Unable to find device serial for dev34_aosp_atd_x86_64_Pixel_6."
+emulator_flaky "device setup timed out: re-run" \
+  "Gradle was not able to complete device setup for: dev34_aosp_atd_x86_64_Pixel_6"
+emulator_flaky "adb device offline: re-run" \
+  "adb: error: device offline"
+base; set_fx checks.json '.check_runs[2].conclusion = "failure"'
+      set_fx runs.json '.workflow_runs[0].run_attempt = 2'
+      echo "> Unable to start Android emulator for dev34_aosp_atd_x86_64_Pixel_6." > "$F/failed.log"
+      expect "emulator failure on attempt 2: fix round" merge 'decision: fix round started$'
+base; set_fx checks.json '.check_runs[2].conclusion = "failure"'
+      printf '%s\n' "HomeScreenTest > showsContributionGrid[pixel6Api34] FAILED" \
+        "    java.lang.AssertionError: Failed to assert the following: (Text + EditableText contains 'octocat' (ignoreCase: false))" \
+        "There were failing tests. See the report at: file:///app/build/reports/androidTests/managedDevice/debug/pixel6Api34/index.html" > "$F/failed.log"
+      expect "UI test assertion failure is not flaky: fix round" merge 'decision: fix round started$'
+
+# ui-test-gap.sh directly: stdin (PR files) -> JSON findings.
+GAP="$TESTS/../ui-test-gap.sh"
+gap_case() {   # <name> <files json> <expected compact output>
+  local got
+  got=$(printf '%s' "$2" | "$GAP" | jq -c .) || got="(exit $?)"
+  if [ "$got" = "$3" ]; then pass=$((pass + 1)); echo "ok   $1"
+  else fail=$((fail + 1)); echo "FAIL $1: expected $3, got $got"; fi
+}
+GAP_FINDING=$(jq -cn --arg b "$GAP_TEXT" '[{severity: "blocker", path: "app/src/androidTest", line: null, body: $b}]')
+gap_case "gap script: ui change alone" '[{"filename": "app/src/main/java/p/ui/compose/A.kt"}]' "$GAP_FINDING"
+gap_case "gap script: ui change + androidTest" \
+  '[{"filename": "app/src/main/java/p/ui/compose/A.kt"}, {"filename": "app/src/androidTest/java/p/ATest.kt"}]' '[]'
+gap_case "gap script: viewmodel and theme only" \
+  '[{"filename": "app/src/main/java/p/ui/viewmodel/V.kt"}, {"filename": "app/src/main/java/p/ui/theme/T.kt"}]' '[]'
+gap_case "gap script: non-ui main code" '[{"filename": "app/src/main/java/p/data/D.kt"}]' '[]'
+gap_case "gap script: ui path outside main/java" '[{"filename": "app/src/test/java/p/ui/compose/ATest.kt"}]' '[]'
+gap_case "gap script: no files" '[]' '[]'
 base; expect "mode off: nothing" off "mode 'off': nothing to do"
 
 echo "$pass passed, $fail failed"
