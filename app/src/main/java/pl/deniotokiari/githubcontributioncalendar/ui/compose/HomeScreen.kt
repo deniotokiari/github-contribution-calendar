@@ -8,11 +8,10 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Add
@@ -29,6 +28,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -89,6 +89,8 @@ private fun HomeItems(
     onWidgetClick: (String, Int) -> Unit,
 ) {
     val pullToRefreshState = rememberPullToRefreshState()
+    val items = remember(uiState) { uiState.items }
+    val contributionsByWidget = remember(items) { items.associate { it.widgetId to it.contributions } }
 
     PullToRefreshBox(
         isRefreshing = uiState.refreshing,
@@ -97,7 +99,7 @@ private fun HomeItems(
         state = pullToRefreshState,
         contentAlignment = Alignment.Center,
         indicator = {
-            if (uiState.items.isNotEmpty()) {
+            if (items.isNotEmpty()) {
                 PullToRefreshDefaults.Indicator(
                     state = pullToRefreshState,
                     isRefreshing = uiState.refreshing,
@@ -106,39 +108,35 @@ private fun HomeItems(
             }
         }
     ) {
-        Column(
+        LazyColumn(
             modifier = Modifier.fillMaxSize(),
         ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1F),
-            ) {
-                uiState.items.forEach { (userName, widgetId, config, items) ->
-                    item {
-                        ContributionWidget(
-                            user = userName,
-                            colors = items.asIntColors(),
-                            config = config,
-                            onClicked = {
-                                onWidgetClick(userName, widgetId)
-                            },
-                            content = {
-                                Box(
-                                    modifier = Modifier.background(MaterialTheme.colorScheme.background)
-                                ) {
-                                    Text(
-                                        text = userName,
-                                        style = TextStyle(
-                                            fontSize = 18.sp,
-                                        ),
-                                        modifier = Modifier.padding(4.dp)
-                                    )
-                                }
-                            }
-                        )
-                    }
+            items(items, key = { it.widgetId }) { (userName, widgetId, config, _) ->
+                val colors = remember(contributionsByWidget[widgetId]) {
+                    contributionsByWidget.getValue(widgetId).asIntColors()
                 }
+
+                ContributionWidget(
+                    user = userName,
+                    colors = colors,
+                    config = config,
+                    onClicked = {
+                        onWidgetClick(userName, widgetId)
+                    },
+                    content = {
+                        Box(
+                            modifier = Modifier.background(MaterialTheme.colorScheme.background)
+                        ) {
+                            Text(
+                                text = userName,
+                                style = TextStyle(
+                                    fontSize = 18.sp,
+                                ),
+                                modifier = Modifier.padding(4.dp)
+                            )
+                        }
+                    }
+                )
             }
         }
     }
