@@ -79,3 +79,25 @@ wr_review_slots() {
     [.[] | select(.open and .kind == "bundle" and (.needs_human | not))] | length as $used
     | [$max - $used, 0] | max' "$2"
 }
+
+# gh bot authors come as {is_bot: true, login: "app/<name>"}; the REST API and the markers use "<name>[bot]".
+# shellcheck disable=SC2016 # jq program in single quotes
+WR_AUTHOR_DEF='def login: if (.author.is_bot // false) and ((.author.login // "") | startswith("app/"))
+                          then "\(.author.login[4:])[bot]" else (.author.login // "") end;'
+
+# `gh issue list --json number,state,stateReason,closedAt,author,labels,body` output -> the input shape
+# of wr_known: lowercase state and state_reason (null when empty), closed_at, author as a login string.
+wr_normalize_gh_issues() {
+  jq -c "$WR_AUTHOR_DEF"'
+    [.[] | {number, state: (.state | ascii_downcase),
+            state_reason: (if (.stateReason // "") == "" then null else (.stateReason | ascii_downcase) end),
+            closed_at: .closedAt, author: login, labels, body}]' "$1"
+}
+
+# Commit sha from the newest weekly-review-summary issue written by github-actions[bot] (<gh.json> is
+# `gh issue list --json number,author,body,createdAt` output). Prints nothing when there is none.
+wr_last_summary_sha() {
+  jq -r "$WR_AUTHOR_DEF"'
+    [.[] | select(login == "github-actions[bot]")] | sort_by(.createdAt) | reverse
+    | [.[] | (.body // "") | capture("<!-- weekly-review-summary sha: (?<sha>[0-9a-f]{7,40}) -->")? | .sha][0] // empty' "$1"
+}

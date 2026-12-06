@@ -137,5 +137,31 @@ jq -s . <(kb a true false bundle) <(kb b true false bundle) <(kb c true false bu
 check "slots floor 0" 0 "$(wr_review_slots 3 "$D/s2.json")"
 check "slots empty known" 3 "$(wr_review_slots 3 "$D/e.json")"
 
+# --- wr_normalize_gh_issues / wr_last_summary_sha ---
+# ghissue <number> <state> <stateReason> <login> <is_bot> <createdAt> <body>
+ghissue() {
+  jq -nc --argjson n "$1" --arg st "$2" --arg sr "$3" --arg lg "$4" --argjson bot "$5" --arg ca "$6" --arg b "$7" \
+    '{number: $n, state: $st, stateReason: $sr, closedAt: null, createdAt: $ca,
+      author: {is_bot: $bot, login: $lg}, labels: [], body: $b}'
+}
+jq -s . <(ghissue 1 CLOSED NOT_PLANNED app/github-actions true 2026-01-01T00:00:00Z x) \
+        <(ghissue 2 OPEN "" app/claude true 2026-01-02T00:00:00Z x) \
+        <(ghissue 3 OPEN "" someone false 2026-01-03T00:00:00Z x) > "$D/g1.json"
+wr_normalize_gh_issues "$D/g1.json" > "$D/g1n.json"
+check "normalize maps app/github-actions to github-actions[bot]" "github-actions[bot]" "$(jq -r '.[0].author' "$D/g1n.json")"
+check "normalize keeps foreign bot app/claude as claude[bot]" "claude[bot] someone" "$(jq -r '[.[1].author, .[2].author] | join(" ")' "$D/g1n.json")"
+check "normalize state/stateReason lowercase, empty stateReason null" "closed not_planned open null" \
+  "$(jq -r '"\(.[0].state) \(.[0].state_reason) \(.[1].state) \(.[1].state_reason)"' "$D/g1n.json")"
+jq -s . <(ghissue 1 OPEN "" app/claude true 2026-01-01T00:00:00Z $'<!-- weekly-review-id: q -->') > "$D/g2.json"
+check "wr_known ignores normalized foreign bot" '[]' "$(wr_normalize_gh_issues "$D/g2.json" | jq -s '.[0]' | wr_known /dev/stdin | jq -c .)"
+check "wr_known accepts normalized actions bot" q "$(jq -s . <(ghissue 1 OPEN "" app/github-actions true 2026-01-01T00:00:00Z $'<!-- weekly-review-id: q -->') | wr_normalize_gh_issues /dev/stdin > "$D/g3.json"; wr_known "$D/g3.json" | jq -r '.[0].id')"
+
+jq -s . <(ghissue 1 CLOSED "" app/github-actions true 2026-01-01T00:00:00Z '<!-- weekly-review-summary sha: abc1234 -->') \
+        <(ghissue 2 OPEN "" someone false 2026-03-01T00:00:00Z '<!-- weekly-review-summary sha: deadbee -->') \
+        <(ghissue 3 OPEN "" app/github-actions true 2026-02-01T00:00:00Z '<!-- weekly-review-summary sha: 0123abc -->') \
+        <(ghissue 4 OPEN "" app/github-actions true 2026-04-01T00:00:00Z 'no marker') > "$D/g4.json"
+check "last sha: newest bot summary wins, foreign author ignored" 0123abc "$(wr_last_summary_sha "$D/g4.json")"
+check "last sha: none gives empty" "" "$(wr_last_summary_sha "$D/e.json")"
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

@@ -24,12 +24,11 @@ source "$(dirname "$0")/weekly-review-lib.sh"
 
 now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
-# gh gives OPEN/CLOSED, NOT_PLANNED/COMPLETED/"" and author {login}; wr_known wants lowercase and a login string.
 gh issue list -R "$REPO" --label weekly-review --state all -L 300 \
-  --json number,state,stateReason,closedAt,author,labels,body \
-  | jq -c '[.[] | {number, state: (.state | ascii_downcase),
-                   state_reason: (if (.stateReason // "") == "" then null else (.stateReason | ascii_downcase) end),
-                   closed_at: .closedAt, author: (.author.login // ""), labels, body}]' > "$out/issues.json"
+  --json number,state,stateReason,closedAt,author,labels,body > "$out/gh-issues.json"
+[ "$(jq length "$out/gh-issues.json")" -ge 300 ] && echo "warning: 300 weekly-review issues fetched, older ones may be missing" >&2
+wr_normalize_gh_issues "$out/gh-issues.json" > "$out/issues.json"
+rm -f "$out/gh-issues.json"
 
 wr_known "$out/issues.json" \
   | jq -c --arg now "$now" '
@@ -41,9 +40,9 @@ wr_review_slots "$MAX_BUNDLES" "$out/known.json" > "$out/slots"
 
 # Newest summary issue (open or closed) written by the workflow; anyone can label an issue.
 gh issue list -R "$REPO" --label weekly-review-summary --state all -L 30 --json number,author,body,createdAt \
-  | jq -r '[.[] | select(.author.login == "github-actions[bot]")] | sort_by(.createdAt) | reverse
-           | [.[] | (.body // "") | capture("<!-- weekly-review-summary sha: (?<sha>[0-9a-f]{7,40}) -->")? | .sha][0] // ""' \
-  > "$out/last_sha"
+  > "$out/gh-summary.json"
+wr_last_summary_sha "$out/gh-summary.json" > "$out/last_sha"
+rm -f "$out/gh-summary.json"
 
 : > "$out/changes.txt"
 sha=$(cat "$out/last_sha")
