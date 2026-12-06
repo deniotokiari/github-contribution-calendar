@@ -22,8 +22,11 @@ class AboutViewModel(
 
         viewModelScope.launch {
             getSupportEmailUseCase(Unit).mapSuccess { email ->
-                _uiState.update {
-                    UiState.Idle(email = email.value)
+                // A blank email gives the user nothing to contact: stay in Loading, so no button.
+                if (email.value.isNotBlank()) {
+                    _uiState.update {
+                        UiState.Idle(email = email.value)
+                    }
                 }
             }
         }

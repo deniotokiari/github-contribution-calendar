@@ -2,7 +2,11 @@ package pl.deniotokiari.githubcontributioncalendar.ui.compose
 
 import android.content.Intent
 import android.widget.Toast
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,13 +18,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.core.net.toUri
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -57,29 +61,17 @@ fun AboutScreen(viewModel: AboutViewModel = koinViewModel()) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-    ) {
-        Box(
-            modifier = Modifier.fillMaxWidth()
-        ) {
+    AppTopBar(
+        title = stringResource(id = R.string.about),
+        startAction = {
             IconButton(onClick = { navController.safeNavigateUp() }) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = stringResource(id = R.string.back_button_description)
                 )
             }
-            Text(
-                text = stringResource(id = R.string.about),
-                modifier = Modifier.align(Alignment.Center),
-                style = TextStyle(
-                    fontSize = 18.sp,
-                    textAlign = TextAlign.Center
-                )
-            )
-        }
+        },
+    ) {
         Column(
             modifier = Modifier.fillMaxSize()
         ) {
@@ -111,10 +103,8 @@ fun AboutScreen(viewModel: AboutViewModel = koinViewModel()) {
                 when (val state = uiState) {
                     is AboutViewModel.UiState.Idle -> {
                         TextButton(onClick = {
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = "plain/text"
-                                putExtra(Intent.EXTRA_EMAIL, arrayOf(state.email))
-                            }
+                            val intent = Intent(Intent.ACTION_SENDTO, "mailto:".toUri())
+                                .putExtra(Intent.EXTRA_EMAIL, arrayOf(state.email))
 
                             runCatching { context.startActivity(intent) }
                                 .onSuccess {
@@ -123,7 +113,7 @@ fun AboutScreen(viewModel: AboutViewModel = koinViewModel()) {
                                 .onFailure {
                                     viewModel.onSupportEmailClickFailed()
 
-                                    Toast.makeText(context, "Failed to find email client", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, R.string.email_client_not_found, Toast.LENGTH_LONG).show()
                                 }
                         }) {
                             Text(
@@ -143,13 +133,12 @@ fun AboutScreen(viewModel: AboutViewModel = koinViewModel()) {
             Text(
                 text = stringResource(id = R.string.version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
                 modifier = Modifier
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
                     .padding(16.dp)
                     .fillMaxWidth(),
                 textAlign = TextAlign.Center,
                 fontSize = 12.sp,
-                style = LocalTextStyle.current.copy(
-                    color = PurpleGrey40
-                )
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

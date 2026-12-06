@@ -213,7 +213,7 @@ class AppWidget : GlanceAppWidget(
 
         Image(
             provider = ImageProvider(bitmap),
-            contentDescription = "blocks",
+            contentDescription = stringResource(id = R.string.blocks_description),
             modifier = GlanceModifier
                 .fillMaxSize()
                 .clickable(
