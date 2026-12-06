@@ -9,6 +9,7 @@ import pl.deniotokiari.githubcontributioncalendar.core.mapFailure
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.WidgetConfigurationDataStore
 import pl.deniotokiari.githubcontributioncalendar.data.repository.ContributionsRepository
 import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
+import pl.deniotokiari.githubcontributioncalendar.domain.model.toDomain
 import pl.deniotokiari.githubcontributioncalendar.domain.model.WidgetIdentifiers
 
 class RemoveWidgetDataUseCase(
@@ -30,5 +31,5 @@ class RemoveWidgetDataUseCase(
             } else {
                 contributionsRepository.removeContributions(params.userName)
             }
-        }.mapFailure { DomainError(it.throwable) }
+        }.mapFailure { it.toDomain() }
 }

@@ -6,8 +6,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import androidx.core.graphics.createBitmap
 import pl.deniotokiari.githubcontributioncalendar.core.Result
-import pl.deniotokiari.githubcontributioncalendar.core.asFailed
-import pl.deniotokiari.githubcontributioncalendar.core.success
+import pl.deniotokiari.githubcontributioncalendar.core.catchingData
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
 import java.lang.Integer.max
 import java.lang.Integer.min
@@ -49,11 +48,11 @@ class AndroidBitmapDataSource : BitmapDataSource {
         padding: Int,
         colors: List<Int>,
         opacity: Int
-    ): Result<Bitmap, DataError> = runCatching {
+    ): Result<Bitmap, DataError> = catchingData {
         val bitmap = createBitmap(width, height)
 
         if (metaData.hCount <= 0 || metaData.wCount <= 0) {
-            return@runCatching bitmap
+            return@catchingData bitmap
         }
 
         val paint = Paint()
@@ -92,19 +91,16 @@ class AndroidBitmapDataSource : BitmapDataSource {
         }
 
         bitmap
-    }.fold(
-        onSuccess = { it.success() },
-        onFailure = { it.asFailed(::DataError) }
-    )
+    }
 
     override fun calculateMetaData(
         width: Int,
         height: Int,
         blockSize: Int,
         colorsSize: Int
-    ): Result<BitmapDataSource.MetaData, DataError> = runCatching {
+    ): Result<BitmapDataSource.MetaData, DataError> = catchingData {
         if (width <= 0 || height <= 0 || blockSize <= 0 || colorsSize <= 0) {
-            return@runCatching BitmapDataSource.MetaData(
+            return@catchingData BitmapDataSource.MetaData(
                 hCount = 0,
                 wCount = 0,
                 hOffset = 0,
@@ -118,7 +114,7 @@ class AndroidBitmapDataSource : BitmapDataSource {
         val hCountFits = (height - hOffset * 2) / blockSize
 
         if (wCount <= 0 || hCountFits <= 0) {
-            return@runCatching BitmapDataSource.MetaData(
+            return@catchingData BitmapDataSource.MetaData(
                 hCount = 0,
                 wCount = 0,
                 hOffset = 0,
@@ -139,8 +135,5 @@ class AndroidBitmapDataSource : BitmapDataSource {
             hOffset = hOffset,
             wOffset = wOffset
         )
-    }.fold(
-        onSuccess = { it.success() },
-        onFailure = { it.asFailed(::DataError) }
-    )
+    }
 }

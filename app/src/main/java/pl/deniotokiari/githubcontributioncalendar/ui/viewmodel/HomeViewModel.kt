@@ -57,18 +57,22 @@ class HomeViewModel(
                     },
                 )
 
+                // null: configurations could not be read, so keep whatever is on screen.
                 configurationsResult.fold(
                     success = { items ->
                         items.associate { (userName, widgetId, config) -> (widgetId to userName) to config }
                     },
                     failed = { error ->
                         logger.error(error.throwable)
-                        emptyMap()
+                        null
                     },
                 ) to contributions
             }.collect { (configurations, contributions) ->
                 _uiState.update { state ->
-                    if (configurations.isEmpty()) {
+                    if (configurations == null) {
+                        // Reading failed: don't claim there are no widgets. Keep the last state.
+                        state
+                    } else if (configurations.isEmpty()) {
                         UiState.Empty
                     } else {
                         UiState.Content(

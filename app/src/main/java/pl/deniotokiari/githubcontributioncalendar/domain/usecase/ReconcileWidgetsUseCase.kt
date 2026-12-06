@@ -13,6 +13,7 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
 import pl.deniotokiari.githubcontributioncalendar.data.repository.ContributionsRepository
 import pl.deniotokiari.githubcontributioncalendar.domain.model.Count
 import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
+import pl.deniotokiari.githubcontributioncalendar.domain.model.toDomain
 
 /**
  * Removes configurations whose widget is no longer placed on the home screen, and the cached contributions
@@ -48,5 +49,5 @@ class ReconcileWidgetsUseCase(
 
                 result.mapSuccess { Count(orphans.size) }
             }
-            .mapFailure { DomainError(it.throwable) }
+            .mapFailure { it.toDomain() }
 }

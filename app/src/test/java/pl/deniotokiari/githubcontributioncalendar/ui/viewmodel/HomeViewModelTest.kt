@@ -223,7 +223,7 @@ class HomeViewModelTest {
         }
 
     @Test
-    fun `given the configurations stream fails, when loaded, then the error is logged and state is Empty`() =
+    fun `given the configurations stream fails initially, when loaded, then the error is logged and state is not Empty`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
             every { getAllWidgetsConfigurationsUseCase(Unit) } returns flowOf(Failed(DomainError(failure)))
@@ -234,8 +234,31 @@ class HomeViewModelTest {
             advanceUntilIdle()
 
             // Then
-            assertEquals(UiState.Empty, viewModel.uiState.value)
+            assertEquals(UiState.Loading, viewModel.uiState.value)
             verify(exactly = 2) { logger.error(failure) }
+        }
+
+    @Test
+    fun `given Content, when the configurations stream later fails, then the last Content is kept`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // Given
+            val configurations = MutableStateFlow<Result<List<Triple<UserName, WidgetId, WidgetConfiguration>>, DomainError>>(
+                Success(listOf(Triple(octo, WidgetId(12), config))),
+            )
+            every { getAllWidgetsConfigurationsUseCase(Unit) } returns configurations
+            givenContributions(octo to octoColors)
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+            val before = viewModel.uiState.value
+
+            // When
+            configurations.value = Failed(DomainError(failure))
+            advanceUntilIdle()
+
+            // Then
+            assertEquals(before, viewModel.uiState.value)
+            assertTrue(before is UiState.Content)
+            verify { logger.error(failure) }
         }
 
     @Test

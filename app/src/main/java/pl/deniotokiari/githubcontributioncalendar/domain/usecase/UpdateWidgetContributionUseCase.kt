@@ -12,6 +12,7 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.repository.AppConfigurationRepository
 import pl.deniotokiari.githubcontributioncalendar.data.repository.ContributionsRepository
 import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
+import pl.deniotokiari.githubcontributioncalendar.domain.model.toDomain
 
 class UpdateWidgetContributionUseCase(
     private val widgetDataSource: WidgetDataSource,
@@ -33,5 +34,5 @@ class UpdateWidgetContributionUseCase(
                         }
                         .firstOrNull { it is Failed } ?: Success(Unit)
                 }
-            }.mapFailure { DomainError(it.throwable) }
+            }.mapFailure { it.toDomain() }
 }

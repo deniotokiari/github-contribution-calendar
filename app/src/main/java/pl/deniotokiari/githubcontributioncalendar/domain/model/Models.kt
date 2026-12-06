@@ -1,7 +1,5 @@
 package pl.deniotokiari.githubcontributioncalendar.domain.model
 
-import pl.deniotokiari.githubcontributioncalendar.core.Failed
-import pl.deniotokiari.githubcontributioncalendar.core.failed
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
@@ -29,4 +27,4 @@ data class WidgetConfigurationWithContributions(
     val widgetId: WidgetId
 )
 
-fun fromDataError(error: DataError): Failed<DomainError> = DomainError(error.throwable).failed()
+fun DataError.toDomain(): DomainError = DomainError(throwable)

@@ -12,6 +12,7 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
 import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
+import pl.deniotokiari.githubcontributioncalendar.domain.model.toDomain
 
 class GetAllWidgetsConfigurationsUseCase(
     private val widgetConfigurationDataStore: WidgetConfigurationDataStore,
@@ -32,7 +33,7 @@ class GetAllWidgetsConfigurationsUseCase(
                         }.success()
                     },
                     failed = {
-                        DomainError(it.throwable).failed()
+                        it.toDomain().failed()
                     },
                 )
             }
