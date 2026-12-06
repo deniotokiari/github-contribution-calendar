@@ -28,12 +28,12 @@ private val years = Year(1)
 
 private fun failedWith(throwable: Throwable) = Failed(DataError(throwable))
 
-class UpdateAllWidgetsUseCaseTest {
+class RefreshContributionsUseCaseTest {
 
     private val widgetDataSource: WidgetDataSource = mockk()
     private val appConfigurationRepository: AppConfigurationRepository = mockk()
     private val contributionsRepository: ContributionsRepository = mockk()
-    private val useCase = UpdateAllWidgetsUseCase(widgetDataSource, appConfigurationRepository, contributionsRepository)
+    private val useCase = RefreshContributionsUseCase(widgetDataSource, appConfigurationRepository, contributionsRepository)
 
     private val octoId: GlanceId = mockk()
     private val brokenId: GlanceId = mockk()
@@ -42,7 +42,7 @@ class UpdateAllWidgetsUseCaseTest {
 
     init {
         every { appConfigurationRepository.getYears() } returns Success(years)
-        coEvery { widgetDataSource.updateAllWidgets() } returns Success(Unit)
+        coEvery { widgetDataSource.updateWidget(any()) } returns Success(Unit)
     }
 
     @Test
@@ -58,14 +58,14 @@ class UpdateAllWidgetsUseCaseTest {
             coEvery { widgetDataSource.updateContributions(any(), any()) } returns Success(Unit)
 
             // When
-            val result = useCase(Unit)
+            val result = useCase(null)
 
             // Then
             assertEquals(Success(Count(1)), result)
             coVerify { widgetDataSource.updateContributions(octoId, colors) }
-            coVerify { widgetDataSource.updateContributions(monaId, noColors) }
+            coVerify(exactly = 0) { widgetDataSource.updateContributions(monaId, any()) }
             coVerify(exactly = 0) { widgetDataSource.updateContributions(brokenId, any()) }
-            coVerify(exactly = 1) { widgetDataSource.updateAllWidgets() }
+            coVerify { widgetDataSource.updateWidget(octoId) }
         }
 
     @Test
@@ -79,7 +79,7 @@ class UpdateAllWidgetsUseCaseTest {
         coEvery { widgetDataSource.updateContributions(monaId, colors) } returns Success(Unit)
 
         // When
-        val result = useCase(Unit)
+        val result = useCase(null)
 
         // Then
         assertEquals(Success(Count(1)), result)
@@ -96,7 +96,7 @@ class UpdateAllWidgetsUseCaseTest {
             coEvery { contributionsRepository.updateContributions(any(), years) } returns failedWith(failure)
 
             // When
-            val result = useCase(Unit)
+            val result = useCase(null)
 
             // Then
             assertSame(failure, (result as Failed).value.throwable)
@@ -109,23 +109,22 @@ class UpdateAllWidgetsUseCaseTest {
         coEvery { widgetDataSource.getUserName(brokenId) } returns failedWith(failure)
 
         // When
-        val result = useCase(Unit)
+        val result = useCase(null)
 
         // Then
         assertEquals(Success(Count(0)), result)
     }
 
     @Test
-    fun `given no widgets, when invoked, then the count is zero and widgets are still re-rendered`() = runTest {
+    fun `given no widgets, when invoked, then the count is zero`() = runTest {
         // Given
         coEvery { widgetDataSource.getAllGlanceIds() } returns Success(emptyList())
 
         // When
-        val result = useCase(Unit)
+        val result = useCase(null)
 
         // Then
         assertEquals(Success(Count(0)), result)
-        coVerify { widgetDataSource.updateAllWidgets() }
     }
 
     @Test
@@ -135,11 +134,10 @@ class UpdateAllWidgetsUseCaseTest {
             coEvery { widgetDataSource.getAllGlanceIds() } returns failedWith(failure)
 
             // When
-            val result = useCase(Unit)
+            val result = useCase(null)
 
             // Then
             assertSame(failure, (result as Failed).value.throwable)
-            coVerify(exactly = 0) { widgetDataSource.updateAllWidgets() }
         }
 
     @Test
@@ -149,7 +147,7 @@ class UpdateAllWidgetsUseCaseTest {
         every { appConfigurationRepository.getYears() } returns failedWith(failure)
 
         // When
-        val result = useCase(Unit)
+        val result = useCase(null)
 
         // Then
         assertSame(failure, (result as Failed).value.throwable)
@@ -157,16 +155,59 @@ class UpdateAllWidgetsUseCaseTest {
     }
 
     @Test
-    fun `given the final re-render fails, when invoked, then the error is returned`() = runTest {
+    fun `given the widget re-render fails for every widget, when invoked, then the error is returned`() = runTest {
         // Given
-        coEvery { widgetDataSource.getAllGlanceIds() } returns Success(emptyList())
-        coEvery { widgetDataSource.updateAllWidgets() } returns failedWith(failure)
+        coEvery { widgetDataSource.getAllGlanceIds() } returns Success(listOf(octoId))
+        coEvery { widgetDataSource.getUserName(octoId) } returns Success(octo)
+        coEvery { contributionsRepository.updateContributions(octo, years) } returns Success(colors)
+        coEvery { widgetDataSource.updateContributions(octoId, colors) } returns Success(Unit)
+        coEvery { widgetDataSource.updateWidget(octoId) } returns failedWith(failure)
 
         // When
-        val result = useCase(Unit)
+        val result = useCase(null)
 
         // Then
         assertSame(failure, (result as Failed).value.throwable)
     }
-}
 
+    @Test
+    fun `given three widgets of two users, when invoked, then contributions are fetched once per user`() = runTest {
+        // Given
+        val octoId2: GlanceId = mockk()
+        coEvery { widgetDataSource.getAllGlanceIds() } returns Success(listOf(octoId, monaId, octoId2))
+        coEvery { widgetDataSource.getUserName(octoId) } returns Success(octo)
+        coEvery { widgetDataSource.getUserName(monaId) } returns Success(mona)
+        coEvery { widgetDataSource.getUserName(octoId2) } returns Success(octo)
+        coEvery { contributionsRepository.updateContributions(any(), years) } returns Success(colors)
+        coEvery { widgetDataSource.updateContributions(any(), any()) } returns Success(Unit)
+
+        // When
+        val result = useCase(null)
+
+        // Then
+        assertEquals(Success(Count(3)), result)
+        coVerify(exactly = 1) { contributionsRepository.updateContributions(octo, years) }
+        coVerify(exactly = 1) { contributionsRepository.updateContributions(mona, years) }
+        coVerify { widgetDataSource.updateContributions(octoId, colors) }
+        coVerify { widgetDataSource.updateContributions(octoId2, colors) }
+        coVerify { widgetDataSource.updateContributions(monaId, colors) }
+    }
+
+    @Test
+    fun `given a set of users, when invoked, then only their widgets are refreshed`() = runTest {
+        // Given
+        coEvery { widgetDataSource.getAllGlanceIds() } returns Success(listOf(octoId, monaId))
+        coEvery { widgetDataSource.getUserName(octoId) } returns Success(octo)
+        coEvery { widgetDataSource.getUserName(monaId) } returns Success(mona)
+        coEvery { contributionsRepository.updateContributions(octo, years) } returns Success(colors)
+        coEvery { widgetDataSource.updateContributions(any(), any()) } returns Success(Unit)
+
+        // When
+        val result = useCase(setOf(octo))
+
+        // Then
+        assertEquals(Success(Count(1)), result)
+        coVerify(exactly = 0) { contributionsRepository.updateContributions(mona, any()) }
+        coVerify(exactly = 0) { widgetDataSource.updateWidget(monaId) }
+    }
+}

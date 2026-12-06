@@ -13,7 +13,7 @@ import androidx.work.WorkRequest
 import androidx.work.WorkerParameters
 import pl.deniotokiari.githubcontributioncalendar.analytics.AppAnalytics
 import pl.deniotokiari.githubcontributioncalendar.core.fold
-import pl.deniotokiari.githubcontributioncalendar.domain.usecase.UpdateAllWidgetsUseCase
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RefreshContributionsUseCase
 import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 import java.util.concurrent.TimeUnit
 import kotlin.time.DurationUnit
@@ -21,7 +21,7 @@ import kotlin.time.toDuration
 
 class UpdateAppWidgetWorker(
     context: Context,
-    private val updateAllWidgetsUseCase: UpdateAllWidgetsUseCase,
+    private val refreshContributionsUseCase: RefreshContributionsUseCase,
     private val appAnalytics: AppAnalytics,
     private val logger: Logger,
     parameters: WorkerParameters
@@ -31,7 +31,7 @@ class UpdateAppWidgetWorker(
 
         val start = System.currentTimeMillis()
         var failed = false
-        val updatedCount = updateAllWidgetsUseCase(Unit).fold(
+        val updatedCount = refreshContributionsUseCase(null).fold(
             success = { it.value },
             failed = { error ->
                 logger.error(error.throwable)

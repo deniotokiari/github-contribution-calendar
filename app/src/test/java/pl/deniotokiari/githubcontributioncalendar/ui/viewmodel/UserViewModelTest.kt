@@ -30,11 +30,12 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
 import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
+import pl.deniotokiari.githubcontributioncalendar.domain.model.Count
 import pl.deniotokiari.githubcontributioncalendar.domain.model.WidgetConfigurationWithContributions
 import pl.deniotokiari.githubcontributioncalendar.domain.model.WidgetIdentifiers
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetWidgetsConfigurationsWithContributionsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.UpdateWidgetConfigurationUseCase
-import pl.deniotokiari.githubcontributioncalendar.domain.usecase.UpdateWidgetContributionUseCase
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RefreshContributionsUseCase
 import pl.deniotokiari.githubcontributioncalendar.testutil.MainDispatcherRule
 
 class UserViewModelTest {
@@ -44,7 +45,7 @@ class UserViewModelTest {
 
     private val appAnalytics: AppAnalytics = mockk(relaxed = true)
     private val updateWidgetConfigurationUseCase: UpdateWidgetConfigurationUseCase = mockk()
-    private val updateWidgetContributionUseCase: UpdateWidgetContributionUseCase = mockk()
+    private val refreshContributionsUseCase: RefreshContributionsUseCase = mockk()
     private val getWidgetsConfigurationsWithContributionsUseCase: GetWidgetsConfigurationsWithContributionsUseCase = mockk()
     private val logger: Logger = mockk(relaxed = true)
 
@@ -66,7 +67,7 @@ class UserViewModelTest {
         widgetId = 12,
         appAnalytics = appAnalytics,
         updateWidgetConfigurationUseCase = updateWidgetConfigurationUseCase,
-        updateWidgetContributionUseCase = updateWidgetContributionUseCase,
+        refreshContributionsUseCase = refreshContributionsUseCase,
         getWidgetsConfigurationsWithContributionsUseCase = getWidgetsConfigurationsWithContributionsUseCase,
         logger = logger,
         dispatchers = mainDispatcherRule.dispatchers,
@@ -118,9 +119,9 @@ class UserViewModelTest {
             val viewModel = createViewModel()
             advanceUntilIdle()
             var refreshingDuringUpdate = false
-            coEvery { updateWidgetContributionUseCase(octo) } coAnswers {
+            coEvery { refreshContributionsUseCase(setOf(octo)) } coAnswers {
                 refreshingDuringUpdate = viewModel.uiState.value.refreshing
-                Success(Unit)
+                Success(Count(1))
             }
 
             // When
@@ -137,7 +138,7 @@ class UserViewModelTest {
     fun `given the refresh fails, when refreshing, then the error is logged and refreshing ends`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
-            coEvery { updateWidgetContributionUseCase(octo) } returns Failed(DomainError(failure))
+            coEvery { refreshContributionsUseCase(setOf(octo)) } returns Failed(DomainError(failure))
             val viewModel = createViewModel()
             advanceUntilIdle()
 

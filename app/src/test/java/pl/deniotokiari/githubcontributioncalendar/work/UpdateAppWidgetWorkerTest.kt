@@ -27,12 +27,12 @@ import pl.deniotokiari.githubcontributioncalendar.core.Success
 import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 import pl.deniotokiari.githubcontributioncalendar.domain.model.Count
 import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
-import pl.deniotokiari.githubcontributioncalendar.domain.usecase.UpdateAllWidgetsUseCase
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RefreshContributionsUseCase
 import java.util.concurrent.TimeUnit
 
 class UpdateAppWidgetWorkerTest {
 
-    private val updateAllWidgetsUseCase: UpdateAllWidgetsUseCase = mockk()
+    private val refreshContributionsUseCase: RefreshContributionsUseCase = mockk()
     private val appAnalytics: AppAnalytics = mockk(relaxed = true)
     private val logger: Logger = mockk(relaxed = true)
 
@@ -40,7 +40,7 @@ class UpdateAppWidgetWorkerTest {
 
     private val worker = UpdateAppWidgetWorker(
         context = mockk(relaxed = true),
-        updateAllWidgetsUseCase = updateAllWidgetsUseCase,
+        refreshContributionsUseCase = refreshContributionsUseCase,
         appAnalytics = appAnalytics,
         logger = logger,
         parameters = parameters,
@@ -61,7 +61,7 @@ class UpdateAppWidgetWorkerTest {
     fun `given widgets update, when the worker runs, then the updated count is tracked and the work succeeds`() =
         runTest {
             // Given
-            coEvery { updateAllWidgetsUseCase(Unit) } returns Success(Count(3))
+            coEvery { refreshContributionsUseCase(null) } returns Success(Count(3))
 
             // When
             val result = worker.doWork()
@@ -76,7 +76,7 @@ class UpdateAppWidgetWorkerTest {
         runTest {
             // Given
             val failure = IllegalStateException("offline")
-            coEvery { updateAllWidgetsUseCase(Unit) } returns Failed(DomainError(failure))
+            coEvery { refreshContributionsUseCase(null) } returns Failed(DomainError(failure))
             every { parameters.runAttemptCount } returns 0
 
             // When
@@ -92,7 +92,7 @@ class UpdateAppWidgetWorkerTest {
     fun `given the update keeps failing, when the attempt cap is reached, then the work succeeds instead of retrying`() =
         runTest {
             // Given
-            coEvery { updateAllWidgetsUseCase(Unit) } returns Failed(DomainError(IllegalStateException("offline")))
+            coEvery { refreshContributionsUseCase(null) } returns Failed(DomainError(IllegalStateException("offline")))
             every { parameters.runAttemptCount } returns 2
             assertEquals(ListenableWorker.Result.retry(), worker.doWork())
             every { parameters.runAttemptCount } returns 3
