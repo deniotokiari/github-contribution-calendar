@@ -1,5 +1,6 @@
 package pl.deniotokiari.githubcontributioncalendar.ui.compose
 
+import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -13,6 +14,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -22,6 +24,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import pl.deniotokiari.githubcontributioncalendar.core.successOrNull
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.AndroidBitmapDataSource
@@ -67,14 +71,23 @@ fun ContributionWidget(
                 CircularProgressIndicator()
             }
         } else {
-            val bitmap = bitmapRepository.getBitmap(
-                width = size.width,
-                height = size.height,
-                padding = config.padding.value,
-                colors = colors,
-                opacity = config.opacity.value,
-                blockSize = config.blockSize.value
-            ).successOrNull()
+            val width = size.width
+            val height = size.height
+            val bitmap by produceState<Bitmap?>(
+                initialValue = null,
+                width, height, colors, config
+            ) {
+                value = withContext(Dispatchers.Default) {
+                    bitmapRepository.getBitmap(
+                        width = width,
+                        height = height,
+                        padding = config.padding.value,
+                        colors = colors,
+                        opacity = config.opacity.value,
+                        blockSize = config.blockSize.value
+                    ).successOrNull()
+                } ?: value
+            }
 
             bitmap?.let {
                 Image(

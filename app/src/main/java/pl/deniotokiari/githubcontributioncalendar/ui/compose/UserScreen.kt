@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -81,9 +82,11 @@ fun UserScreen(
                         .weight(1F),
                 ) {
                     item {
+                        val colors = remember(uiState.contributions) { uiState.contributions.asIntColors() }
+
                         ContributionWidget(
                             user = uiState.userName.value,
-                            colors = uiState.contributions.asIntColors(),
+                            colors = colors,
                             config = uiState.config
                         )
 
