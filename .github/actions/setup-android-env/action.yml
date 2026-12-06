@@ -75,18 +75,21 @@ runs:
         sudo udevadm control --reload-rules
         sudo udevadm trigger --name-match=kvm
 
-    # The managed device's AVD and system image are created during the Gradle run, so the save has to
-    # be the post step of actions/cache (runs at job end), not a separate cache/save step here.
-    # Only a push to main saves it (main's CI fills the cache); PRs, agent jobs (agent-issue,
-    # agent-pr-fix, claude-fix-ci run agent-written Gradle code on main/branches) and the release
-    # job only restore it, so that code can't plant an entry other runs would trust. The key hashes the convention plugin that
-    # declares the device, so changing the device refreshes the cache.
+    # The managed device's AVD, system image and emulator are installed during the Gradle run, so the
+    # save has to be the post step of actions/cache (runs at job end), not a separate cache/save step.
+    # Cache all three: AGP installs the emulator only together with a missing system image, so a
+    # restored image without the emulator fails setup ("Cannot query the value of this property").
+    # Only a push to main saves it (main's CI fills the cache). PRs, agent jobs (agent-issue,
+    # agent-pr-fix, claude-fix-ci run agent-written Gradle code) and the release job only restore
+    # it, so that code can't plant an entry other runs would trust. The key hashes the convention
+    # plugin that declares the device, so changing the device refreshes the cache; bump the version
+    # prefix when the cached paths change.
     # The env context doesn't see the runner's own ANDROID_HOME, so hand the path over as an output.
-    - name: Locate system images
+    - name: Locate Android SDK
       id: sdk
       if: inputs.emulator == 'true'
       shell: bash
-      run: echo "images=$ANDROID_HOME/system-images" >> "$GITHUB_OUTPUT"
+      run: echo "home=$ANDROID_HOME" >> "$GITHUB_OUTPUT"
 
     - name: Restore emulator cache (read-only)
       if: inputs.emulator == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.cache-read-only != 'true')
@@ -94,8 +97,9 @@ runs:
       with:
         path: |
           ~/.android/avd
-          ${{ steps.sdk.outputs.images }}
-        key: emulator-${{ runner.os }}-${{ hashFiles('build-logic/convention/src/main/kotlin/**/AndroidApplicationConventionPlugin.kt') }}
+          ${{ steps.sdk.outputs.home }}/system-images
+          ${{ steps.sdk.outputs.home }}/emulator
+        key: emulator-v2-${{ runner.os }}-${{ hashFiles('build-logic/convention/src/main/kotlin/**/AndroidApplicationConventionPlugin.kt') }}
 
     - name: Restore and save emulator cache
       if: inputs.emulator == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.cache-read-only != 'true'
@@ -103,5 +107,6 @@ runs:
       with:
         path: |
           ~/.android/avd
-          ${{ steps.sdk.outputs.images }}
-        key: emulator-${{ runner.os }}-${{ hashFiles('build-logic/convention/src/main/kotlin/**/AndroidApplicationConventionPlugin.kt') }}
+          ${{ steps.sdk.outputs.home }}/system-images
+          ${{ steps.sdk.outputs.home }}/emulator
+        key: emulator-v2-${{ runner.os }}-${{ hashFiles('build-logic/convention/src/main/kotlin/**/AndroidApplicationConventionPlugin.kt') }}
