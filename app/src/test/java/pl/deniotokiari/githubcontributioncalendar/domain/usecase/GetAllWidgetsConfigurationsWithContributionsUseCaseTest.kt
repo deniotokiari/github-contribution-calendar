@@ -12,12 +12,13 @@ import org.junit.Test
 import pl.deniotokiari.githubcontributioncalendar.core.Failed
 import pl.deniotokiari.githubcontributioncalendar.core.Result
 import pl.deniotokiari.githubcontributioncalendar.core.Success
-import pl.deniotokiari.githubcontributioncalendar.data.datasource.WidgetConfigurationDataStore
+import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetRepository
 import pl.deniotokiari.githubcontributioncalendar.data.model.BlockSize
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
 import pl.deniotokiari.githubcontributioncalendar.data.model.Opacity
 import pl.deniotokiari.githubcontributioncalendar.data.model.Padding
+import pl.deniotokiari.githubcontributioncalendar.data.model.StoredWidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
@@ -33,13 +34,13 @@ private val failure = IllegalStateException("store corrupted")
 
 class GetAllWidgetsConfigurationsWithContributionsUseCaseTest {
 
-    private val store: WidgetConfigurationDataStore = mockk()
+    private val store: WidgetRepository = mockk()
     private val repository: ContributionsRepository = mockk()
     private val useCase = GetAllWidgetsConfigurationsWithContributionsUseCase(store, repository)
 
     private val configurations =
-        MutableStateFlow<Result<List<Pair<Pair<UserName, WidgetId>, WidgetConfiguration>>, DataError>>(
-            Success(listOf((octo to WidgetId(12)) to config, (mona to WidgetId(7)) to config)),
+        MutableStateFlow<Result<List<StoredWidgetConfiguration>, DataError>>(
+            Success(listOf(StoredWidgetConfiguration(octo, WidgetId(12), config), StoredWidgetConfiguration(mona, WidgetId(7), config))),
         )
     private val contributions =
         MutableStateFlow<Result<List<Pair<String, Contributions>>, DataError>>(Success(listOf("octo" to octoColors)))

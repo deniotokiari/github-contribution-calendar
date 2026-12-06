@@ -16,7 +16,7 @@ import pl.deniotokiari.githubcontributioncalendar.core.mapFailure
 import pl.deniotokiari.githubcontributioncalendar.core.mapSuccess
 import pl.deniotokiari.githubcontributioncalendar.core.success
 import pl.deniotokiari.githubcontributioncalendar.core.successOrNull
-import pl.deniotokiari.githubcontributioncalendar.data.datasource.WidgetDataSource
+import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetRepository
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.Year
@@ -27,17 +27,17 @@ import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
 import pl.deniotokiari.githubcontributioncalendar.domain.model.toDomain
 
 /**
- * Refreshes contributions once per user and writes them into every widget of that user.
+ * Refreshes contributions once per user (the repository stores them) and re-renders every widget of that user.
  * Params: the users to refresh, or null for every user that has a widget.
  * Returns the number of widgets updated with non-empty data.
  */
 class RefreshContributionsUseCase(
-    private val widgetDataSource: WidgetDataSource,
+    private val widgetRepository: WidgetRepository,
     private val appConfigurationRepository: AppConfigurationRepository,
     private val contributionsRepository: ContributionsRepository
 ) : UseCase<Set<UserName>?, Result<Count, DomainError>> {
     override suspend fun invoke(params: Set<UserName>?): Result<Count, DomainError> =
-        widgetDataSource.getAllGlanceIds()
+        widgetRepository.getAllGlanceIds()
             .flatMap { ids ->
                 appConfigurationRepository.getYears()
                     .mapSuccess { years -> ids to years }
@@ -45,7 +45,7 @@ class RefreshContributionsUseCase(
             .flatMap { (ids, years) ->
                 // A widget without a user name can't be refreshed by retrying, so it isn't a failure.
                 val widgetsByUser: Map<UserName, List<GlanceId>> = ids
-                    .mapNotNull { id -> widgetDataSource.getUserName(id).successOrNull()?.let { it to id } }
+                    .mapNotNull { id -> widgetRepository.getUserName(id).successOrNull()?.let { it to id } }
                     .filter { (userName, _) -> params == null || userName in params }
                     .groupBy({ it.first }, { it.second })
 
@@ -88,8 +88,7 @@ class RefreshContributionsUseCase(
             var firstFailure: Failed<DataError>? = null
 
             widgetIds.forEach { id ->
-                widgetDataSource.updateContributions(id, contributions)
-                    .flatMap { widgetDataSource.updateWidget(id) }
+                widgetRepository.updateWidget(id)
                     .fold(
                         success = { updated++ },
                         failed = { error -> if (firstFailure == null) firstFailure = Failed(error) }

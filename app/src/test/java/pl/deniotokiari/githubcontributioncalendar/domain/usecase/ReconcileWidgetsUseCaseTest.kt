@@ -11,9 +11,9 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 import pl.deniotokiari.githubcontributioncalendar.core.Failed
 import pl.deniotokiari.githubcontributioncalendar.core.Success
-import pl.deniotokiari.githubcontributioncalendar.data.datasource.WidgetConfigurationDataStore
-import pl.deniotokiari.githubcontributioncalendar.data.datasource.WidgetDataSource
+import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetRepository
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
+import pl.deniotokiari.githubcontributioncalendar.data.model.StoredWidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
@@ -22,10 +22,9 @@ import pl.deniotokiari.githubcontributioncalendar.domain.model.Count
 
 class ReconcileWidgetsUseCaseTest {
 
-    private val widgetDataSource: WidgetDataSource = mockk()
-    private val store: WidgetConfigurationDataStore = mockk()
+    private val store: WidgetRepository = mockk()
     private val contributionsRepository: ContributionsRepository = mockk()
-    private val useCase = ReconcileWidgetsUseCase(widgetDataSource, store, contributionsRepository)
+    private val useCase = ReconcileWidgetsUseCase(store, contributionsRepository)
 
     private val octo = UserName("octo")
     private val mona = UserName("mona")
@@ -38,12 +37,12 @@ class ReconcileWidgetsUseCaseTest {
     }
 
     private fun givenLiveWidgets(vararg ids: Int) {
-        coEvery { widgetDataSource.getAllAppWidgetIds() } returns Success(ids.map { WidgetId(it) })
+        coEvery { store.getAllAppWidgetIds() } returns Success(ids.map { WidgetId(it) })
     }
 
     private fun givenConfigurations(vararg items: Pair<UserName, Int>) {
         every { store.allConfigurations() } returns
-            flowOf(Success(items.map { (user, id) -> (user to WidgetId(id)) to config }))
+            flowOf(Success(items.map { (user, id) -> StoredWidgetConfiguration(user, WidgetId(id), config) }))
     }
 
     @Test
@@ -98,7 +97,7 @@ class ReconcileWidgetsUseCaseTest {
     @Test
     fun `given the live widgets can't be read, when invoked, then nothing is removed and the error is returned`() =
         runTest {
-            coEvery { widgetDataSource.getAllAppWidgetIds() } returns Failed(DataError(failure))
+            coEvery { store.getAllAppWidgetIds() } returns Failed(DataError(failure))
             givenConfigurations(octo to 1)
 
             val result = useCase(Unit)

@@ -23,6 +23,7 @@ import pl.deniotokiari.githubcontributioncalendar.core.Result
 import pl.deniotokiari.githubcontributioncalendar.core.Success
 import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
+import pl.deniotokiari.githubcontributioncalendar.data.model.StoredWidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
@@ -55,7 +56,7 @@ class HomeViewModelTest {
     private val octoColors = Contributions(listOf("#a", "#b"))
     private val failure = IllegalStateException("store corrupted")
 
-    private fun givenConfigurations(vararg items: Triple<UserName, WidgetId, WidgetConfiguration>) {
+    private fun givenConfigurations(vararg items: StoredWidgetConfiguration) {
         every { getAllWidgetsConfigurationsUseCase(Unit) } returns flowOf(Success(items.toList()))
     }
 
@@ -92,7 +93,7 @@ class HomeViewModelTest {
     fun `given widgets and their contributions, when loaded, then Content joins each widget with its user's colors`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
-            givenConfigurations(Triple(octo, WidgetId(12), config), Triple(mona, WidgetId(7), config))
+            givenConfigurations(StoredWidgetConfiguration(octo, WidgetId(12), config), StoredWidgetConfiguration(mona, WidgetId(7), config))
             givenContributions(octo to octoColors, mona to Contributions(listOf("#c")))
 
             // When
@@ -115,7 +116,7 @@ class HomeViewModelTest {
     fun `given a widget whose user has no cached contributions, when items are built, then it gets an empty grid`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
-            givenConfigurations(Triple(octo, WidgetId(12), config), Triple(mona, WidgetId(7), config))
+            givenConfigurations(StoredWidgetConfiguration(octo, WidgetId(12), config), StoredWidgetConfiguration(mona, WidgetId(7), config))
             givenContributions(octo to octoColors)
 
             // When
@@ -164,7 +165,7 @@ class HomeViewModelTest {
     fun `given widgets but no cached contributions, when loaded, then Content shows them with empty grids`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
-            givenConfigurations(Triple(octo, WidgetId(12), config))
+            givenConfigurations(StoredWidgetConfiguration(octo, WidgetId(12), config))
             givenContributions()
 
             // When
@@ -183,7 +184,7 @@ class HomeViewModelTest {
     fun `given widgets but the contributions stream fails, when loaded, then the error is logged and Content shows empty grids`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
-            givenConfigurations(Triple(octo, WidgetId(12), config))
+            givenConfigurations(StoredWidgetConfiguration(octo, WidgetId(12), config))
             every { getAllContributionsUseCase(Unit) } returns flowOf(Failed(DomainError(failure)))
 
             // When
@@ -203,7 +204,7 @@ class HomeViewModelTest {
     fun `given Content, when the contributions stream later emits an empty list, then the widgets stay with empty grids`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
-            givenConfigurations(Triple(octo, WidgetId(12), config))
+            givenConfigurations(StoredWidgetConfiguration(octo, WidgetId(12), config))
             val contributions = MutableStateFlow<Result<List<Pair<UserName, Contributions>>, DomainError>>(
                 Success(listOf(octo to octoColors)),
             )
@@ -243,8 +244,8 @@ class HomeViewModelTest {
     fun `given Content, when the configurations stream later fails, then the last Content is kept`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
-            val configurations = MutableStateFlow<Result<List<Triple<UserName, WidgetId, WidgetConfiguration>>, DomainError>>(
-                Success(listOf(Triple(octo, WidgetId(12), config))),
+            val configurations = MutableStateFlow<Result<List<StoredWidgetConfiguration>, DomainError>>(
+                Success(listOf(StoredWidgetConfiguration(octo, WidgetId(12), config))),
             )
             every { getAllWidgetsConfigurationsUseCase(Unit) } returns configurations
             givenContributions(octo to octoColors)
@@ -266,7 +267,7 @@ class HomeViewModelTest {
     fun `given Content, when refreshing, then refreshing is shown during the update and the count is tracked`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
-            givenConfigurations(Triple(octo, WidgetId(12), config))
+            givenConfigurations(StoredWidgetConfiguration(octo, WidgetId(12), config))
             givenContributions(octo to octoColors)
             val viewModel = createViewModel()
             advanceUntilIdle()
@@ -290,7 +291,7 @@ class HomeViewModelTest {
     fun `given a refresh is running, when refreshing again, then only one run starts`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
-            givenConfigurations(Triple(octo, WidgetId(12), config))
+            givenConfigurations(StoredWidgetConfiguration(octo, WidgetId(12), config))
             givenContributions(octo to octoColors)
             coEvery { refreshContributionsUseCase(null) } coAnswers {
                 kotlinx.coroutines.delay(1_000)
@@ -313,7 +314,7 @@ class HomeViewModelTest {
     fun `given the update fails, when refreshing, then zero is tracked and refreshing ends`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
-            givenConfigurations(Triple(octo, WidgetId(12), config))
+            givenConfigurations(StoredWidgetConfiguration(octo, WidgetId(12), config))
             givenContributions(octo to octoColors)
             coEvery { refreshContributionsUseCase(null) } returns Failed(DomainError(failure))
             val viewModel = createViewModel()

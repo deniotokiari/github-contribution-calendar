@@ -23,7 +23,8 @@ value class Contributions(val colors: List<String>) {
     fun toLocalModel(): String = colors.joinToString(separator = ",")
 
     companion object {
-        fun fromLocalModel(model: Any?): Contributions = (model as String).let {
+        /** Returns null when there is no stored model. */
+        fun fromLocalModel(model: String?): Contributions? = model?.let {
             Contributions(if (it.isEmpty()) emptyList() else it.split(","))
         }
     }
@@ -59,14 +60,16 @@ data class WidgetConfiguration(
         const val DEFAULT_PADDING = 2
         const val DEFAULT_OPACITY = 255
 
-        fun fromLocalModel(model: Any?): WidgetConfiguration = model.let { it as String }.let { item ->
-            item.split(":").let {
-                WidgetConfiguration(
-                    padding = Padding(it[0].toInt()),
-                    opacity = Opacity(it[1].toInt()),
-                    blockSize = BlockSize(it[2].toInt())
-                )
-            }
+        /** Returns null when the model is missing or malformed. */
+        fun fromLocalModel(model: String?): WidgetConfiguration? {
+            val parts = model?.split(":") ?: return null
+            if (parts.size != 3) return null
+
+            val padding = parts[0].toIntOrNull() ?: return null
+            val opacity = parts[1].toIntOrNull() ?: return null
+            val blockSize = parts[2].toIntOrNull() ?: return null
+
+            return WidgetConfiguration(Padding(padding), Opacity(opacity), BlockSize(blockSize))
         }
 
         fun default(): WidgetConfiguration = WidgetConfiguration(
@@ -76,3 +79,9 @@ data class WidgetConfiguration(
         )
     }
 }
+
+data class StoredWidgetConfiguration(
+    val userName: UserName,
+    val widgetId: WidgetId,
+    val configuration: WidgetConfiguration
+)

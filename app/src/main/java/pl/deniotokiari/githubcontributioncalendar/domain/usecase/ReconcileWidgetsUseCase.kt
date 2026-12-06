@@ -7,8 +7,7 @@ import pl.deniotokiari.githubcontributioncalendar.core.UseCase
 import pl.deniotokiari.githubcontributioncalendar.core.flatMap
 import pl.deniotokiari.githubcontributioncalendar.core.mapFailure
 import pl.deniotokiari.githubcontributioncalendar.core.mapSuccess
-import pl.deniotokiari.githubcontributioncalendar.data.datasource.WidgetConfigurationDataStore
-import pl.deniotokiari.githubcontributioncalendar.data.datasource.WidgetDataSource
+import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetRepository
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
 import pl.deniotokiari.githubcontributioncalendar.data.repository.ContributionsRepository
 import pl.deniotokiari.githubcontributioncalendar.domain.model.Count
@@ -20,27 +19,26 @@ import pl.deniotokiari.githubcontributioncalendar.domain.model.toDomain
  * of users left without any widget. Returns the number of removed configurations.
  */
 class ReconcileWidgetsUseCase(
-    private val widgetDataSource: WidgetDataSource,
-    private val configurationDataStore: WidgetConfigurationDataStore,
+    private val widgetRepository: WidgetRepository,
     private val contributionsRepository: ContributionsRepository
 ) : UseCase<Unit, Result<Count, DomainError>> {
     override suspend fun invoke(params: Unit): Result<Count, DomainError> =
-        widgetDataSource.getAllAppWidgetIds()
+        widgetRepository.getAllAppWidgetIds()
             .flatMap { liveIds ->
-                configurationDataStore.allConfigurations().first()
+                widgetRepository.allConfigurations().first()
                     .mapSuccess { configurations -> liveIds.toSet() to configurations }
             }
             .flatMap { (liveIds, configurations) ->
-                val orphans = configurations.filter { (key, _) -> key.second !in liveIds }
-                val remainingUsers = configurations.filter { (key, _) -> key.second in liveIds }
-                    .map { (key, _) -> key.first }
+                val orphans = configurations.filter { it.widgetId !in liveIds }
+                val remainingUsers = configurations.filter { it.widgetId in liveIds }
+                    .map { it.userName }
                     .toSet()
-                val orphanUsers = orphans.map { (key, _) -> key.first }.distinct()
+                val orphanUsers = orphans.map { it.userName }.distinct()
 
                 var result: Result<Unit, DataError> = Success(Unit)
 
-                for ((key, _) in orphans) {
-                    result = result.flatMap { configurationDataStore.removeConfiguration(key.first, key.second) }
+                for (widget in orphans) {
+                    result = result.flatMap { widgetRepository.removeConfiguration(widget.userName, widget.widgetId) }
                 }
 
                 for (user in orphanUsers.filter { it !in remainingUsers }) {

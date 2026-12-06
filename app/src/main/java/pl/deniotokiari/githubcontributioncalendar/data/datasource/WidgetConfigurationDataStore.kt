@@ -11,6 +11,7 @@ import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 import pl.deniotokiari.githubcontributioncalendar.core.catchingData
 import pl.deniotokiari.githubcontributioncalendar.core.mapSuccess
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
+import pl.deniotokiari.githubcontributioncalendar.data.model.StoredWidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
@@ -21,7 +22,7 @@ class WidgetConfigurationDataStore(
     private val dataStore: DataStore<Preferences>,
     private val logger: Logger,
 ) {
-    fun allConfigurations(): Flow<Result<List<Pair<Pair<UserName, WidgetId>, WidgetConfiguration>>, DataError>> =
+    fun allConfigurations(): Flow<Result<List<StoredWidgetConfiguration>, DataError>> =
         dataStore.data.map {
             catchingData {
                 // Parse entry by entry: one malformed entry must not hide the valid ones.
@@ -34,8 +35,10 @@ class WidgetConfigurationDataStore(
                             throw Exception("Invalid widget id: $widgetId, key: ${key.name}, value: $value")
                         }
 
-                        (UserName(userName) to WidgetId(widgetId.toInt())) to
-                            WidgetConfiguration.fromLocalModel(value)
+                        val configuration = WidgetConfiguration.fromLocalModel(value as? String)
+                            ?: throw Exception("Invalid configuration, key: ${key.name}, value: $value")
+
+                        StoredWidgetConfiguration(UserName(userName), WidgetId(widgetId.toInt()), configuration)
                     } catch (e: Exception) {
                         logger.error(e)
                         null
@@ -49,9 +52,8 @@ class WidgetConfigurationDataStore(
         widgetId: WidgetId
     ): Flow<Result<WidgetConfiguration, DataError>> = dataStore.data.map {
         catchingData {
-            it[configurationKey(userName, widgetId)].let {
-                WidgetConfiguration.fromLocalModel(it)
-            }
+            WidgetConfiguration.fromLocalModel(it[configurationKey(userName, widgetId)])
+                ?: throw Exception("No valid configuration for ${userName.value}:${widgetId.value}")
         }
     }
 

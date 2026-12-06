@@ -9,10 +9,8 @@ import androidx.glance.appwidget.updateAll
 import pl.deniotokiari.githubcontributioncalendar.core.Result
 import pl.deniotokiari.githubcontributioncalendar.core.catchingData
 import pl.deniotokiari.githubcontributioncalendar.core.mapSuccess
-import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
-import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
 import pl.deniotokiari.githubcontributioncalendar.ui.widget.AppWidget
 
@@ -33,18 +31,15 @@ class WidgetDataSource(
         glanceIdProvider.getGlanceIdBy(widgetId.value)
     }
 
-    suspend fun setWidgetData(
+    /** Glance state keeps only the identity; config and contributions live in the app DataStores. */
+    suspend fun setWidgetIdentity(
         glanceId: GlanceId,
         userName: UserName,
-        widgetId: WidgetId,
-        widgetConfiguration: WidgetConfiguration,
-        contributions: Contributions? = null
+        widgetId: WidgetId
     ): Result<Unit, DataError> = catchingData {
         updateAppWidgetState(context, glanceId) {
             it[AppWidget.USER_NAME_KEY] = userName.value
             it[AppWidget.WIDGET_ID_KEY] = widgetId.value
-            it[AppWidget.CONFIG_KEY] = widgetConfiguration.toLocalModel()
-            contributions?.let { c -> it[AppWidget.COLORS_KEY] = c.toLocalModel() }
         }
     }.mapSuccess { }
 
@@ -70,18 +65,4 @@ class WidgetDataSource(
 
         userName ?: throw Exception("Null user name for $glanceId")
     }.mapSuccess { UserName(it) }
-
-    suspend fun updateContributions(glanceId: GlanceId, contributions: Contributions): Result<Unit, DataError> =
-        catchingData {
-            updateAppWidgetState(context, glanceId) { prefs ->
-                prefs[AppWidget.COLORS_KEY] = contributions.toLocalModel()
-            }
-        }.mapSuccess { }
-
-    suspend fun updateConfiguration(glanceId: GlanceId, configuration: WidgetConfiguration): Result<Unit, DataError> =
-        catchingData {
-            updateAppWidgetState(context, glanceId) { prefs ->
-                prefs[AppWidget.CONFIG_KEY] = configuration.toLocalModel()
-            }
-        }.mapSuccess { }
 }
