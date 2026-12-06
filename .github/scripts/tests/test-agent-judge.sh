@@ -164,6 +164,11 @@ gap_case "gap script: viewmodel and theme only" \
 gap_case "gap script: non-ui main code" '[{"filename": "app/src/main/java/p/data/D.kt"}]' '[]'
 gap_case "gap script: ui path outside main/java" '[{"filename": "app/src/test/java/p/ui/compose/ATest.kt"}]' '[]'
 gap_case "gap script: no files" '[]' '[]'
+gap_case "gap script: removed ui file only" '[{"filename": "app/src/main/java/p/ui/compose/A.kt", "status": "removed"}]' '[]'
+gap_case "gap script: ui change + removed androidTest" \
+  '[{"filename": "app/src/main/java/p/ui/compose/A.kt", "status": "modified"}, {"filename": "app/src/androidTest/java/p/ATest.kt", "status": "removed"}]' "$GAP_FINDING"
+gap_case "gap script: ui change + added androidTest" \
+  '[{"filename": "app/src/main/java/p/ui/compose/A.kt", "status": "modified"}, {"filename": "app/src/androidTest/java/p/ATest.kt", "status": "added"}]' '[]'
 base; expect "mode off: nothing" off "mode 'off': nothing to do"
 
 echo "$pass passed, $fail failed"

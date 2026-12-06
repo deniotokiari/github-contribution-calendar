@@ -90,6 +90,13 @@ Don't raise formatting, naming taste or anything a formatter would fix.
 - Tests check behavior, not implementation details; one reason to fail each.
 - Tests aren't weakened, skipped or deleted to make CI pass.
 - Coroutine tests use `runTest` and test dispatchers, no real delays.
+- A change to UI behavior (`ui/` except `ui/viewmodel/` and `ui/theme/`) needs an instrumented
+  test in `app/src/androidTest`. The judge adds that finding itself (`.github/scripts/ui-test-gap.sh`, for
+  `ui/` changes except `ui/viewmodel/` and `ui/theme/` without an androidTest change), so don't post a thread
+  for a missing UI test.
+- Do judge the UI tests the PR does include: they use the testutil fakes and helpers (`ScenarioSeeder`,
+  `waitForText`/`ComposeTestHelpers`, `renderWidget`), no network, no sleeps, string resources instead of
+  hard-coded text, and they pin the changed behavior. A test that can't fail is a finding.
 
 ## Out of scope
 

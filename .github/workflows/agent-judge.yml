@@ -1,6 +1,6 @@
 name: Agent judge
 
-# Agent loop, step 3: after CI (build, unit-tests, review) finishes on an in-scope PR, decide by
+# Agent loop, step 3: after CI (build, unit-tests, android-test, review) finishes on an in-scope PR, decide by
 # plain rules whether to merge it, start a fix round (agent-pr-fix.yml), or hand it to the owner.
 # The rules are in .github/scripts/agent-judge.sh. Overview: .github/README.md ("Agent loop").
 #

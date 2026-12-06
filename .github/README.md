@@ -4,7 +4,7 @@
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `ci.yml` (**CI**) | PRs, push to `main`, called by `release.yml` | `build` (`assembleDebug`), `unit-tests` (`testDebugUnitTest`) in parallel, plus `lint` (`lintDebug`) on push to `main` only (not required; claude-fix-ci.yml fixes what it finds); on PRs from this repo, a `review` job runs Claude after build and tests |
+| `ci.yml` (**CI**) | PRs, push to `main`, called by `release.yml` | `build` (`assembleDebug`), `unit-tests` (`testDebugUnitTest`) and `android-test` (`ciGroupDebugAndroidTest` on a Gradle Managed Device, API 34 emulator with KVM; uploads `android-test-results`) in parallel, plus `lint` (`lintDebug`) on push to `main` only (not required; claude-fix-ci.yml fixes what it finds); on PRs from this repo, a `review` job runs Claude after build and tests (including `android-test`) |
 | `agent-issue.yml` | Owner opens an issue, or adds `auto-fix`; or dispatched (by the drip) | Agent loop: Claude turns the issue into a fix PR, or declines with `needs-human` |
 | `agent-issue-drip.yml` | Daily 06:00 UTC, an agent PR closed, manual, or `workflow_call` | Agent loop: dispatches `agent-issue.yml` for queued weekly-review bundle issues while agent slots are free; closes a bundle as not planned when its agent PR was closed unmerged |
 | `agent-judge.yml` | CI finished on a PR, or manual | Agent loop: merges the PR, starts a fix round, or hands it to the owner (rules, no model) |
@@ -15,7 +15,7 @@
 | `agent-audit.yml` | Mondays 05:00 UTC, or manual | Weekly audit of the agent loop: metrics, a re-review of every PR it merged by itself, anomalies; posts issues labeled `agent-audit` |
 | `claude-fix-ci.yml` | CI finished on `main`, or manual | Failure: an infrastructure-looking failure on attempt 1 is re-run once; otherwise Claude fixes it in a PR or opens an issue. Success with warnings: fixes what it can, opens issues for the rest |
 | `claude.yml` | `@claude` in issues, PR comments, reviews, by someone with write access | Claude answers, investigates or opens a fix PR |
-| `release.yml` | Manual | Runs CI on main HEAD (skipped when `build` and `unit-tests` already passed on that commit), writes release notes in a read-only job (Claude, or your input), builds a signed bundle, uploads to Google Play, then tags `versionName` and bumps the patch version on main |
+| `release.yml` | Manual | Runs CI on main HEAD (skipped when `build`, `unit-tests` and `android-test` already passed on that commit), writes release notes in a read-only job (Claude, or your input), builds a signed bundle, uploads to Google Play, then tags `versionName` and bumps the patch version on main |
 | `lint.yml` (**Lint automation**) | PRs and pushes to `main` that change `.github/` | `actionlint` (with shellcheck on `run:` blocks), shellcheck on `.github/scripts/` (tests included), the judge's decision tests and the weekly-review tests (`tests/test-weekly-review.sh`), Python syntax check. Not a required check |
 
 Environment setup (`google-services.json` from its secret, JDK 17, Android SDK, Gradle cache) lives in one
@@ -43,7 +43,7 @@ the PR (or from the agent's edits mid-run):
   once merged;
 - `setup-android-env` is used remotely (`…/.github/actions/setup-android-env@main`) by the jobs that
   check out PR code with a write token: the fix agent (PR branch) and `claude.yml` (merge ref on review
-  events). `ci.yml`'s `build`/`unit-tests` use the local copy on purpose, so a PR that changes the action
+  events). `ci.yml`'s `build`/`unit-tests`/`android-test` use the local copy on purpose, so a PR that changes the action
   is tested with its change (they hold a read-only token);
 - `agent-issue-drip.yml` runs `agent-issue-drip.sh` from main via `agent-prep` (`scripts: "true"`) with no
   checkout, so a PR's edits to the script never run with its write token;
@@ -80,14 +80,14 @@ updates the SHA and the comment together (weekly, 7-day cooldown). GitHub's own 
 
 ## Required checks
 
-`main` has a ruleset ("main: CI must pass") that requires `build` and `unit-tests` to pass before a PR
-can merge. Admins and deploy keys can bypass it. The release version bump pushes to `main` with the
+`main` has a ruleset ("main: CI must pass") that requires `build`, `unit-tests` and `android-test` to pass before a PR
+can merge. (Owner step: add `android-test` to the ruleset's required checks; the judge requires it regardless.) Admins and deploy keys can bypass it. The release version bump pushes to `main` with the
 write deploy key `release-version-bump` (private key in `RELEASE_BUMP_DEPLOY_KEY`); `GITHUB_TOKEN`
 can't bypass rulesets on a personal repo.
 
 **Docs-only PRs skip Gradle.** A `changes` job lists the PR's files. When every one is Markdown,
 under `design/`, an `.excalidraw` file, `.gitignore`/`LICENSE`, or under `.github/` (except
-`workflows/ci.yml` and `actions/`), `build` and `unit-tests` still run and report success, but skip
+`workflows/ci.yml` and `actions/`), `build`, `unit-tests` and `android-test` still run and report success, but skip
 their Gradle steps, and the review is told the build was skipped. The review still runs: the judge
 never merges without one. Pushes to `main` and release runs always build. Any doubt (API error, empty
 list, `changes` failed) means a full build. Classification: the `case` in `ci.yml`'s `changes` job.
@@ -111,8 +111,8 @@ PRs, except Claude's PRs (`claude[bot]`) and Dependabot's, which get checks and 
 
 ## Fork PRs
 
-Forks don't get secrets. `build` and `unit-tests` still run, using `ci/placeholder-google-services.json`
-which is enough to compile and run unit tests. The review and the test report
+Forks don't get secrets. `build`, `unit-tests` and `android-test` still run, using `ci/placeholder-google-services.json`
+which is enough to compile and run unit and instrumented tests. The review and the test report
 check are skipped. `release.yml` sets `require-config`, so a release fails rather than use placeholders.
 
 ## Dependabot
@@ -149,7 +149,7 @@ started or approved, and hands off with `needs-human` when it can't finish.
 
 ```
 issue (owner's, or labeled auto-fix) ─▶ agent-issue ─▶ PR (claude/issue-<n>, label agent)
-PR (owner's, claude[bot]'s, Dependabot's) ─▶ CI: build, unit-tests, review ─▶ agent-judge
+PR (owner's, claude[bot]'s, Dependabot's) ─▶ CI: build, unit-tests, android-test, review ─▶ agent-judge
 agent-judge ─▶ merge │ update branch (re-runs CI) │ agent-pr-fix (push re-runs CI) │ needs-human
 ```
 
@@ -289,7 +289,7 @@ Artifacts (30 days): `weekly-review-input` (collected state), `weekly-review-ang
 **Safety.** The repo is public, so only text by the owner, `claude[bot]` and `github-actions[bot]`
 reaches an agent or the review; Dependabot release notes are marked untrusted. The judge runs from
 main (`workflow_run`), never runs PR code, and is the only place `MERGE_TOKEN` is used. The owner's PAT
-bypasses the ruleset, so the judge checks `build` and `unit-tests` itself.
+bypasses the ruleset, so the judge checks `build`, `unit-tests` and `android-test` itself.
 
 ## Debugging
 

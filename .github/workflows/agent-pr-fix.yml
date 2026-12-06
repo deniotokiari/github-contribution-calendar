@@ -124,6 +124,7 @@ jobs:
           RUN_ID: ${{ steps.gate.outputs.run_id }}
           HEAD: ${{ steps.gate.outputs.head }}
         run: |
+          set -o pipefail  # a failed files API call must fail the step, not drop the gap finding
           # shellcheck source=/dev/null
           source "$MAIN_SCRIPTS/lib.sh"
           dir="$RUNNER_TEMP/fix"
@@ -146,6 +147,8 @@ jobs:
           4. If you changed Kotlin or Gradle files, verify with
              `./gradlew assembleDebug testDebugUnitTest`. Don't run git commands that change
              anything; `git diff` to check your edits is fine.
+          If a missing UI test can't be expressed as a suggestion on lines the PR changed (new
+          files aren't possible in suggest mode), report that finding as not_changed with that reason.
           If you changed anything under `app/src/main/java/**/ui/` or `app/src/androidTest/`,
           also run `./gradlew ciGroupDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect`;
           it must pass.
@@ -175,7 +178,7 @@ jobs:
             fi
           fi
           # The UI-test gap: same rule (main's script) as the judge, which counts it as open.
-          gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | {filename}' | jq -s . \
+          gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | {filename, status}' | jq -s . \
             | "$MAIN_SCRIPTS/ui-test-gap.sh" > "$dir/gap.json"
           jq -s '.[0] + .[1]' "$dir/unposted.json" "$dir/gap.json" > "$dir/unposted.tmp"
           mv "$dir/unposted.tmp" "$dir/unposted.json"
