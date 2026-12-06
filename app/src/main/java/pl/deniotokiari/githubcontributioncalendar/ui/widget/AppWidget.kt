@@ -38,6 +38,8 @@ import org.koin.core.component.get
 import org.koin.core.component.inject
 import pl.deniotokiari.githubcontributioncalendar.R
 import pl.deniotokiari.githubcontributioncalendar.analytics.AppAnalytics
+import pl.deniotokiari.githubcontributioncalendar.core.fold
+import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 import pl.deniotokiari.githubcontributioncalendar.core.px
 import pl.deniotokiari.githubcontributioncalendar.core.successOrNull
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
@@ -105,6 +107,21 @@ class AppWidget : GlanceAppWidget(
 
     @GlanceComposable
     @Composable
+    private fun TooSmall() {
+        Box(
+            modifier = GlanceModifier.fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = stringResource(id = R.string.widget_error),
+                style = TextDefaults.defaultTextStyle.copy(textAlign = TextAlign.Center)
+            )
+        }
+    }
+
+    @GlanceComposable
+    @Composable
     private fun LoadFailed(userName: String) {
         Box(
             modifier = GlanceModifier.fillMaxSize()
@@ -157,7 +174,9 @@ class AppWidget : GlanceAppWidget(
         }
 
         if (bitmap == null) {
-            LoadFailed(userName = userName)
+            // Data is present (the caller checked), so a retry can't help: the widget is too small
+            // or the bitmap can't be built.
+            TooSmall()
 
             return
         }
@@ -230,7 +249,11 @@ class RetryLoadActionCallback : ActionCallback, KoinComponent {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val userName = parameters[AppWidget.DESTINATION_USER_KEY] ?: return
         val updateWidgetContributionUseCase: UpdateWidgetContributionUseCase by inject()
+        val logger: Logger by inject()
 
-        updateWidgetContributionUseCase(UserName(userName))
+        updateWidgetContributionUseCase(UserName(userName)).fold(
+            success = {},
+            failed = { error -> logger.error(error.throwable) }
+        )
     }
 }
