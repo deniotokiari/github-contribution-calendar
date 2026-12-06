@@ -24,7 +24,7 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.CircularProgressIndicator
 import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.AppWidgetId
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.getAppWidgetState
@@ -114,7 +114,7 @@ class AppWidget : GlanceAppWidget(
     private fun SetUp(context: Context, glanceId: GlanceId) {
         // Glance copies action parameters into the intent extras by key name.
         val params = actionParametersOf(
-            ActionParameters.Key<Int>(AppWidgetManager.EXTRA_APPWIDGET_ID) to (glanceId as AppWidgetId).appWidgetId
+            ActionParameters.Key<Int>(AppWidgetManager.EXTRA_APPWIDGET_ID) to GlanceAppWidgetManager(context).getAppWidgetId(glanceId)
         )
 
         Box(
