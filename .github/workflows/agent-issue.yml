@@ -83,9 +83,12 @@ jobs:
           agent_prs=$(jq '[.[] | select(.labels | any(.name == "agent"))] | length' <<<"$open_prs")
           if [ "$agent_prs" -ge "$MAX_OPEN_AGENT_PRS" ]; then
             if [ "$dispatch" = true ]; then
-              # The drip hands it out again when a slot is free: no comment, just back in the queue.
-              gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=queued' >/dev/null
-              stop "too many open agent PRs (dispatch: re-queued)"
+              # A weekly-review bundle: the drip hands it out again when a slot is free, no comment,
+              # just back in the queue. Other dispatched issues get the comment below.
+              if jq -e '.labels | any(.name == "weekly-review")' <<<"$issue" >/dev/null; then
+                gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=queued' >/dev/null
+                stop "too many open agent PRs (dispatch: re-queued)"
+              fi
             fi
             gh issue comment "$ISSUE" -R "$REPO" --body "Queued: $agent_prs agent PRs are open (limit $MAX_OPEN_AGENT_PRS). Remove and re-add \`auto-fix\` when one is merged."
             stop "too many open agent PRs"

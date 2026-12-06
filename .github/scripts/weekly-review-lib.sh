@@ -21,7 +21,7 @@ wr_drip_pick() {
     [.[] | select(([.labels[].name] as $l
         | ($l | index("weekly-review")) and ($l | index("queued"))
           and ($l | index("needs-human") | not) and ($l | index("hold") | not)))]
-    | sort_by(.created_at) | .[:$free][] | .number' "$2"
+    | sort_by(.created_at, .number) | .[:$free][] | .number' "$2"
 }
 
 # Issue number of a closed-unmerged agent PR: prints N when <head_ref> is claude/issue-N (optionally

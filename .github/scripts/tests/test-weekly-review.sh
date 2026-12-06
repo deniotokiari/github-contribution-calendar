@@ -41,6 +41,11 @@ jq -s . <(issue 4 2026-12-01T00:00:00Z weekly-review queued needs-human) \
         <(issue 5 2026-12-02T00:00:00Z weekly-review queued hold) \
         <(issue 7 2026-12-03T00:00:00Z weekly-review queued) > "$D/b.json"
 check "drip skips needs-human and hold" 7 "$(wr_drip_pick 3 "$D/b.json")"
+jq -s . <(issue 9 2026-12-01T00:00:00Z weekly-review queued) \
+        <(issue 3 2026-12-01T00:00:00Z weekly-review queued) > "$D/c.json"
+check "drip tie on created_at: lower number first" "3 9" "$(wr_drip_pick 5 "$D/c.json" | tr '\n' ' ' | sed 's/ $//')"
+echo '[]' > "$D/e.json"
+check "drip empty list" "" "$(wr_drip_pick 3 "$D/e.json")"
 check "drip free 0" "" "$(wr_drip_pick 0 "$D/a.json")"
 
 check "rejected: unmerged" 12 "$(wr_rejected_issue claude/issue-12 false)"

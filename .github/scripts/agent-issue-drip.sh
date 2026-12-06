@@ -22,7 +22,7 @@ CAP=3
 
 # ---------------------------------------------------------------- rejected bundle
 if [ -n "${EVENT_HEAD_REF:-}" ]; then
-  n=$(wr_rejected_issue "$EVENT_HEAD_REF" "${EVENT_MERGED:-false}")
+  n=$(wr_rejected_issue "$EVENT_HEAD_REF" "${EVENT_MERGED:-}")
   if [ -n "$n" ]; then
     labels=$(gh issue view "$n" -R "$REPO" --json state,labels \
       --jq 'if .state == "OPEN" then [.labels[].name] | join(",") else "" end') || {
@@ -42,6 +42,17 @@ case "$MODE" in
   comment | fix | merge) ;;
   *) echo "AGENT_LOOP_MODE is '$MODE': nothing to dispatch"; exit 0 ;;
 esac
+
+# Active issue runs started by dispatch (the drip's own), or empty on failure.
+dispatch_runs() {
+  local s c total=0
+  for s in queued in_progress; do
+    c=$(gh run list -R "$REPO" -w agent-issue.yml -e workflow_dispatch -s "$s" --json databaseId --jq length) || return 1
+    [[ $c =~ ^[0-9]+$ ]] || return 1
+    total=$((total + c))
+  done
+  echo "$total"
+}
 
 prs=$(gh pr list -R "$REPO" --label agent --state open --json number --jq length)
 queued=$(gh run list -R "$REPO" -w agent-issue.yml -s queued --json databaseId --jq length)
@@ -63,15 +74,35 @@ gh issue list -R "$REPO" --label weekly-review --state open -L 100 --json number
 picks=$(wr_drip_pick "$free" "$issues")
 [ -n "$picks" ] || { echo "nothing to dispatch"; exit 0; }
 
+base=$(dispatch_runs) || { echo "::warning::could not count dispatch runs: not waiting for them"; base=""; }
 failed=0
+sent=0
 while IFS= read -r n; do
   act gh issue edit "$n" -R "$REPO" --remove-label queued
   if act gh workflow run agent-issue.yml -R "$REPO" -f issue="$n"; then
     echo "dispatched #$n"
+    sent=$((sent + 1))
   else
     echo "::warning::dispatch of #$n failed: queued again"
     act gh issue edit "$n" -R "$REPO" --add-label queued || echo "::warning::could not re-add queued to #$n"
     failed=1
   fi
 done <<<"$picks"
+
+# gh workflow run returns before the run shows up in the run list. Wait until the dispatched runs
+# are visible, so the next drip (and the free-slot count) sees them. The concurrency group holds
+# the lock meanwhile.
+if [ "$sent" -gt 0 ] && [ -n "$base" ]; then
+  if [ "${PRINT_ONLY:-false}" = true ]; then
+    echo "would wait for $sent dispatched run(s) to appear (baseline $base)"
+  else
+    want=$((base + sent))
+    for _ in $(seq 12); do
+      now=$(dispatch_runs) || now=0
+      [ "$now" -ge "$want" ] && break
+      sleep 5
+    done
+    [ "${now:-0}" -ge "$want" ] || echo "::warning::dispatched runs not visible after 60 s ($now of $want): continuing"
+  fi
+fi
 exit "$failed"
