@@ -12,6 +12,8 @@ interface GlanceIdProvider {
     suspend fun getGlanceIds(): List<GlanceId>
 
     fun getGlanceIdBy(appWidgetId: Int): GlanceId
+
+    fun getAppWidgetId(glanceId: GlanceId): Int
 }
 
 class AppWidgetGlanceIdProvider(
@@ -20,4 +22,6 @@ class AppWidgetGlanceIdProvider(
     override suspend fun getGlanceIds(): List<GlanceId> = glanceAppWidgetManager.getGlanceIds(AppWidget::class.java)
 
     override fun getGlanceIdBy(appWidgetId: Int): GlanceId = glanceAppWidgetManager.getGlanceIdBy(appWidgetId)
+
+    override fun getAppWidgetId(glanceId: GlanceId): Int = glanceAppWidgetManager.getAppWidgetId(glanceId)
 }

@@ -17,6 +17,7 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetAllContributionsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetAllWidgetsConfigurationsUseCase
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.ReconcileWidgetsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.UpdateAllWidgetsUseCase
 import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 
@@ -24,6 +25,7 @@ class HomeViewModel(
     private val getAllWidgetsConfigurationsUseCase: GetAllWidgetsConfigurationsUseCase,
     private val getAllContributionsUseCase: GetAllContributionsUseCase,
     private val updateAllWidgetsUseCase: UpdateAllWidgetsUseCase,
+    private val reconcileWidgetsUseCase: ReconcileWidgetsUseCase,
     private val appAnalytics: AppAnalytics,
     private val logger: Logger,
     private val dispatchers: AppDispatchers,
@@ -36,6 +38,12 @@ class HomeViewModel(
         appAnalytics.trackHomeView()
 
         viewModelScope.launch(dispatchers.background) {
+            // Drop configurations of widgets that no longer exist (restored backup, launcher without onDelete).
+            reconcileWidgetsUseCase(Unit).fold(
+                success = { },
+                failed = { error -> logger.error(error.throwable) },
+            )
+
             combine(
                 getAllWidgetsConfigurationsUseCase(Unit),
                 getAllContributionsUseCase(Unit),

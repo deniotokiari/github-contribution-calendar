@@ -75,6 +75,13 @@ class WidgetDataSource(
         onFailure = { it.asFailed(::DataError) }
     )
 
+    suspend fun getAllAppWidgetIds(): Result<List<WidgetId>, DataError> = runCatching {
+        glanceIdProvider.getGlanceIds().map { WidgetId(glanceIdProvider.getAppWidgetId(it)) }
+    }.fold(
+        onSuccess = { it.success() },
+        onFailure = { it.asFailed(::DataError) }
+    )
+
     suspend fun getUserName(glanceId: GlanceId): Result<UserName, DataError> = runCatching {
         val preferences = widget.getAppWidgetState<Preferences>(context, glanceId)
         val userName = preferences[AppWidget.USER_NAME_KEY]
