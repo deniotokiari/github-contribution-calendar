@@ -29,6 +29,7 @@ import pl.deniotokiari.githubcontributioncalendar.domain.model.Count
 import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetAllContributionsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetAllWidgetsConfigurationsUseCase
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.ReconcileWidgetsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.UpdateAllWidgetsUseCase
 import pl.deniotokiari.githubcontributioncalendar.testutil.MainDispatcherRule
 import pl.deniotokiari.githubcontributioncalendar.ui.viewmodel.HomeViewModel.UiState
@@ -41,6 +42,9 @@ class HomeViewModelTest {
     private val getAllWidgetsConfigurationsUseCase: GetAllWidgetsConfigurationsUseCase = mockk()
     private val getAllContributionsUseCase: GetAllContributionsUseCase = mockk()
     private val updateAllWidgetsUseCase: UpdateAllWidgetsUseCase = mockk()
+    private val reconcileWidgetsUseCase: ReconcileWidgetsUseCase = mockk {
+        coEvery { this@mockk(Unit) } returns Success(Count(0))
+    }
     private val appAnalytics: AppAnalytics = mockk(relaxed = true)
     private val logger: Logger = mockk(relaxed = true)
 
@@ -62,6 +66,7 @@ class HomeViewModelTest {
         getAllWidgetsConfigurationsUseCase,
         getAllContributionsUseCase,
         updateAllWidgetsUseCase,
+        reconcileWidgetsUseCase,
         appAnalytics,
         logger,
         mainDispatcherRule.dispatchers,
