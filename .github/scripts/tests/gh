@@ -4,7 +4,7 @@
 # outside PRINT_ONLY mode, so any call it doesn't know fails loudly.
 #
 # Fixture files (all optional, defaults in brackets): pr.json, reviews.json [[]], files.json [[]],
-# comments.json [[]], checks.json, runs.json, artifacts.json, compare.json, threads.json (GraphQL
+# comments.json [[]], jobs.json (CI run jobs), runs.json, artifacts.json, compare.json, threads.json (GraphQL
 # response), review.json (the review artifact), failed.log [empty], merged.json [[]] (gh pr list
 # --state merged), issue-list.json [[]] (gh issue list).
 set -euo pipefail
@@ -42,9 +42,9 @@ case "$cmd" in
       repos/*/pulls/*/files) out "$(fx files.json)" ;;
       repos/*/pulls/*) out "$(fx pr.json)" ;;
       repos/*/issues/*/comments) out "$(fx comments.json)" ;;
-      repos/*/commits/*/check-runs*) out "$(fx checks.json)" ;;
       repos/*/commits/*/pulls) out "$(fx commit-pulls.json)" ;;
       repos/*/actions/workflows/ci.yml/runs*) out "$(fx runs.json)" ;;
+      repos/*/actions/runs/*/jobs*) out "$(fx jobs.json '{"jobs":[]}')" ;;
       repos/*/actions/runs/*/artifacts*) out "$(fx artifacts.json '{"artifacts":[]}')" ;;
       repos/*/compare/*) out "$(fx compare.json '{"behind_by":0}')" ;;
       *) echo "fake gh: no fixture for api $path" >&2; exit 1 ;;

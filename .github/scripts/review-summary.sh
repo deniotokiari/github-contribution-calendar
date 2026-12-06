@@ -5,8 +5,13 @@
 #   review-summary.sh
 #
 # Env: REPO, GH_TOKEN, PR, MARKER, HEAD_SHA, RUN_URL, OPEN_FINDINGS (may be empty), STRUCTURED (the
-# review's structured output; empty or malformed means "no result"), PRINT_ONLY ("true": print the
-# comment, post nothing).
+# review's structured output; empty or malformed means "no result"), REVIEW_DIR (holds review.json, as
+# written by review-record.sh and uploaded as the review-<attempt> artifact), PRINT_ONLY ("true":
+# print the comment, post nothing).
+#
+# The comment carries a hidden "review-digest <head> <sha256 of review.json>" line. agent-judge.sh
+# trusts the review artifact only when its hash matches: the build and test jobs run PR code and could
+# upload an artifact with the same name, but they can't write this comment.
 set -euo pipefail
 
 : "${REPO:?}" "${PR:?}" "${MARKER:?}" "${HEAD_SHA:?}" "${RUN_URL:?}"
@@ -19,8 +24,14 @@ source "$SCRIPTS/lib.sh"
 review=$(jq -r '.review_markdown // empty' <<<"${STRUCTURED:-}" 2>/dev/null || true)
 [ -n "$review" ] || review="Claude review did not produce a result. See [the run]($RUN_URL)."
 
-body=$(printf '%s\n# Claude review\n\n%s\n\n**Open blocking findings: %s**\n\n---\n<sub>Reviewed %s · [run](%s)</sub>\n' \
-  "$MARKER" "$review" "${OPEN_FINDINGS:-?}" "${HEAD_SHA:0:7}" "$RUN_URL")
+digest=""
+if [ -f "${REVIEW_DIR:-}/review.json" ]; then
+  # $'\n' after the substitution, which drops trailing newlines: the digest must be a line of its own.
+  digest="<!-- review-digest $HEAD_SHA $(sha256_of "$REVIEW_DIR/review.json") -->"$'\n'
+fi
+
+body=$(printf '%s\n%s# Claude review\n\n%s\n\n**Open blocking findings: %s**\n\n---\n<sub>Reviewed %s · [run](%s)</sub>\n' \
+  "$MARKER" "$digest" "$review" "${OPEN_FINDINGS:-?}" "${HEAD_SHA:0:7}" "$RUN_URL")
 [ "${PRINT_ONLY:-false}" = true ] && printf '%s\n' "$body" >&2
 
 id=$(marker_comment "$PR" "$MARKER" | jq -r '.id // empty')

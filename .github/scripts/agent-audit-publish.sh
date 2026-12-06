@@ -57,6 +57,9 @@ fi
 metrics_table=$(jq -r '
   def row($k; $v): "| \($k) | \($v) |";
   "| Metric | Value |", "|---|---|",
+  row("**Outcome:** bot PRs merged / by the loop alone / by the owner"; (.outcome // {}) as $o | "\($o.bot_prs_merged // "?") / \(.merged_by_loop) / \($o.bot_prs_merged_by_owner // "?")"),
+  row("**Outcome:** Claude cost per loop merge (USD)"; (.outcome.cost_per_loop_merge_usd // "n/a")),
+  row("**Outcome:** revert PRs / CI-fix PRs (merges that broke main)"; "\(.outcome.revert_prs // "?") / \(.outcome.ci_fix_prs // "?")"),
   row("Issue agent runs / agent PRs opened"; "\(.issue_agent_runs) / \(.agent_prs_opened)"),
   row("Judge runs / merged by the loop / handed off"; "\(.judge_runs) / \(.merged_by_loop) / \(.handed_off)"),
   row("Fix agent runs / PRs with fix rounds / at the cap"; "\(.fix_runs) / \(.prs_with_rounds) / \(.prs_at_round_cap)"),

@@ -39,6 +39,7 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
+      actions: read    # count the day's Claude runs (budget)
       id-token: write
     # GH_TOKEN is set only on the steps that call gh, not here: the Claude step runs ./gradlew and git,
     # which can run any command, and claude-code-action brings its own token for pushing.
@@ -48,7 +49,17 @@ jobs:
       ISSUE: ${{ inputs.issue || github.event.issue.number }}
       RUN_LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       MAX_OPEN_AGENT_PRS: 3
+      AGENT_DAILY_CLAUDE_RUNS: ${{ vars.AGENT_DAILY_CLAUDE_RUNS }}
     steps:
+      # Main's helper scripts (lib.sh, for the gate) and output schema, never a branch's: a run can't
+      # change its own contract. Remote at main (see the action).
+      - name: Load main's scripts and schema
+        id: prep
+        uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main
+        with:
+          schema: issue
+          scripts: "true"
+
       # Runs after the concurrency lock, on the issue as it is now. Writes the only text the agent
       # sees: title, body and the owner's comments (on a public repo, nobody else's).
       - name: Check the issue
@@ -76,6 +87,20 @@ jobs:
               || stop "dispatch: issue not eligible"
           fi
           jq -e '.labels | any(.name == "needs-human")' <<<"$issue" >/dev/null && stop "labeled needs-human"
+          # Daily Claude budget, for automated starts only (the drip): the owner's own issue or
+          # `auto-fix` label always runs. A weekly-review bundle goes back in the queue.
+          if [ "$dispatch" = true ]; then
+            # shellcheck source=/dev/null
+            source "$MAIN_SCRIPTS/lib.sh"
+            if over_budget; then
+              if jq -e '.labels | any(.name == "weekly-review")' <<<"$issue" >/dev/null; then
+                gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=queued' >/dev/null
+                stop "daily Claude budget used (dispatch: re-queued)"
+              fi
+              gh issue comment "$ISSUE" -R "$REPO" --body "Not started: the agent loop used its daily Claude budget (\`AGENT_DAILY_CLAUDE_RUNS\`, default 40 runs in 24 h). Remove and re-add \`auto-fix\` later."
+              stop "daily Claude budget used"
+            fi
+          fi
           jq -e '((.title // "") + (.body // "")) | contains("@claude")' <<<"$issue" >/dev/null && stop "@claude: claude.yml handles it"
           open_prs=$(gh pr list -R "$REPO" --state open --limit 100 --json number,headRefName,labels)
           jq -e --arg n "$ISSUE" 'any(.[]; .headRefName | test("^claude/issue-\($n)(-|$)"))' <<<"$open_prs" >/dev/null \
@@ -122,15 +147,6 @@ jobs:
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
           emulator: "true"
-
-      # Main's output schema, never the PR's: a run can't change its own contract. Remote at main
-      # (see the action).
-      - name: Load main's scripts and schema
-        id: prep
-        if: steps.gate.outputs.go == 'true'
-        uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main
-        with:
-          schema: issue
 
       - name: Fix with Claude
         id: claude

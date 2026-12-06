@@ -1,0 +1,21 @@
+diff --git a/app/src/main/java/pl/deniotokiari/githubcontributioncalendar/ui/viewmodel/UserViewModel.kt b/app/src/main/java/pl/deniotokiari/githubcontributioncalendar/ui/viewmodel/UserViewModel.kt
+index 1629cf7..365fc6a 100644
+--- a/app/src/main/java/pl/deniotokiari/githubcontributioncalendar/ui/viewmodel/UserViewModel.kt
++++ b/app/src/main/java/pl/deniotokiari/githubcontributioncalendar/ui/viewmodel/UserViewModel.kt
+@@ -2,6 +2,7 @@ package pl.deniotokiari.githubcontributioncalendar.ui.viewmodel
+ 
+ import androidx.lifecycle.ViewModel
+ import androidx.lifecycle.viewModelScope
++import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.Job
+ import kotlinx.coroutines.delay
+ import kotlinx.coroutines.flow.MutableStateFlow
+@@ -43,7 +44,7 @@ class UserViewModel(
+     init {
+         appAnalytics.trackUserView(user)
+ 
+-        viewModelScope.launch(dispatchers.background) {
++        viewModelScope.launch(Dispatchers.Default) {
+             getWidgetsConfigurationsWithContributionsUseCase(
+                 WidgetIdentifiers(
+                     userName = UserName(user),

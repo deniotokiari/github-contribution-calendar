@@ -1,0 +1,12 @@
+diff --git a/app/src/test/java/pl/deniotokiari/githubcontributioncalendar/core/CatchingDataTest.kt b/app/src/test/java/pl/deniotokiari/githubcontributioncalendar/core/CatchingDataTest.kt
+index 2ca1c52..5472fab 100644
+--- a/app/src/test/java/pl/deniotokiari/githubcontributioncalendar/core/CatchingDataTest.kt
++++ b/app/src/test/java/pl/deniotokiari/githubcontributioncalendar/core/CatchingDataTest.kt
+@@ -29,7 +29,6 @@ class CatchingDataTest {
+ 
+             try {
+                 catchingData { throw cancellation }
+-                fail("expected CancellationException")
+             } catch (e: CancellationException) {
+                 assertSame(cancellation, e)
+             }

@@ -2,7 +2,7 @@ name: Agent PR fix
 
 # Agent loop, step 4: fix an in-scope PR in place: open review threads, failed CI, conflicts.
 # Started by agent-judge.yml (one round, counted by fix-round-N labels) or, through
-# agent-pr-fix-on-review.yml, by the owner submitting "Request changes" on a Claude or Dependabot PR
+# agent-events.yml (job `fix`), by the owner submitting "Request changes" on a Claude or Dependabot PR
 # (reason=owner-review: not a round; also clears needs-human). Only workflow_dispatch starts it, so
 # this job always runs as it is on main, never from a PR's merge ref.
 # Claude pushes with the Claude App token, so CI, the review and the judge run again.
@@ -57,11 +57,22 @@ jobs:
     env:
       REPO: ${{ github.repository }}
       OWNER: ${{ github.repository_owner }}
+      AGENT_DAILY_CLAUDE_RUNS: ${{ vars.AGENT_DAILY_CLAUDE_RUNS }}
       PR: ${{ inputs.pr }}
       REASON: ${{ inputs.reason }}
       EXPECTED_SHA: ${{ inputs.sha }}
       RUN_LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
+      # Main's helper scripts and output schema, never the PR's: this job holds a write token, and
+      # the Claude App token can push .github/. Remote at main (see the action). First, so the gate
+      # can use lib.sh.
+      - name: Load main's scripts and schema
+        id: prep
+        uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main
+        with:
+          schema: fix
+          scripts: "true"
+
       - name: Check the PR
         id: gate
         env:
@@ -87,6 +98,17 @@ jobs:
             if [ "$REASON" = judge ]; then grep -qx needs-human <<<"$labels" && stop "labeled needs-human"; fi
             [ -z "$EXPECTED_SHA" ] || [ "$EXPECTED_SHA" = "$head" ] || stop "PR moved from ${EXPECTED_SHA:0:7} to ${head:0:7}; the new head gets its own review"
           fi
+          # Daily Claude budget, for the judge's rounds and suggest runs only: the owner's own
+          # requests (owner-review, manual) always run.
+          # shellcheck source=/dev/null
+          source "$MAIN_SCRIPTS/lib.sh"
+          if { [ "$REASON" = judge ] || [ "$REASON" = suggest ]; } && over_budget; then
+            gh api "repos/$REPO/issues/$PR/labels" -f 'labels[]=needs-human' >/dev/null
+            gh pr comment "$PR" -R "$REPO" --body "**Fix agent not started:** the agent loop used its daily Claude budget (\`AGENT_DAILY_CLAUDE_RUNS\`, default 40 runs in 24 h). Remove \`needs-human\` later to let the judge try again, or fix it yourself.
+
+          [Run]($RUN_LINK)"
+            stop "daily Claude budget used: handed off"
+          fi
           {
             echo "go=true"
             echo "branch=$(jq -r .head.ref <<<"$pr_json")"
@@ -104,16 +126,6 @@ jobs:
           # push with it (github-actions[bot], whose PR runs need approval) instead of the
           # Claude App token, and the code it runs could read it.
           persist-credentials: false
-
-      # Main's helper scripts and output schema, never the PR's: this job holds a write token, and
-      # the Claude App token can push .github/. Remote at main (see the action).
-      - name: Load main's scripts and schema
-        id: prep
-        if: steps.gate.outputs.go == 'true'
-        uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main
-        with:
-          schema: fix
-          scripts: "true"
 
       # Everything the agent sees is prepared here; it has no gh access. Only text by the owner,
       # claude[bot] and github-actions[bot] is included.

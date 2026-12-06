@@ -6,7 +6,8 @@
 #
 # Env: REPO, OWNER, GH_TOKEN, DAYS (default 7), MERGE_TOKEN (optional, for its expiry date).
 # Writes to <out-dir>: window.json, runs.json, prs.json, merged/<n>.diff, merged/<n>.threads.json,
-# needs_human.json, stuck.json, main_ci.json, reverts.txt, audit_issues.json, metrics.json, and
+# needs_human.json, stuck.json, main_ci.json, reverts.txt, audit_issues.json, metrics.json (with an
+# `outcome` block: owner touch, cost per loop merge, reverts and CI-fix PRs), and
 # activity (the word "none" when the loop did nothing in the window).
 # shellcheck disable=SC2016 # jq programs in single quotes
 set -euo pipefail
@@ -139,7 +140,7 @@ jq -n --slurpfile runs "$out/runs.json" --slurpfile prs "$out/prs.json" --slurpf
     merged_by_loop:    ([$p[] | select(.judge_action == "merged")] | length),
     handed_off:        ([$p[] | select(.judge_action == "handed off")] | length),
     prs_with_rounds:   ([$p[] | select(.fix_rounds > 0)] | length),
-    prs_at_round_cap:  ([$p[] | select(.fix_rounds >= 3 or (.author == "dependabot[bot]" and .fix_rounds >= 1 and .judge_action == "handed off"))] | length),
+    prs_at_round_cap:  ([$p[] | select(.fix_rounds >= 3)] | length),
     reviews_missing:   ([$p[] | select(.review_ran == false)] | length),
     agent_run_failures: ([$r[] | select((.workflowName | test("^Agent|Claude CI Fix")) and .conclusion == "failure")] | length),
     main_ci_failures:  ([$main[0][] | select(.conclusion == "failure")] | length),
@@ -149,7 +150,17 @@ jq -n --slurpfile runs "$out/runs.json" --slurpfile prs "$out/prs.json" --slurpf
     claude_cost_usd:   ([$r[] | .cost_usd // 0] | add // 0 | . * 100 | round / 100),
     claude_cost_by_workflow: ($r | group_by(.workflowName) | map({key: .[0].workflowName, value: ([.[] | .cost_usd // 0] | add | . * 100 | round / 100)}) | from_entries),
     merge_token_days_left: $token_days
-  }' > "$out/metrics.json"
+  }
+  # Outcome: is the loop worth it? Owner touch, cost per result, and merges that had to be undone.
+  | ([$p[] | select((.author == "claude[bot]" or .author == "dependabot[bot]") and (.mergedAt // "") >= $since)]) as $merged
+  | ([$merged[] | select(.judge_action == "merged")] | length) as $by_loop
+  | . + { outcome: {
+      bot_prs_merged:          ($merged | length),
+      bot_prs_merged_by_owner: (($merged | length) - $by_loop),
+      cost_per_loop_merge_usd: (if $by_loop > 0 then (.claude_cost_usd / $by_loop * 100 | round / 100) else null end),
+      revert_prs:              ([$p[] | select((.headRefName // "") | startswith("claude/revert-")) | select(.createdAt >= $since)] | length),
+      ci_fix_prs:              ([$p[] | select((.headRefName // "") | startswith("claude/fix-ci-")) | select(.createdAt >= $since)] | length)
+    } }' > "$out/metrics.json"
 
 if [ "$(jq '.issue_agent_runs + .judge_runs + .fix_runs + .ci_fix_runs + .open_needs_human + .stuck_prs' "$out/metrics.json")" -eq 0 ]; then
   echo none > "$out/activity"

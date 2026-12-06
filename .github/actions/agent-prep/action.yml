@@ -36,7 +36,8 @@ runs:
       env:
         SCRIPTS: ${{ inputs.scripts }}
         SCHEMA: ${{ inputs.schema }}
-      run: |
+      # Writes only MAIN_SCRIPTS (a path under RUNNER_TEMP) to GITHUB_ENV.
+      run: | # zizmor: ignore[github-env]
         root="$GITHUB_ACTION_PATH/../.."
         if [ "$SCRIPTS" = true ]; then
           dir="$RUNNER_TEMP/main-scripts"

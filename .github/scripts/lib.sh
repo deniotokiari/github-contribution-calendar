@@ -20,10 +20,51 @@ ci_run_for_sha() {
 }
 
 # Name of the newest review-<attempt> artifact of a CI run (the review job's review.json).
-# Empty if the review never uploaded one.
+# Empty if the review never uploaded one. Any job of the run can upload an artifact with this
+# name, so it proves nothing by itself: check it with review_digest (below) before trusting it.
 latest_review_artifact() {
   gh api "repos/$REPO/actions/runs/$1/artifacts?per_page=100" \
     --jq '[.artifacts[] | select(.name | test("^review-[0-9]+$")) | {name, n: (.name | ltrimstr("review-") | tonumber)}] | max_by(.n) | .name // empty'
+}
+
+# The jobs of a CI run's latest attempt, as [{name, status, conclusion}]. CI status comes from here,
+# not from check runs by name: any token with `checks: write` can create a check run called "build".
+ci_jobs() {
+  gh api "repos/$REPO/actions/runs/$1/jobs?filter=latest&per_page=100" \
+    --jq '[.jobs[] | {name, status, conclusion}]'
+}
+
+# sha256 of a file (Linux runners: sha256sum; macOS: shasum).
+sha256_of() {
+  if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
+}
+
+# The review digest the review job wrote into its summary comment (review-summary.sh):
+# "<head sha> <sha256 of review.json>". Only github-actions[bot] posts it, from the review job, which is
+# the only job of the run with a token that can write comments. Empty if there is none.
+review_digest() {
+  marker_comment "$1" '<!-- claude-pr-review -->' \
+    | jq -r '.body // ""' | sed -n 's/^<!-- review-digest \([0-9a-f]\{40\}\) \([0-9a-f]\{64\}\) -->$/\1 \2/p' | head -n1
+}
+
+# Claude runs (uploaded transcripts, one per run) in the last 24 hours, across all workflows. The
+# daily budget (AGENT_DAILY_CLAUDE_RUNS, see over_budget) counts these.
+claude_runs_24h() {
+  local since
+  since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-24H +%Y-%m-%dT%H:%M:%SZ)
+  gh api "repos/$REPO/actions/artifacts?per_page=100" \
+    --jq "[.artifacts[] | select((.name | startswith(\"claude-transcript-\")) and .created_at >= \"$since\")] | length"
+}
+
+# Exit 0 when the loop's daily Claude budget is used up: AGENT_DAILY_CLAUDE_RUNS (default 40) runs in
+# 24 h. Automated starts (judge rounds, drip dispatches, CI fixes) check it; the owner's own requests
+# don't. Bounds a loop that stays inside every per-PR cap (CI fix → PR → rounds → warnings → CI fix).
+over_budget() {
+  local cap=${AGENT_DAILY_CLAUDE_RUNS:-40} n
+  [[ $cap =~ ^[0-9]+$ ]] || cap=40
+  n=$(claude_runs_24h) || return 1   # can't tell: don't block
+  echo "Claude runs in the last 24 h: $n (budget $cap)" >&2
+  [ "$n" -ge "$cap" ]
 }
 
 # The first comment on an issue/PR by github-actions[bot] whose body starts with a marker, as

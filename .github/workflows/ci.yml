@@ -19,6 +19,14 @@ on:
         required: false
         type: string
         default: ""
+    # Named, not `secrets: inherit`: a caller passes only what the build needs. The review job never
+    # runs on workflow_call (it needs a pull_request event): its Claude token is declared so the
+    # workflow is valid, and release.yml doesn't pass it.
+    secrets:
+      GOOGLE_SERVICES:
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: false
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || inputs.ref || github.ref }}
@@ -85,6 +93,7 @@ jobs:
         if: env.CODE == 'true'
         with:
           ref: ${{ inputs.ref }}
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-android-env
         if: env.CODE == 'true'
@@ -125,6 +134,7 @@ jobs:
         if: env.CODE == 'true'
         with:
           ref: ${{ inputs.ref }}
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-android-env
         if: env.CODE == 'true'
@@ -176,6 +186,7 @@ jobs:
         if: env.CODE == 'true'
         with:
           ref: ${{ inputs.ref }}
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-android-env
         if: env.CODE == 'true'
@@ -219,6 +230,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-android-env
         with:
@@ -252,12 +265,14 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # No id-token: claude-code-action gets this job's read-only-for-code GITHUB_TOKEN (github_token
+    # below) instead of minting a Claude App token that can push. The reviewer only reads; the
+    # workflow's own steps post the threads and the summary.
     permissions:
       contents: read
       pull-requests: write
       issues: write
       actions: read
-      id-token: write
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
@@ -322,6 +337,7 @@ jobs:
         uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
           # The action refuses bot actors unless listed: Claude's PRs, Dependabot's, and review
           # re-runs started by agent-pr-fix.yml (GITHUB_TOKEN).
           allowed_bots: "claude[bot],dependabot[bot],github-actions[bot]"

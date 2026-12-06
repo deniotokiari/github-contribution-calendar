@@ -1,0 +1,69 @@
+name: Agent events
+
+# Small hops that turn the owner's clicks on a PR into a dispatch, so the job with secrets and a write
+# token always runs from main (workflow_dispatch / workflow_run), never from the PR's merge ref. Each job
+# only dispatches (`actions: write`); the dispatched workflow checks the PR again (open, same repo,
+# author, labels). Overview: .github/README.md ("Agent loop").
+#
+# - judge: the owner removed `hold` or `needs-human` from an in-scope PR → agent-judge.yml runs on it
+#   again, so the loop picks it up without a manual `gh workflow run`. Labels removed with GITHUB_TOKEN
+#   (the fix agent clearing needs-human) don't start workflows, so only the owner's own clicks get
+#   here. A High-risk PR is handed off again: remove `needs-human` to retry the loop, merge to accept.
+# - fix: the owner submitted "Request changes" on an in-scope PR → agent-pr-fix.yml with
+#   reason=owner-review (no round, ignores the cap, clears needs-human).
+
+on:
+  pull_request:
+    types: [ unlabeled ]
+  pull_request_review:
+    types: [ submitted ]
+
+permissions: {}
+
+jobs:
+  judge:
+    if: |
+      github.event_name == 'pull_request' &&
+      contains(fromJSON('["comment","fix","merge"]'), vars.AGENT_LOOP_MODE) &&
+      contains(fromJSON('["hold","needs-human"]'), github.event.label.name) &&
+      github.event.sender.login == github.repository_owner &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write   # dispatch agent-judge.yml
+    steps:
+      - name: Run the judge again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          REF: ${{ github.event.repository.default_branch }}
+          LABEL: ${{ github.event.label.name }}
+        run: |
+          gh workflow run agent-judge.yml -R "$REPO" --ref "$REF" -f pr="$PR"
+          echo "Dispatched agent-judge.yml for PR #$PR ($LABEL removed)."
+
+  fix:
+    if: |
+      github.event_name == 'pull_request_review' &&
+      contains(fromJSON('["fix","merge"]'), vars.AGENT_LOOP_MODE) &&
+      github.event.review.state == 'changes_requested' &&
+      github.event.review.user.login == github.repository_owner &&
+      !contains(github.event.review.body, '@claude') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write   # dispatch agent-pr-fix.yml
+    steps:
+      - name: Start the fix agent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          REF: ${{ github.event.repository.default_branch }}
+        run: |
+          gh workflow run agent-pr-fix.yml -R "$REPO" --ref "$REF" -f pr="$PR" -f reason=owner-review
+          echo "Dispatched agent-pr-fix.yml for PR #$PR (owner-review)."

@@ -1,0 +1,11 @@
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 99941c5..eebdf04 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -1,5 +1,5 @@
+ <resources>
+-    <string name="app_name">Commit Grid Widget</string>
++    <string name="app_name">GitHub Contributions Widget</string>
+     <string name="short_about">Home screen widgets showing developer contribution activity as colorful blocks.</string>
+     <string name="features_description">The app allows for both individual and bulk widget refresh, widget customization, and provides multiple daily updates for real-time data.</string>
+     <string name="back_button_description">Back</string>

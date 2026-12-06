@@ -43,6 +43,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: main
+          persist-credentials: false
 
       - name: Pin release commit
         id: resolve
@@ -107,14 +108,17 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       ref: ${{ needs.prepare.outputs.sha }}
-    secrets: inherit
+    secrets:
+      GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES }}
+    # The jobs that run under workflow_call (build, unit-tests, android-test) need no more. ci.yml's
+    # review job also asks for pull-requests/issues write, so the caller must allow them, but it
+    # never runs here (no pull_request event).
     permissions:
       contents: read
       checks: write
       pull-requests: write
       issues: write
       actions: read
-      id-token: write
 
   # Release notes in their own job: Claude reads commits with a read-only token, not in the job that
   # pushes the tag, and runs while CI builds. Never fails the release: an empty `notes` output means
@@ -138,6 +142,7 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.sha }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Find commit range for release notes
         id: range
@@ -199,7 +204,8 @@ jobs:
       VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
       VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
     steps:
-      - uses: actions/checkout@v7
+      # Keeps the token in git config on purpose: this job pushes the release tag.
+      - uses: actions/checkout@v7 # zizmor: ignore[artipacked]
         with:
           ref: ${{ needs.prepare.outputs.sha }}
           fetch-depth: 0
@@ -307,7 +313,7 @@ jobs:
       # Check out the current main, not the release commit: main may have moved during the release.
       # Push with the RELEASE_BUMP_DEPLOY_KEY deploy key: the main ruleset requires CI checks and only
       # deploy keys and admins may bypass it (GITHUB_TOKEN can't). A deploy-key push also triggers CI.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7 # zizmor: ignore[artipacked] (pushes the bump with the deploy key)
         with:
           ref: main
           ssh-key: ${{ secrets.RELEASE_BUMP_DEPLOY_KEY }}
