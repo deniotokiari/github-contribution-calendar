@@ -6,6 +6,7 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,7 +30,7 @@ class ModelsTest {
         val contributions = Contributions.fromLocalModel("#000000,#ffffff,#ff0000")
 
         // Then
-        assertEquals(listOf("#000000", "#ffffff", "#ff0000"), contributions.colors)
+        assertEquals(listOf("#000000", "#ffffff", "#ff0000"), contributions?.colors)
     }
 
     @Test
@@ -41,14 +42,14 @@ class ModelsTest {
         val restored = Contributions.fromLocalModel(empty.toLocalModel())
 
         // Then
-        assertTrue(restored.isEmpty())
+        assertTrue(restored!!.isEmpty())
         assertEquals(emptyList<String>(), restored.colors)
     }
 
-    @Test(expected = NullPointerException::class)
-    fun `given a null model, when Contributions fromLocalModel, then it throws`() {
-        // When
-        Contributions.fromLocalModel(null)
+    @Test
+    fun `given a null model, when Contributions fromLocalModel, then it returns null`() {
+        // Then
+        assertNull(Contributions.fromLocalModel(null))
     }
 
     @Test
@@ -90,22 +91,22 @@ class ModelsTest {
         assertEquals(config, restored)
     }
 
-    @Test(expected = IndexOutOfBoundsException::class)
-    fun `given a model with missing parts, when WidgetConfiguration fromLocalModel, then it throws`() {
-        // When
-        WidgetConfiguration.fromLocalModel("1:120")
+    @Test
+    fun `given a model with missing parts, when WidgetConfiguration fromLocalModel, then it returns null`() {
+        // Then
+        assertNull(WidgetConfiguration.fromLocalModel("1:120"))
     }
 
-    @Test(expected = NumberFormatException::class)
-    fun `given a non-numeric model, when WidgetConfiguration fromLocalModel, then it throws`() {
-        // When
-        WidgetConfiguration.fromLocalModel("a:b:c")
+    @Test
+    fun `given a non-numeric model, when WidgetConfiguration fromLocalModel, then it returns null`() {
+        // Then
+        assertNull(WidgetConfiguration.fromLocalModel("a:b:c"))
     }
 
-    @Test(expected = NullPointerException::class)
-    fun `given a null model, when WidgetConfiguration fromLocalModel, then it throws`() {
-        // When
-        WidgetConfiguration.fromLocalModel(null)
+    @Test
+    fun `given a null model, when WidgetConfiguration fromLocalModel, then it returns null`() {
+        // Then
+        assertNull(WidgetConfiguration.fromLocalModel(null))
     }
 
     @Test

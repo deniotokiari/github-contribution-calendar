@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.flow.first
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -29,7 +30,6 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.background
-import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.fillMaxSize
@@ -50,6 +50,8 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
 import pl.deniotokiari.githubcontributioncalendar.data.repository.BitmapRepository
+import pl.deniotokiari.githubcontributioncalendar.data.repository.ContributionsRepository
+import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetRepository
 import pl.deniotokiari.githubcontributioncalendar.domain.model.WidgetIdentifiers
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RemoveWidgetDataUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RefreshContributionsUseCase
@@ -230,12 +232,26 @@ class AppWidget : GlanceAppWidget(
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Log.d("LOG", "provideGlance for $id")
 
-        provideContent {
-            val username = currentState(key = USER_NAME_KEY)
-            val widgetId = currentState(key = WIDGET_ID_KEY)
-            val config = currentState(key = CONFIG_KEY)?.let(WidgetConfiguration::fromLocalModel)
-            val contributions = currentState(key = COLORS_KEY)?.let(Contributions::fromLocalModel)
+        // The Glance state only holds the widget identity; config and contributions come from the app
+        // DataStores. Every change is followed by `update`, which calls provideGlance again.
+        val prefs = getAppWidgetState<Preferences>(context, id)
+        val username = prefs[USER_NAME_KEY]
+        val widgetId = prefs[WIDGET_ID_KEY]
+        val config: WidgetConfiguration?
+        val contributions: Contributions?
 
+        if (username != null && widgetId != null) {
+            val widgetRepository: WidgetRepository = get()
+            val contributionsRepository: ContributionsRepository = get()
+
+            config = widgetRepository.configuration(UserName(username), WidgetId(widgetId)).first().successOrNull()
+            contributions = contributionsRepository.contributions(UserName(username)).first().successOrNull()
+        } else {
+            config = null
+            contributions = null
+        }
+
+        provideContent {
             if (username != null && widgetId != null && config != null && contributions == null) {
                 // The user is known but the last fetch failed, so there are no colors yet.
                 LoadFailed(userName = username)
@@ -268,8 +284,6 @@ class AppWidget : GlanceAppWidget(
     companion object {
         val USER_NAME_KEY = stringPreferencesKey("username")
         val WIDGET_ID_KEY = intPreferencesKey("widgetId")
-        val CONFIG_KEY = stringPreferencesKey("config")
-        val COLORS_KEY = stringPreferencesKey("colors")
 
         const val DESTINATION_USER = "DESTINATION_USER"
         const val DESTINATION_WIDGET_ID = "DESTINATION_WIDGET_ID"

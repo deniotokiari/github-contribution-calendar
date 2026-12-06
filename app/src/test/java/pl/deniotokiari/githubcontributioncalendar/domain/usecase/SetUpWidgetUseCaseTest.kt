@@ -13,8 +13,7 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 import pl.deniotokiari.githubcontributioncalendar.core.Failed
 import pl.deniotokiari.githubcontributioncalendar.core.Success
-import pl.deniotokiari.githubcontributioncalendar.data.datasource.WidgetConfigurationDataStore
-import pl.deniotokiari.githubcontributioncalendar.data.datasource.WidgetDataSource
+import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetRepository
 import pl.deniotokiari.githubcontributioncalendar.data.model.BlockSize
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
@@ -38,25 +37,23 @@ private fun failedWith(throwable: Throwable) = Failed(DataError(throwable))
 
 class SetUpWidgetUseCaseTest {
 
-    private val widgetDataSource: WidgetDataSource = mockk()
-    private val store: WidgetConfigurationDataStore = mockk()
+    private val store: WidgetRepository = mockk()
     private val contributionsRepository: ContributionsRepository = mockk()
     private val appConfigurationRepository: AppConfigurationRepository = mockk()
-    private val useCase = SetUpWidgetUseCase(widgetDataSource, store, contributionsRepository, appConfigurationRepository)
+    private val useCase = SetUpWidgetUseCase(store, contributionsRepository, appConfigurationRepository)
 
     private val glanceId: GlanceId = mockk()
     private val default = WidgetConfiguration.default()
     private val failure = IllegalStateException("step failed")
 
     init {
-        coEvery { widgetDataSource.getGlanceId(WidgetId(12)) } returns Success(glanceId)
+        coEvery { store.getGlanceId(WidgetId(12)) } returns Success(glanceId)
         every { appConfigurationRepository.getYears() } returns Success(years)
         coEvery { contributionsRepository.updateContributions(octo, years) } returns Success(colors)
         every { store.defaultConfiguration() } returns default
-        coEvery { widgetDataSource.setWidgetData(glanceId, octo, WidgetId(12), default) } returns Success(Unit)
-        coEvery { widgetDataSource.updateContributions(glanceId, colors) } returns Success(Unit)
+        coEvery { store.setWidgetIdentity(glanceId, octo, WidgetId(12)) } returns Success(Unit)
         coEvery { store.addConfiguration(octo, WidgetId(12), default) } returns Success(Unit)
-        coEvery { widgetDataSource.updateWidget(glanceId) } returns Success(Unit)
+        coEvery { store.updateWidget(glanceId) } returns Success(Unit)
     }
 
     @Test
@@ -68,21 +65,20 @@ class SetUpWidgetUseCaseTest {
             // Then
             assertEquals(Success(Unit), result)
             coVerifyOrder {
-                widgetDataSource.getGlanceId(WidgetId(12))
-                widgetDataSource.setWidgetData(glanceId, octo, WidgetId(12), default)
+                store.getGlanceId(WidgetId(12))
+                store.setWidgetIdentity(glanceId, octo, WidgetId(12))
                 store.addConfiguration(octo, WidgetId(12), default)
-                widgetDataSource.updateWidget(glanceId)
+                store.updateWidget(glanceId)
                 appConfigurationRepository.getYears()
                 contributionsRepository.updateContributions(octo, years)
-                widgetDataSource.updateContributions(glanceId, colors)
-                widgetDataSource.updateWidget(glanceId)
+                store.updateWidget(glanceId)
             }
         }
 
     @Test
     fun `given the glance id is not found, when invoked, then nothing is written or fetched and the error is returned`() = runTest {
         // Given
-        coEvery { widgetDataSource.getGlanceId(WidgetId(12)) } returns failedWith(failure)
+        coEvery { store.getGlanceId(WidgetId(12)) } returns failedWith(failure)
 
         // When
         val result = useCase(octoWidget)
@@ -90,7 +86,7 @@ class SetUpWidgetUseCaseTest {
         // Then
         assertSame(failure, (result as Failed).value.throwable)
         verify(exactly = 0) { appConfigurationRepository.getYears() }
-        coVerify(exactly = 0) { widgetDataSource.setWidgetData(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { store.setWidgetIdentity(any(), any(), any()) }
         coVerify(exactly = 0) { contributionsRepository.updateContributions(any(), any()) }
     }
 
@@ -105,7 +101,7 @@ class SetUpWidgetUseCaseTest {
 
             // Then
             assertSame(failure, (result as Failed).value.throwable)
-            coVerify { widgetDataSource.setWidgetData(glanceId, octo, WidgetId(12), default) }
+            coVerify { store.setWidgetIdentity(glanceId, octo, WidgetId(12)) }
             coVerify { store.addConfiguration(octo, WidgetId(12), default) }
             coVerify(exactly = 0) { contributionsRepository.updateContributions(any(), any()) }
         }
@@ -121,17 +117,16 @@ class SetUpWidgetUseCaseTest {
 
             // Then
             assertSame(failure, (result as Failed).value.throwable)
-            coVerify { widgetDataSource.setWidgetData(glanceId, octo, WidgetId(12), default) }
+            coVerify { store.setWidgetIdentity(glanceId, octo, WidgetId(12)) }
             coVerify { store.addConfiguration(octo, WidgetId(12), default) }
-            coVerify(exactly = 1) { widgetDataSource.updateWidget(glanceId) }
-            coVerify(exactly = 0) { widgetDataSource.updateContributions(any(), any()) }
-        }
+            coVerify(exactly = 1) { store.updateWidget(glanceId) }
+            }
 
     @Test
     fun `given the widget state write fails, when invoked, then nothing else is stored, fetched or re-rendered`() =
         runTest {
             // Given
-            coEvery { widgetDataSource.setWidgetData(any(), any(), any(), any(), any()) } returns failedWith(failure)
+            coEvery { store.setWidgetIdentity(any(), any(), any()) } returns failedWith(failure)
 
             // When
             val result = useCase(octoWidget)
@@ -139,7 +134,7 @@ class SetUpWidgetUseCaseTest {
             // Then
             assertSame(failure, (result as Failed).value.throwable)
             coVerify(exactly = 0) { store.addConfiguration(any(), any(), any()) }
-            coVerify(exactly = 0) { widgetDataSource.updateWidget(any()) }
+            coVerify(exactly = 0) { store.updateWidget(any()) }
             coVerify(exactly = 0) { contributionsRepository.updateContributions(any(), any()) }
         }
 
@@ -153,13 +148,13 @@ class SetUpWidgetUseCaseTest {
 
         // Then
         assertSame(failure, (result as Failed).value.throwable)
-        coVerify(exactly = 0) { widgetDataSource.updateWidget(any()) }
+        coVerify(exactly = 0) { store.updateWidget(any()) }
     }
 
     @Test
     fun `given the final re-render fails, when invoked, then the error is returned`() = runTest {
         // Given
-        coEvery { widgetDataSource.updateContributions(glanceId, colors) } returns failedWith(failure)
+        coEvery { store.updateWidget(glanceId) } returnsMany listOf(Success(Unit), failedWith(failure))
 
         // When
         val result = useCase(octoWidget)

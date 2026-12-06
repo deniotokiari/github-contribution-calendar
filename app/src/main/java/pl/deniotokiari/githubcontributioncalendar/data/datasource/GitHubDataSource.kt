@@ -77,7 +77,8 @@ class GitHubLocalDataSource(
                 // Parse entry by entry: one malformed entry must not hide the valid ones.
                 prefs.asMap().mapNotNull { (key, item) ->
                     try {
-                        key.name to Contributions.fromLocalModel(item)
+                        key.name to (Contributions.fromLocalModel(item as? String)
+                            ?: throw Exception("Invalid contributions, key: ${key.name}"))
                     } catch (e: Exception) {
                         logger.error(e)
                         null
@@ -87,7 +88,10 @@ class GitHubLocalDataSource(
         }
 
     fun contributions(userName: UserName): Flow<Result<Contributions, DataError>> = dataStore.data.map {
-        catchingData { Contributions.fromLocalModel(it[stringPreferencesKey(userName.value)]) }
+        catchingData {
+            Contributions.fromLocalModel(it[stringPreferencesKey(userName.value)])
+                ?: throw Exception("No contributions for ${userName.value}")
+        }
     }
 
     suspend fun addContributions(userName: UserName, contributions: Contributions): Result<Unit, DataError> =

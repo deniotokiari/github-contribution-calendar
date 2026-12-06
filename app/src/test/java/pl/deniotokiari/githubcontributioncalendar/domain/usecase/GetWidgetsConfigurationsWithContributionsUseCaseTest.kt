@@ -10,7 +10,7 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 import pl.deniotokiari.githubcontributioncalendar.core.Failed
 import pl.deniotokiari.githubcontributioncalendar.core.Success
-import pl.deniotokiari.githubcontributioncalendar.data.datasource.WidgetConfigurationDataStore
+import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetRepository
 import pl.deniotokiari.githubcontributioncalendar.data.model.BlockSize
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
@@ -30,7 +30,7 @@ private val failure = IllegalStateException("store corrupted")
 
 class GetWidgetsConfigurationsWithContributionsUseCaseTest {
 
-    private val store: WidgetConfigurationDataStore = mockk()
+    private val store: WidgetRepository = mockk()
     private val repository: ContributionsRepository = mockk()
     private val useCase = GetWidgetsConfigurationsWithContributionsUseCase(store, repository)
 

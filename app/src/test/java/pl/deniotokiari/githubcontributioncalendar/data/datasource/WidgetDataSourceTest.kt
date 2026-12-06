@@ -27,12 +27,7 @@ import org.junit.Before
 import org.junit.Test
 import pl.deniotokiari.githubcontributioncalendar.core.Failed
 import pl.deniotokiari.githubcontributioncalendar.core.Success
-import pl.deniotokiari.githubcontributioncalendar.data.model.BlockSize
-import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
-import pl.deniotokiari.githubcontributioncalendar.data.model.Opacity
-import pl.deniotokiari.githubcontributioncalendar.data.model.Padding
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
-import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
 import pl.deniotokiari.githubcontributioncalendar.ui.widget.AppWidget
 
@@ -45,7 +40,6 @@ class WidgetDataSourceTest {
 
     private val firstId: GlanceId = mockk()
     private val secondId: GlanceId = mockk()
-    private val config = WidgetConfiguration(Padding(1), Opacity(120), BlockSize(30))
 
     @Before
     fun setUp() {
@@ -116,18 +110,16 @@ class WidgetDataSourceTest {
     }
 
     @Test
-    fun `given widget data, when setWidgetData, then user, id, config and colors are written to widget state`() =
+    fun `given widget data, when setWidgetIdentity, then only the user and widget id are written to widget state`() =
         runTest {
             // Given
             val state = givenStateUpdatesApplyTo(firstId)
 
             // When
-            val result = dataSource.setWidgetData(
+            val result = dataSource.setWidgetIdentity(
                 glanceId = firstId,
                 userName = UserName("octo"),
                 widgetId = WidgetId(12),
-                widgetConfiguration = config,
-                contributions = Contributions(listOf("#a", "#b")),
             )
 
             // Then
@@ -136,47 +128,19 @@ class WidgetDataSourceTest {
                 preferencesOf(
                     AppWidget.USER_NAME_KEY to "octo",
                     AppWidget.WIDGET_ID_KEY to 12,
-                    AppWidget.CONFIG_KEY to "1:120:30",
-                    AppWidget.COLORS_KEY to "#a,#b",
                 ),
                 state,
             )
         }
 
     @Test
-    fun `given new contributions, when updateContributions, then only the colors key changes`() = runTest {
-        // Given
-        val state = givenStateUpdatesApplyTo(firstId, AppWidget.CONFIG_KEY to "1:120:30", AppWidget.COLORS_KEY to "#a")
-
-        // When
-        val result = dataSource.updateContributions(firstId, Contributions(listOf("#b", "#c")))
-
-        // Then
-        assertEquals(Success(Unit), result)
-        assertEquals(preferencesOf(AppWidget.CONFIG_KEY to "1:120:30", AppWidget.COLORS_KEY to "#b,#c"), state)
-    }
-
-    @Test
-    fun `given a new configuration, when updateConfiguration, then only the config key changes`() = runTest {
-        // Given
-        val state = givenStateUpdatesApplyTo(firstId, AppWidget.CONFIG_KEY to "2:255:40", AppWidget.COLORS_KEY to "#a")
-
-        // When
-        val result = dataSource.updateConfiguration(firstId, config)
-
-        // Then
-        assertEquals(Success(Unit), result)
-        assertEquals(preferencesOf(AppWidget.CONFIG_KEY to "1:120:30", AppWidget.COLORS_KEY to "#a"), state)
-    }
-
-    @Test
-    fun `given the state write fails, when setWidgetData, then the DataError keeps the exception`() = runTest {
+    fun `given the state write fails, when setWidgetIdentity, then the DataError keeps the exception`() = runTest {
         // Given
         val failure = java.io.IOException("disk full")
         coEvery { updateAppWidgetState(context, firstId, any()) } throws failure
 
         // When
-        val result = dataSource.setWidgetData(firstId, UserName("octo"), WidgetId(12), config, Contributions(listOf("#a")))
+        val result = dataSource.setWidgetIdentity(firstId, UserName("octo"), WidgetId(12))
 
         // Then
         assertSame(failure, (result as Failed).value.throwable)

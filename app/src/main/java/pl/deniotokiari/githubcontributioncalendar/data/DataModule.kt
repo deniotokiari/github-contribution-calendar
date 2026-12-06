@@ -19,6 +19,7 @@ import pl.deniotokiari.githubcontributioncalendar.data.repository.AndroidBitmapR
 import pl.deniotokiari.githubcontributioncalendar.data.repository.AppConfigurationRepository
 import pl.deniotokiari.githubcontributioncalendar.data.repository.BitmapRepository
 import pl.deniotokiari.githubcontributioncalendar.data.repository.ContributionsRepository
+import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetRepository
 
 val dataModule = module {
     // dataSource
@@ -36,4 +37,5 @@ val dataModule = module {
     factoryOf(::AppConfigurationRepository)
     factoryOf(::AndroidBitmapRepository) bind BitmapRepository::class
     factoryOf(::ContributionsRepository)
+    factoryOf(::WidgetRepository)
 }

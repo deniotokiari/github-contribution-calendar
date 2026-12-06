@@ -11,13 +11,13 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 import pl.deniotokiari.githubcontributioncalendar.core.Failed
 import pl.deniotokiari.githubcontributioncalendar.core.Success
-import pl.deniotokiari.githubcontributioncalendar.data.datasource.WidgetDataSource
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.Year
 import pl.deniotokiari.githubcontributioncalendar.data.repository.AppConfigurationRepository
 import pl.deniotokiari.githubcontributioncalendar.data.repository.ContributionsRepository
+import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetRepository
 import pl.deniotokiari.githubcontributioncalendar.domain.model.Count
 
 private val octo = UserName("octo")
@@ -30,7 +30,7 @@ private fun failedWith(throwable: Throwable) = Failed(DataError(throwable))
 
 class RefreshContributionsUseCaseTest {
 
-    private val widgetDataSource: WidgetDataSource = mockk()
+    private val widgetDataSource: WidgetRepository = mockk()
     private val appConfigurationRepository: AppConfigurationRepository = mockk()
     private val contributionsRepository: ContributionsRepository = mockk()
     private val useCase = RefreshContributionsUseCase(widgetDataSource, appConfigurationRepository, contributionsRepository)
@@ -55,16 +55,15 @@ class RefreshContributionsUseCaseTest {
             coEvery { widgetDataSource.getUserName(monaId) } returns Success(mona)
             coEvery { contributionsRepository.updateContributions(octo, years) } returns Success(colors)
             coEvery { contributionsRepository.updateContributions(mona, years) } returns Success(noColors)
-            coEvery { widgetDataSource.updateContributions(any(), any()) } returns Success(Unit)
 
             // When
             val result = useCase(null)
 
             // Then
             assertEquals(Success(Count(1)), result)
-            coVerify { widgetDataSource.updateContributions(octoId, colors) }
-            coVerify(exactly = 0) { widgetDataSource.updateContributions(monaId, any()) }
-            coVerify(exactly = 0) { widgetDataSource.updateContributions(brokenId, any()) }
+            coVerify { widgetDataSource.updateWidget(octoId) }
+            coVerify(exactly = 0) { widgetDataSource.updateWidget(monaId) }
+            coVerify(exactly = 0) { widgetDataSource.updateWidget(brokenId) }
             coVerify { widgetDataSource.updateWidget(octoId) }
         }
 
@@ -76,14 +75,13 @@ class RefreshContributionsUseCaseTest {
         coEvery { widgetDataSource.getUserName(monaId) } returns Success(mona)
         coEvery { contributionsRepository.updateContributions(octo, years) } returns failedWith(failure)
         coEvery { contributionsRepository.updateContributions(mona, years) } returns Success(colors)
-        coEvery { widgetDataSource.updateContributions(monaId, colors) } returns Success(Unit)
 
         // When
         val result = useCase(null)
 
         // Then
         assertEquals(Success(Count(1)), result)
-        coVerify(exactly = 0) { widgetDataSource.updateContributions(octoId, any()) }
+        coVerify(exactly = 0) { widgetDataSource.updateWidget(octoId) }
     }
 
     @Test
@@ -160,7 +158,6 @@ class RefreshContributionsUseCaseTest {
         coEvery { widgetDataSource.getAllGlanceIds() } returns Success(listOf(octoId))
         coEvery { widgetDataSource.getUserName(octoId) } returns Success(octo)
         coEvery { contributionsRepository.updateContributions(octo, years) } returns Success(colors)
-        coEvery { widgetDataSource.updateContributions(octoId, colors) } returns Success(Unit)
         coEvery { widgetDataSource.updateWidget(octoId) } returns failedWith(failure)
 
         // When
@@ -179,7 +176,6 @@ class RefreshContributionsUseCaseTest {
         coEvery { widgetDataSource.getUserName(monaId) } returns Success(mona)
         coEvery { widgetDataSource.getUserName(octoId2) } returns Success(octo)
         coEvery { contributionsRepository.updateContributions(any(), years) } returns Success(colors)
-        coEvery { widgetDataSource.updateContributions(any(), any()) } returns Success(Unit)
 
         // When
         val result = useCase(null)
@@ -188,9 +184,9 @@ class RefreshContributionsUseCaseTest {
         assertEquals(Success(Count(3)), result)
         coVerify(exactly = 1) { contributionsRepository.updateContributions(octo, years) }
         coVerify(exactly = 1) { contributionsRepository.updateContributions(mona, years) }
-        coVerify { widgetDataSource.updateContributions(octoId, colors) }
-        coVerify { widgetDataSource.updateContributions(octoId2, colors) }
-        coVerify { widgetDataSource.updateContributions(monaId, colors) }
+        coVerify { widgetDataSource.updateWidget(octoId) }
+        coVerify { widgetDataSource.updateWidget(octoId2) }
+        coVerify { widgetDataSource.updateWidget(monaId) }
     }
 
     @Test
@@ -200,7 +196,6 @@ class RefreshContributionsUseCaseTest {
         coEvery { widgetDataSource.getUserName(octoId) } returns Success(octo)
         coEvery { widgetDataSource.getUserName(monaId) } returns Success(mona)
         coEvery { contributionsRepository.updateContributions(octo, years) } returns Success(colors)
-        coEvery { widgetDataSource.updateContributions(any(), any()) } returns Success(Unit)
 
         // When
         val result = useCase(setOf(octo))

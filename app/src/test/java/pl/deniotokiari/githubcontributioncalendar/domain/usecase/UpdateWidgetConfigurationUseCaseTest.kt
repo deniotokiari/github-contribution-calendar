@@ -12,8 +12,7 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 import pl.deniotokiari.githubcontributioncalendar.core.Failed
 import pl.deniotokiari.githubcontributioncalendar.core.Success
-import pl.deniotokiari.githubcontributioncalendar.data.datasource.WidgetConfigurationDataStore
-import pl.deniotokiari.githubcontributioncalendar.data.datasource.WidgetDataSource
+import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetRepository
 import pl.deniotokiari.githubcontributioncalendar.data.model.BlockSize
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
 import pl.deniotokiari.githubcontributioncalendar.data.model.Opacity
@@ -30,23 +29,21 @@ private fun failedWith(throwable: Throwable) = Failed(DataError(throwable))
 
 class UpdateWidgetConfigurationUseCaseTest {
 
-    private val widgetDataSource: WidgetDataSource = mockk()
-    private val store: WidgetConfigurationDataStore = mockk()
-    private val useCase = UpdateWidgetConfigurationUseCase(widgetDataSource, store)
+    private val store: WidgetRepository = mockk()
+    private val useCase = UpdateWidgetConfigurationUseCase(store)
 
     private val glanceId: GlanceId = mockk()
     private val params = UpdateWidgetConfigurationUseCase.Params(octoWidget, config)
     private val failure = IllegalStateException("step failed")
 
     init {
-        coEvery { widgetDataSource.getGlanceId(WidgetId(12)) } returns Success(glanceId)
-        coEvery { widgetDataSource.updateConfiguration(glanceId, config) } returns Success(Unit)
+        coEvery { store.getGlanceId(WidgetId(12)) } returns Success(glanceId)
         coEvery { store.addConfiguration(octo, WidgetId(12), config) } returns Success(Unit)
-        coEvery { widgetDataSource.updateWidget(glanceId) } returns Success(Unit)
+        coEvery { store.updateWidget(glanceId) } returns Success(Unit)
     }
 
     @Test
-    fun `given every step succeeds, when invoked, then widget state, config store and render are updated in order`() =
+    fun `given every step succeeds, when invoked, then the config store and the render are updated in order`() =
         runTest {
             // When
             val result = useCase(params)
@@ -54,30 +51,15 @@ class UpdateWidgetConfigurationUseCaseTest {
             // Then
             assertEquals(Success(Unit), result)
             coVerifyOrder {
-                widgetDataSource.updateConfiguration(glanceId, config)
                 store.addConfiguration(octo, WidgetId(12), config)
-                widgetDataSource.updateWidget(glanceId)
+                store.updateWidget(glanceId)
             }
         }
 
     @Test
     fun `given the glance id is not found, when invoked, then nothing is written`() = runTest {
         // Given
-        coEvery { widgetDataSource.getGlanceId(WidgetId(12)) } returns failedWith(failure)
-
-        // When
-        val result = useCase(params)
-
-        // Then
-        assertSame(failure, (result as Failed).value.throwable)
-        coVerify(exactly = 0) { widgetDataSource.updateConfiguration(any(), any()) }
-        coVerify(exactly = 0) { store.addConfiguration(any(), any(), any()) }
-    }
-
-    @Test
-    fun `given the widget state write fails, when invoked, then the config store is not written`() = runTest {
-        // Given
-        coEvery { widgetDataSource.updateConfiguration(glanceId, config) } returns failedWith(failure)
+        coEvery { store.getGlanceId(WidgetId(12)) } returns failedWith(failure)
 
         // When
         val result = useCase(params)
@@ -97,7 +79,7 @@ class UpdateWidgetConfigurationUseCaseTest {
 
         // Then
         assertSame(failure, (result as Failed).value.throwable)
-        coVerify(exactly = 0) { widgetDataSource.updateWidget(any()) }
+        coVerify(exactly = 0) { store.updateWidget(any()) }
     }
 }
 

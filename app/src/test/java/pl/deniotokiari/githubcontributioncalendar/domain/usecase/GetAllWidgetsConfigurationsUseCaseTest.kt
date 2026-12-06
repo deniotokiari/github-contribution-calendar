@@ -10,11 +10,12 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 import pl.deniotokiari.githubcontributioncalendar.core.Failed
 import pl.deniotokiari.githubcontributioncalendar.core.Success
-import pl.deniotokiari.githubcontributioncalendar.data.datasource.WidgetConfigurationDataStore
+import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetRepository
 import pl.deniotokiari.githubcontributioncalendar.data.model.BlockSize
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
 import pl.deniotokiari.githubcontributioncalendar.data.model.Opacity
 import pl.deniotokiari.githubcontributioncalendar.data.model.Padding
+import pl.deniotokiari.githubcontributioncalendar.data.model.StoredWidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
@@ -25,19 +26,19 @@ private val failure = IllegalStateException("store corrupted")
 
 class GetAllWidgetsConfigurationsUseCaseTest {
 
-    private val store: WidgetConfigurationDataStore = mockk()
+    private val store: WidgetRepository = mockk()
     private val useCase = GetAllWidgetsConfigurationsUseCase(store)
 
     @Test
-    fun `given stored configurations, when invoked, then each becomes a user, widget id, config triple`() = runTest {
+    fun `given stored configurations, when invoked, then each is returned as a named configuration`() = runTest {
         // Given
-        every { store.allConfigurations() } returns flowOf(Success(listOf((octo to WidgetId(12)) to config)))
+        every { store.allConfigurations() } returns flowOf(Success(listOf(StoredWidgetConfiguration(octo, WidgetId(12), config))))
 
         // When
         val result = useCase(Unit).first()
 
         // Then
-        assertEquals(Success(listOf(Triple(octo, WidgetId(12), config))), result)
+        assertEquals(Success(listOf(StoredWidgetConfiguration(octo, WidgetId(12), config))), result)
     }
 
     @Test

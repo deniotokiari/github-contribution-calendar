@@ -19,6 +19,7 @@ import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 import pl.deniotokiari.githubcontributioncalendar.data.model.BlockSize
 import pl.deniotokiari.githubcontributioncalendar.data.model.Opacity
 import pl.deniotokiari.githubcontributioncalendar.data.model.Padding
+import pl.deniotokiari.githubcontributioncalendar.data.model.StoredWidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
@@ -46,8 +47,8 @@ class WidgetConfigurationDataStoreTest {
             // Then
             assertEquals(
                 setOf(
-                    (UserName("octo") to WidgetId(12)) to config,
-                    (UserName("mona") to WidgetId(7)) to WidgetConfiguration.default(),
+                    StoredWidgetConfiguration(UserName("octo"), WidgetId(12), config),
+                    StoredWidgetConfiguration(UserName("mona"), WidgetId(7), WidgetConfiguration.default()),
                 ),
                 (result as Success).value.toSet(),
             )
@@ -63,7 +64,7 @@ class WidgetConfigurationDataStoreTest {
             val result = store.allConfigurations().first()
 
             // Then
-            assertEquals(listOf((UserName("octo") to WidgetId(12)) to config), (result as Success).value)
+            assertEquals(listOf(StoredWidgetConfiguration(UserName("octo"), WidgetId(12), config)), (result as Success).value)
             verify { logger.error(match { it.message.orEmpty().startsWith("Invalid widget id: abc") }) }
         }
 
@@ -77,7 +78,7 @@ class WidgetConfigurationDataStoreTest {
             val result = store.allConfigurations().first()
 
             // Then
-            assertEquals(listOf((UserName("octo") to WidgetId(12)) to config), (result as Success).value)
+            assertEquals(listOf(StoredWidgetConfiguration(UserName("octo"), WidgetId(12), config)), (result as Success).value)
             verify(exactly = 1) { logger.error(any()) }
         }
 
