@@ -19,23 +19,28 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 private val formatter = DateTimeFormatter.ISO_DATE_TIME
+private const val DAYS_PER_RANGE = 365L
 
 class GitHubRemoteDataSource(
     private val gitHubService: GitHubService,
     private val appConfiguration: AppConfigurationRemoteDataSource
 ) {
+    /**
+     * Rolling windows of 365 days (the API's one-year limit), oldest first. The last one ends at [now]; each
+     * earlier one ends right before the next one starts, so the ranges are contiguous and never overlap.
+     * Timestamps are formatted without an offset, which GitHub reads as UTC.
+     */
     fun getDateRangesFor(
         years: Year,
         now: LocalDateTime = LocalDateTime.now()
     ): Result<List<Pair<LocalDateTime, LocalDateTime>>, DataError> =
         runCatching {
+            val lastFrom = now.minusDays(DAYS_PER_RANGE - 1).with(LocalTime.MIN)
+
             Array<Pair<LocalDateTime, LocalDateTime>>(years.value) {
-                val from = now.plusYears(-(years.value - it - 1).toLong()).withDayOfYear(1).with(LocalTime.MIN)
-                val to = if (it + 1 == years.value) {
-                    now
-                } else {
-                    from.plusYears(1).with(LocalTime.MAX).plusDays(-1)
-                }
+                val age = (years.value - it - 1).toLong()
+                val from = lastFrom.minusDays(DAYS_PER_RANGE * age)
+                val to = if (age == 0L) now else from.plusDays(DAYS_PER_RANGE).minusNanos(1)
 
                 Pair(from, to)
             }

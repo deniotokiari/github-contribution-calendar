@@ -18,6 +18,7 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.Year
 import pl.deniotokiari.githubcontributioncalendar.network.GitHubService
 import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
 
 class GitHubRemoteDataSourceTest {
 
@@ -45,30 +46,32 @@ class GitHubRemoteDataSourceTest {
     }
 
     @Test
-    fun `given one year, when getDateRangesFor, then a single range runs from January 1st to now`() {
+    fun `given one year on January 3rd, when getDateRangesFor, then a single 365-day range ends now`() {
+        // Given
+        val jan3 = LocalDateTime.of(2027, 1, 3, 10, 30)
+
         // When
-        val result = dataSource.getDateRangesFor(Year(1), now)
+        val result = dataSource.getDateRangesFor(Year(1), jan3)
 
         // Then
-        assertEquals(Success(listOf(LocalDateTime.of(2026, 1, 1, 0, 0) to now)), result)
+        assertEquals(Success(listOf(LocalDateTime.of(2026, 1, 4, 0, 0) to jan3)), result)
+        val (from, to) = (result as Success).value.single()
+        assertEquals(365, ChronoUnit.DAYS.between(from.toLocalDate(), to.toLocalDate()) + 1)
     }
 
     @Test
-    fun `given three years, when getDateRangesFor, then one range per calendar year oldest first and the last ends now`() {
+    fun `given two years, when getDateRangesFor, then ranges are contiguous, non-overlapping and the last ends now`() {
         // When
-        val result = dataSource.getDateRangesFor(Year(3), now)
+        val result = dataSource.getDateRangesFor(Year(2), now)
 
         // Then
-        assertEquals(
-            Success(
-                listOf(
-                    LocalDateTime.of(2024, 1, 1, 0, 0) to LocalDateTime.of(2024, 12, 31, 23, 59, 59, 999_999_999),
-                    LocalDateTime.of(2025, 1, 1, 0, 0) to LocalDateTime.of(2025, 12, 31, 23, 59, 59, 999_999_999),
-                    LocalDateTime.of(2026, 1, 1, 0, 0) to now,
-                ),
-            ),
-            result,
-        )
+        val ranges = (result as Success).value
+        assertEquals(2, ranges.size)
+        val (first, second) = ranges
+        assertEquals(LocalDateTime.of(2025, 12, 6, 0, 0), second.first)
+        assertEquals(now, second.second)
+        assertEquals(LocalDateTime.of(2024, 12, 6, 0, 0), first.first)
+        assertEquals(second.first.minusNanos(1), first.second)
     }
 
     @Test
