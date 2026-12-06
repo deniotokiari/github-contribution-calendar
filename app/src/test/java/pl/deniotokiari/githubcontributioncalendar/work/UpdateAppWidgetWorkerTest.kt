@@ -36,12 +36,14 @@ class UpdateAppWidgetWorkerTest {
     private val appAnalytics: AppAnalytics = mockk(relaxed = true)
     private val logger: Logger = mockk(relaxed = true)
 
+    private val parameters = mockk<WorkerParameters>(relaxed = true)
+
     private val worker = UpdateAppWidgetWorker(
         context = mockk(relaxed = true),
         updateAllWidgetsUseCase = updateAllWidgetsUseCase,
         appAnalytics = appAnalytics,
         logger = logger,
-        parameters = mockk<WorkerParameters>(relaxed = true),
+        parameters = parameters,
     )
 
     @Before
@@ -70,19 +72,36 @@ class UpdateAppWidgetWorkerTest {
         }
 
     @Test
-    fun `given the update fails, when the worker runs, then the error is logged, zero tracked and the work still succeeds`() =
+    fun `given the update fails, when the worker runs, then the error is logged, zero tracked and the work is retried`() =
         runTest {
             // Given
             val failure = IllegalStateException("offline")
             coEvery { updateAllWidgetsUseCase(Unit) } returns Failed(DomainError(failure))
+            every { parameters.runAttemptCount } returns 0
+
+            // When
+            val result = worker.doWork()
+
+            // Then
+            assertEquals(ListenableWorker.Result.retry(), result)
+            verify { logger.error(failure) }
+            verify { appAnalytics.trackAllWidgetsUpdate(count = 0, time = any()) }
+        }
+
+    @Test
+    fun `given the update keeps failing, when the attempt cap is reached, then the work succeeds instead of retrying`() =
+        runTest {
+            // Given
+            coEvery { updateAllWidgetsUseCase(Unit) } returns Failed(DomainError(IllegalStateException("offline")))
+            every { parameters.runAttemptCount } returns 2
+            assertEquals(ListenableWorker.Result.retry(), worker.doWork())
+            every { parameters.runAttemptCount } returns 3
 
             // When
             val result = worker.doWork()
 
             // Then
             assertEquals(ListenableWorker.Result.success(), result)
-            verify { logger.error(failure) }
-            verify { appAnalytics.trackAllWidgetsUpdate(count = 0, time = any()) }
         }
 
     @Test

@@ -17,7 +17,9 @@ import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.CircularProgressIndicator
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
@@ -36,6 +38,8 @@ import org.koin.core.component.get
 import org.koin.core.component.inject
 import pl.deniotokiari.githubcontributioncalendar.R
 import pl.deniotokiari.githubcontributioncalendar.analytics.AppAnalytics
+import pl.deniotokiari.githubcontributioncalendar.core.fold
+import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 import pl.deniotokiari.githubcontributioncalendar.core.px
 import pl.deniotokiari.githubcontributioncalendar.core.successOrNull
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
@@ -45,6 +49,7 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
 import pl.deniotokiari.githubcontributioncalendar.data.repository.BitmapRepository
 import pl.deniotokiari.githubcontributioncalendar.domain.model.WidgetIdentifiers
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RemoveWidgetDataUseCase
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.UpdateWidgetContributionUseCase
 import pl.deniotokiari.githubcontributioncalendar.ui.activity.MainActivity
 import kotlin.math.roundToInt
 
@@ -102,6 +107,41 @@ class AppWidget : GlanceAppWidget(
 
     @GlanceComposable
     @Composable
+    private fun TooSmall() {
+        Box(
+            modifier = GlanceModifier.fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = stringResource(id = R.string.widget_error),
+                style = TextDefaults.defaultTextStyle.copy(textAlign = TextAlign.Center)
+            )
+        }
+    }
+
+    @GlanceComposable
+    @Composable
+    private fun LoadFailed(userName: String) {
+        Box(
+            modifier = GlanceModifier.fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .clickable(
+                    actionRunCallback<RetryLoadActionCallback>(
+                        parameters = actionParametersOf(DESTINATION_USER_KEY to userName)
+                    )
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = stringResource(id = R.string.load_failed_retry, userName),
+                style = TextDefaults.defaultTextStyle.copy(textAlign = TextAlign.Center)
+            )
+        }
+    }
+
+    @GlanceComposable
+    @Composable
     private fun Content(
         userName: String,
         widgetId: Int,
@@ -114,14 +154,33 @@ class AppWidget : GlanceAppWidget(
         val size = LocalSize.current
         val width = size.width.value.roundToInt().px
         val height = size.height.value.roundToInt().px
-        val bitmap = bitmapRepository.getBitmap(
+        val hasBlocks = bitmapRepository.getMetaData(
             width = width,
             height = height,
-            colors = colors,
             blockSize = blockSize.value,
-            padding = padding.value,
-            opacity = config.opacity.value
-        ).successOrNull() ?: return
+            colorsSize = colors.size
+        ).successOrNull()?.let { it.blocksCount > 0 } == true
+        val bitmap = if (hasBlocks) {
+            bitmapRepository.getBitmap(
+                width = width,
+                height = height,
+                colors = colors,
+                blockSize = blockSize.value,
+                padding = padding.value,
+                opacity = config.opacity.value
+            ).successOrNull()
+        } else {
+            null
+        }
+
+        if (bitmap == null) {
+            // Data is present (the caller checked), so a retry can't help: the widget is too small
+            // or the bitmap can't be built.
+            TooSmall()
+
+            return
+        }
+
         Image(
             provider = ImageProvider(bitmap),
             contentDescription = "blocks",
@@ -147,7 +206,10 @@ class AppWidget : GlanceAppWidget(
             val config = currentState(key = CONFIG_KEY)?.let(WidgetConfiguration::fromLocalModel)
             val contributions = currentState(key = COLORS_KEY)?.let(Contributions::fromLocalModel)
 
-            if (username != null && widgetId != null && config != null && contributions != null) {
+            if (username != null && widgetId != null && config != null && contributions == null) {
+                // The user is known but the last fetch failed, so there are no colors yet.
+                LoadFailed(userName = username)
+            } else if (username != null && widgetId != null && config != null && contributions != null) {
                 Log.d(
                     "LOG",
                     "provideContent for $username $id colors => ${contributions.colors.size}"
@@ -180,5 +242,18 @@ class AppWidget : GlanceAppWidget(
         const val DESTINATION_WIDGET_ID = "DESTINATION_WIDGET_ID"
         val DESTINATION_USER_KEY = ActionParameters.Key<String>(DESTINATION_USER)
         val DESTINATION_WIDGET_ID_KEY = ActionParameters.Key<Int>(DESTINATION_WIDGET_ID)
+    }
+}
+
+class RetryLoadActionCallback : ActionCallback, KoinComponent {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val userName = parameters[AppWidget.DESTINATION_USER_KEY] ?: return
+        val updateWidgetContributionUseCase: UpdateWidgetContributionUseCase by inject()
+        val logger: Logger by inject()
+
+        updateWidgetContributionUseCase(UserName(userName)).fold(
+            success = {},
+            failed = { error -> logger.error(error.throwable) }
+        )
     }
 }
