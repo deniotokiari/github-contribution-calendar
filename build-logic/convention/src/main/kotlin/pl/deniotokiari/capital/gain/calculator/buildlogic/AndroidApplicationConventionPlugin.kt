@@ -59,6 +59,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
             }
 
             testOptions {
+                // Needs androidTestUtil(orchestrator) and clearPackageData in app/build.gradle.kts.
                 execution = "ANDROIDX_TEST_ORCHESTRATOR"
                 animationsDisabled = true
                 managedDevices {

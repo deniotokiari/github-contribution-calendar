@@ -22,7 +22,7 @@ class SmokeTest {
         compose.onNodeWithText(context.getString(R.string.app_name)).assertIsDisplayed()
     }
 
-    // Second case: proves clearPackageData isolation (fresh install state each test)
+    // Both cases expect a fresh install (real isolation check comes in stage 2)
     @Test
     fun freshInstallShowsAddWidget() {
         compose.onNodeWithText(context.getString(R.string.add_widget)).assertIsDisplayed()

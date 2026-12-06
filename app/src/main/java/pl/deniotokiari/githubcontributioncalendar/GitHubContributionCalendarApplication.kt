@@ -12,8 +12,7 @@ class GitHubContributionCalendarApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 
-        Firebase.crashlytics.isCrashlyticsCollectionEnabled = !BuildConfig.DEBUG
-        Firebase.analytics.setAnalyticsCollectionEnabled(!BuildConfig.DEBUG)
+        setFirebaseCollectionEnabled(!BuildConfig.DEBUG)
 
         startKoin {
             androidContext(this@GitHubContributionCalendarApplication)
@@ -22,4 +21,10 @@ class GitHubContributionCalendarApplication : Application() {
             modules(appModules)
         }
     }
+}
+
+/** Turns Crashlytics and Analytics collection on or off (local flags only, no network). */
+fun setFirebaseCollectionEnabled(enabled: Boolean) {
+    Firebase.crashlytics.isCrashlyticsCollectionEnabled = enabled
+    Firebase.analytics.setAnalyticsCollectionEnabled(enabled)
 }

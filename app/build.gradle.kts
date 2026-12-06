@@ -25,6 +25,7 @@ android {
         versionName = "1.1.1"
 
         testInstrumentationRunner = "pl.deniotokiari.githubcontributioncalendar.testutil.UiTestRunner"
+        // Orchestrator itself is enabled in AndroidApplicationConventionPlugin (testOptions.execution).
         testInstrumentationRunnerArguments["clearPackageData"] = "true"
 
         vectorDrawables {
@@ -75,6 +76,7 @@ dependencies {
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.ui.test.junit4)
     androidTestImplementation(libs.koin.test)
+    // Orchestrator: execution mode is set in AndroidApplicationConventionPlugin; this supplies the util APK.
     androidTestUtil(libs.androidx.test.orchestrator)
 
     implementation(project(":core:misc"))
