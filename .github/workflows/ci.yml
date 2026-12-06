@@ -1,7 +1,7 @@
 name: CI
 
 # Build and unit tests on every PR and on push to main, Android Lint on push to main only;
-# `build` and `unit-tests` are the required checks on main (`lint` isn't). On PRs from this
+# `build`, `unit-tests` and `android-test` are the required checks on main (`lint` isn't). On PRs from this
 # repo, a Claude review runs after both: it posts one summary comment (updated on every
 # push), posts blocking findings as review threads, resolves earlier threads that are fixed,
 # and uploads review.json for agent-judge.yml. Review criteria live in .github/review-guidelines.md.
@@ -154,6 +154,58 @@ jobs:
           path: '**/build/test-results/testDebugUnitTest/TEST-*.xml'
           reporter: java-junit
 
+  # Instrumented UI tests on a Gradle managed device (pixel6Api34, aosp-atd). Docs-only PRs report
+  # success without running it, like `build` and `unit-tests`.
+  android-test:
+    name: android-test
+    needs: changes
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      checks: write
+    env:
+      CODE: ${{ needs.changes.outputs.code != 'false' }}
+    steps:
+      - name: Docs-only change
+        if: env.CODE != 'true'
+        run: echo "::notice::Only docs, design or automation files changed; UI tests skipped."
+
+      - uses: actions/checkout@v7
+        if: env.CODE == 'true'
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: ./.github/actions/setup-android-env
+        if: env.CODE == 'true'
+        with:
+          google-services: ${{ secrets.GOOGLE_SERVICES }}
+          emulator: "true"
+
+      - name: Run UI tests
+        if: env.CODE == 'true'
+        run: ./gradlew ciGroupDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+
+      - name: Upload UI test results
+        uses: actions/upload-artifact@v7
+        if: always() && env.CODE == 'true'
+        with:
+          name: android-test-results
+          path: |
+            **/build/outputs/androidTest-results/
+            **/build/reports/androidTests/
+          retention-days: 7
+
+      # Fork and Dependabot PRs get a read-only token and can't create check runs.
+      - name: Publish UI test report
+        uses: dorny/test-reporter@c543e67913db787671bf80b1d807659310bc767e # v3.3.0
+        if: always() && env.CODE == 'true' && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        with:
+          name: UI test report
+          path: '**/build/outputs/androidTest-results/managedDevice/**/TEST-*.xml'
+          reporter: java-junit
+
   # Android Lint (lintDebug), on push to main only. Not a required check and not an input to the
   # judge: a failing PR lint didn't block the merge anyway, so PRs skip it and save a Gradle job.
   # Lint errors (which fail the job, lint's default) and warnings on main are picked up by
@@ -186,7 +238,7 @@ jobs:
 
   review:
     name: review
-    needs: [ changes, build, unit-tests ]
+    needs: [ changes, build, unit-tests, android-test ]
     # Runs even when CI failed (not when cancelled), so the review can report it. Skipped for
     # drafts, for fork PRs (no secrets there), and for bot PRs other than Claude's own PRs
     # (claude[bot]) and Dependabot's. Its result (review.json artifact) feeds agent-judge.yml.
@@ -277,7 +329,7 @@ jobs:
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ env.PR }}  AUTHOR: ${{ github.event.pull_request.user.login }}
             BASE: ${{ github.event.pull_request.base.sha }}  HEAD: ${{ env.HEAD_SHA }}
-            CI RESULTS: build=${{ needs.build.result }}, unit-tests=${{ needs.unit-tests.result }}${{ needs.changes.outputs.code == 'false' && ' (docs-only change: the Gradle build and tests were skipped, not run)' || '' }}
+            CI RESULTS: build=${{ needs.build.result }}, unit-tests=${{ needs.unit-tests.result }}, android-test=${{ needs.android-test.result }}${{ needs.changes.outputs.code == 'false' && ' (docs-only change: the Gradle build and tests were skipped, not run)' || '' }}
             CI RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
             Review threads on this PR (trusted authors only): ${{ env.REVIEW_DIR }}/threads.json
             Open blocking threads to re-check: ${{ env.REVIEW_DIR }}/tracked.json
