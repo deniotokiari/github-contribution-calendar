@@ -30,3 +30,43 @@ wr_rejected_issue() {
   [ "$2" = false ] || return 0
   if [[ $1 =~ ^claude/issue-([0-9]+)(-|$) ]]; then echo "${BASH_REMATCH[1]}"; fi
 }
+
+# Known weekly-review issues, from <issues.json> (open and closed issues {number, state, state_reason,
+# closed_at, author, labels: [{name}], body}). Only issues authored by github-actions[bot] with a
+# weekly-review-id marker count. Prints [{number, id, kind, finding_ids, open, rejected, closed_at,
+# needs_human}]. rejected = closed as not_planned, or closed while labeled needs-human.
+wr_known() {
+  jq -c '
+    [.[] | select(.author == "github-actions[bot]")
+      | (.body // "") as $b
+      | ([.labels[].name] | index("needs-human") != null) as $nh
+      | ($b | capture("<!-- weekly-review-id: (?<id>[a-z0-9-]+) -->")? // null) as $idm
+      | select($idm != null)
+      | ($b | capture("<!-- weekly-review-kind: (?<k>bundle|held) -->")? // null) as $km
+      | (.state == "closed") as $closed
+      | {number, id: $idm.id, kind: ($km.k // "bundle"),
+         finding_ids: [$b | scan("<!-- weekly-review-finding: ([a-z0-9-]+) -->") | .[0]],
+         open: (.state == "open"),
+         rejected: ($closed and (.state_reason == "not_planned" or $nh)),
+         closed_at, needs_human: $nh}]' "$1"
+}
+
+# Filter a triage result: <triage.json> <known.json (wr_known output)> <slots> <now_iso>. Drops bundles
+# and held_back items whose id or finding_ids match a known item that is open, or rejected within 90
+# days of now; then cuts bundles to <slots> and held_back to 3 (overflow reason "over cap"). Prints the
+# triage JSON with bundles, held_back and dropped [{id, title, reason}]. Order is kept.
+wr_filter_triage() {
+  jq -c --slurpfile known "$2" --argjson slots "$3" --arg now "$4" '
+    ($now | fromdateiso8601) as $n
+    | [$known[0][]
+        | select(.open or (.rejected and .closed_at != null and ($n - (.closed_at | fromdateiso8601)) <= 90 * 86400))
+        | .id, .finding_ids[]] as $block
+    | def hit: ([.id] + (.finding_ids // [])) | any(. as $i | $block | index($i) != null);
+      def gone(r): {id, title, reason: r};
+      def cut($cap): {keep: .[:$cap], over: [.[$cap:][] | gone("over cap")]};
+      (.bundles | map(select(hit | not)) | cut($slots)) as $b
+    | (.held_back | map(select(hit | not)) | cut(3)) as $h
+    | .dropped = ([.bundles[], .held_back[] | select(hit) | gone("already known (open or recently rejected)")]
+                  + $b.over + $h.over)
+    | .bundles = $b.keep | .held_back = $h.keep' "$1"
+}

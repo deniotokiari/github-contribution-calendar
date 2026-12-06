@@ -54,5 +54,75 @@ check "rejected: merged" "" "$(wr_rejected_issue claude/issue-12 true)"
 check "rejected: other branch" "" "$(wr_rejected_issue ci/foo false)"
 check "rejected: multi-digit" 123 "$(wr_rejected_issue claude/issue-123 false)"
 
+# --- wr_known / wr_filter_triage ---
+NOW=2026-12-06T04:00:00Z
+BOT="github-actions[bot]"
+# kissue <number> <state> <state_reason|null> <closed_at|null> <author> <labels,comma> <body>
+kissue() {
+  jq -nc --argjson n "$1" --arg st "$2" --arg sr "$3" --arg ca "$4" --arg au "$5" --arg lb "$6" --arg b "$7" \
+    '{number: $n, state: $st, state_reason: (if $sr == "null" then null else $sr end),
+      closed_at: (if $ca == "null" then null else $ca end), author: $au,
+      labels: ($lb | split(",") | map(select(. != "") | {name: .})), body: $b}'
+}
+BODY=$'<!-- weekly-review-id: b-one -->\n<!-- weekly-review-kind: bundle -->\n<!-- weekly-review-finding: f-a -->\n<!-- weekly-review-finding: f-b -->\ntext'
+jq -s . <(kissue 10 open null null "$BOT" "weekly-review,queued" "$BODY") > "$D/k1.json"
+check "known parses markers" '{"number":10,"id":"b-one","kind":"bundle","finding_ids":["f-a","f-b"],"open":true,"rejected":false,"closed_at":null,"needs_human":false}' "$(wr_known "$D/k1.json" | jq -c '.[0]')"
+jq -s . <(kissue 10 open null null someone "weekly-review" "$BODY") > "$D/k2.json"
+check "foreign-author markers ignored" '[]' "$(wr_known "$D/k2.json" | jq -c .)"
+jq -s . <(kissue 11 open null null "$BOT" "" "no marker here") > "$D/k3.json"
+check "no id marker skipped" '[]' "$(wr_known "$D/k3.json" | jq -c .)"
+jq -s . <(kissue 12 open null null "$BOT" "" $'<!-- weekly-review-id: h-one -->') > "$D/k4.json"
+check "missing kind defaults to bundle" bundle "$(wr_known "$D/k4.json" | jq -r '.[0].kind')"
+jq -s . <(kissue 13 closed completed 2026-12-01T00:00:00Z "$BOT" "" $'<!-- weekly-review-id: x -->') \
+        <(kissue 14 closed not_planned 2026-12-01T00:00:00Z "$BOT" "" $'<!-- weekly-review-id: y -->') \
+        <(kissue 15 closed completed 2026-12-01T00:00:00Z "$BOT" "needs-human" $'<!-- weekly-review-id: z -->\n<!-- weekly-review-kind: held -->') > "$D/k5.json"
+check "rejected: not_planned or needs-human when closed" "false true true" "$(wr_known "$D/k5.json" | jq -r '[.[].rejected] | map(tostring) | join(" ")')"
+check "needs_human flag and held kind" "true held" "$(wr_known "$D/k5.json" | jq -r '.[2] | "\(.needs_human) \(.kind)"')"
+
+# known item <id> <open> <rejected> <closed_at> [finding_id...]
+kitem() {
+  local id=$1 op=$2 rj=$3 ca=$4; shift 4
+  printf '%s\n' "$@" | jq -R . | jq -sc --arg id "$id" --argjson op "$op" --argjson rj "$rj" --arg ca "$ca" \
+    '{number: 1, id: $id, kind: "bundle", finding_ids: map(select(. != "")), open: $op, rejected: $rj,
+      closed_at: (if $ca == "null" then null else $ca end), needs_human: false}'
+}
+# triage <bundle-id>... : triage with those bundles (finding id f-<id>) and no held items
+mktriage() {
+  printf '%s\n' "$@" | jq -R . | jq -sc '{summary_markdown: "s", next_candidates: [],
+    bundles: map({id: ., title: ("T " + .), finding_ids: ["f-" + .]}), held_back: []}'
+}
+ids() { jq -r "[.$1[].id] | join(\" \")"; }
+
+mktriage a b > "$D/t1.json"
+jq -s . <(kitem a true false null) > "$D/n1.json"
+out=$(wr_filter_triage "$D/t1.json" "$D/n1.json" 3 "$NOW")
+check "open id drops bundle" "b" "$(echo "$out" | ids bundles)"
+check "dropped entry has id, title, reason" '{"id":"a","title":"T a","reason":"already known (open or recently rejected)"}' "$(echo "$out" | jq -c '.dropped[0]')"
+check "other triage fields kept" s "$(echo "$out" | jq -r .summary_markdown)"
+
+jq -s . <(kitem old true false null f-b) > "$D/n2.json"
+check "finding-id overlap drops bundle" "a" "$(wr_filter_triage "$D/t1.json" "$D/n2.json" 3 "$NOW" | ids bundles)"
+jq -s . <(kitem a false true 2026-11-06T04:00:00Z) > "$D/n3.json"
+check "rejected 30 days ago drops" "b" "$(wr_filter_triage "$D/t1.json" "$D/n3.json" 3 "$NOW" | ids bundles)"
+jq -s . <(kitem a false true 2026-08-28T04:00:00Z) > "$D/n4.json"
+check "rejected 100 days ago kept" "a b" "$(wr_filter_triage "$D/t1.json" "$D/n4.json" 3 "$NOW" | ids bundles)"
+jq -s . <(kitem a false false 2026-12-01T00:00:00Z) > "$D/n5.json"
+check "completed (closed, not rejected) kept" "a b" "$(wr_filter_triage "$D/t1.json" "$D/n5.json" 3 "$NOW" | ids bundles)"
+
+mktriage a b c d > "$D/t2.json"
+out=$(wr_filter_triage "$D/t2.json" "$D/e.json" 3 "$NOW")
+check "cap 3 keeps first 3" "a b c" "$(echo "$out" | ids bundles)"
+check "cap overflow dropped as over cap" "d over cap" "$(echo "$out" | jq -r '.dropped[0] | "\(.id) \(.reason)"')"
+check "slots below 3 respected" "a" "$(wr_filter_triage "$D/t2.json" "$D/e.json" 1 "$NOW" | ids bundles)"
+check "slots 0 keeps none" "" "$(wr_filter_triage "$D/t2.json" "$D/e.json" 0 "$NOW" | ids bundles)"
+
+jq -nc '{summary_markdown: "s", next_candidates: [], bundles: [],
+  held_back: [{id: "h1", title: "H1"}, {id: "h2", title: "H2", finding_ids: ["f-x"]}, {id: "h3", title: "H3"},
+              {id: "h4", title: "H4"}, {id: "h5", title: "H5"}]}' > "$D/t3.json"
+jq -s . <(kitem h1 true false null) <(kitem q true false null f-x) > "$D/n6.json"
+out=$(wr_filter_triage "$D/t3.json" "$D/n6.json" 3 "$NOW")
+check "held_back deduped and capped at 3" "h3 h4 h5" "$(echo "$out" | ids held_back)"
+check "held_back works without finding_ids" "h3 h4 h5" "$(wr_filter_triage "$D/t3.json" "$D/n6.json" 0 "$NOW" | ids held_back)"
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

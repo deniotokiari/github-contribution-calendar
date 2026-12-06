@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "properties": {
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "severity": { "type": "string", "enum": ["high", "medium", "low"] },
+          "confidence": { "type": "string", "enum": ["high", "medium", "low"] },
+          "files": { "type": "array", "items": { "type": "string" } },
+          "problem": { "type": "string" },
+          "evidence": { "type": "string" },
+          "suggested_fix": { "type": "string" },
+          "effort": { "type": "string", "enum": ["S", "M", "L"] },
+          "agent_fixable": { "type": "boolean" },
+          "not_fixable_reason": { "type": "string" }
+        },
+        "required": ["id", "title", "severity", "confidence", "files", "problem", "evidence", "suggested_fix", "effort", "agent_fixable", "not_fixable_reason"]
+      }
+    }
+  },
+  "required": ["findings"]
+}
