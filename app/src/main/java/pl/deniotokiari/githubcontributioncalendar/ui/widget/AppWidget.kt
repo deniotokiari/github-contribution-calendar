@@ -49,7 +49,7 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
 import pl.deniotokiari.githubcontributioncalendar.data.repository.BitmapRepository
 import pl.deniotokiari.githubcontributioncalendar.domain.model.WidgetIdentifiers
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RemoveWidgetDataUseCase
-import pl.deniotokiari.githubcontributioncalendar.domain.usecase.UpdateWidgetContributionUseCase
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RefreshContributionsUseCase
 import pl.deniotokiari.githubcontributioncalendar.ui.activity.MainActivity
 import kotlin.math.roundToInt
 
@@ -248,10 +248,10 @@ class AppWidget : GlanceAppWidget(
 class RetryLoadActionCallback : ActionCallback, KoinComponent {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val userName = parameters[AppWidget.DESTINATION_USER_KEY] ?: return
-        val updateWidgetContributionUseCase: UpdateWidgetContributionUseCase by inject()
+        val updateWidgetContributionUseCase: RefreshContributionsUseCase by inject()
         val logger: Logger by inject()
 
-        updateWidgetContributionUseCase(UserName(userName)).fold(
+        updateWidgetContributionUseCase(setOf(UserName(userName))).fold(
             success = {},
             failed = { error -> logger.error(error.throwable) }
         )

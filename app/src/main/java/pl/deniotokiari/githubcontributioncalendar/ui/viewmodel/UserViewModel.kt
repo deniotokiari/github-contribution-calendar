@@ -22,7 +22,7 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
 import pl.deniotokiari.githubcontributioncalendar.domain.model.WidgetIdentifiers
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetWidgetsConfigurationsWithContributionsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.UpdateWidgetConfigurationUseCase
-import pl.deniotokiari.githubcontributioncalendar.domain.usecase.UpdateWidgetContributionUseCase
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RefreshContributionsUseCase
 import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 
 class UserViewModel(
@@ -30,7 +30,7 @@ class UserViewModel(
     private val widgetId: Int,
     private val appAnalytics: AppAnalytics,
     private val updateWidgetConfigurationUseCase: UpdateWidgetConfigurationUseCase,
-    private val updateWidgetContributionUseCase: UpdateWidgetContributionUseCase,
+    private val refreshContributionsUseCase: RefreshContributionsUseCase,
     getWidgetsConfigurationsWithContributionsUseCase: GetWidgetsConfigurationsWithContributionsUseCase,
     private val logger: Logger,
     private val dispatchers: AppDispatchers,
@@ -73,7 +73,7 @@ class UserViewModel(
         viewModelScope.launch(dispatchers.background) {
            _uiState.update { it.copy(refreshing = true) }
 
-            updateWidgetContributionUseCase(UserName(user)).mapFailure { logger.error(it.throwable) }
+            refreshContributionsUseCase(setOf(UserName(user))).mapFailure { logger.error(it.throwable) }
 
             appAnalytics.trackUserRefresh(user)
 

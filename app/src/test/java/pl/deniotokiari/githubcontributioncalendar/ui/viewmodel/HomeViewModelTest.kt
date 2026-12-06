@@ -4,6 +4,7 @@ package pl.deniotokiari.githubcontributioncalendar.ui.viewmodel
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -30,7 +31,7 @@ import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetAllContributionsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetAllWidgetsConfigurationsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.ReconcileWidgetsUseCase
-import pl.deniotokiari.githubcontributioncalendar.domain.usecase.UpdateAllWidgetsUseCase
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RefreshContributionsUseCase
 import pl.deniotokiari.githubcontributioncalendar.testutil.MainDispatcherRule
 import pl.deniotokiari.githubcontributioncalendar.ui.viewmodel.HomeViewModel.UiState
 
@@ -41,7 +42,7 @@ class HomeViewModelTest {
 
     private val getAllWidgetsConfigurationsUseCase: GetAllWidgetsConfigurationsUseCase = mockk()
     private val getAllContributionsUseCase: GetAllContributionsUseCase = mockk()
-    private val updateAllWidgetsUseCase: UpdateAllWidgetsUseCase = mockk()
+    private val refreshContributionsUseCase: RefreshContributionsUseCase = mockk()
     private val reconcileWidgetsUseCase: ReconcileWidgetsUseCase = mockk {
         coEvery { this@mockk(Unit) } returns Success(Count(0))
     }
@@ -65,7 +66,7 @@ class HomeViewModelTest {
     private fun createViewModel() = HomeViewModel(
         getAllWidgetsConfigurationsUseCase,
         getAllContributionsUseCase,
-        updateAllWidgetsUseCase,
+        refreshContributionsUseCase,
         reconcileWidgetsUseCase,
         appAnalytics,
         logger,
@@ -270,7 +271,7 @@ class HomeViewModelTest {
             val viewModel = createViewModel()
             advanceUntilIdle()
             var refreshingDuringUpdate = false
-            coEvery { updateAllWidgetsUseCase(Unit) } coAnswers {
+            coEvery { refreshContributionsUseCase(null) } coAnswers {
                 refreshingDuringUpdate = (viewModel.uiState.value as UiState.Content).refreshing
                 Success(Count(3))
             }
@@ -286,12 +287,35 @@ class HomeViewModelTest {
         }
 
     @Test
+    fun `given a refresh is running, when refreshing again, then only one run starts`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // Given
+            givenConfigurations(Triple(octo, WidgetId(12), config))
+            givenContributions(octo to octoColors)
+            coEvery { refreshContributionsUseCase(null) } coAnswers {
+                kotlinx.coroutines.delay(1_000)
+                Success(Count(1))
+            }
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+
+            // When
+            viewModel.refreshUsersContributions()
+            viewModel.refreshUsersContributions()
+            advanceUntilIdle()
+
+            // Then
+            coVerify(exactly = 1) { refreshContributionsUseCase(null) }
+            verify(exactly = 1) { appAnalytics.trackHomeRefresh(any()) }
+        }
+
+    @Test
     fun `given the update fails, when refreshing, then zero is tracked and refreshing ends`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
             givenConfigurations(Triple(octo, WidgetId(12), config))
             givenContributions(octo to octoColors)
-            coEvery { updateAllWidgetsUseCase(Unit) } returns Failed(DomainError(failure))
+            coEvery { refreshContributionsUseCase(null) } returns Failed(DomainError(failure))
             val viewModel = createViewModel()
             advanceUntilIdle()
 
@@ -309,7 +333,7 @@ class HomeViewModelTest {
         // Given
         givenConfigurations()
         givenContributions()
-        coEvery { updateAllWidgetsUseCase(Unit) } returns Success(Count(0))
+        coEvery { refreshContributionsUseCase(null) } returns Success(Count(0))
         val viewModel = createViewModel()
         advanceUntilIdle()
 

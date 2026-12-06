@@ -2,6 +2,7 @@ package pl.deniotokiari.githubcontributioncalendar.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -18,13 +19,13 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetAllContributionsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetAllWidgetsConfigurationsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.ReconcileWidgetsUseCase
-import pl.deniotokiari.githubcontributioncalendar.domain.usecase.UpdateAllWidgetsUseCase
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RefreshContributionsUseCase
 import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 
 class HomeViewModel(
     private val getAllWidgetsConfigurationsUseCase: GetAllWidgetsConfigurationsUseCase,
     private val getAllContributionsUseCase: GetAllContributionsUseCase,
-    private val updateAllWidgetsUseCase: UpdateAllWidgetsUseCase,
+    private val refreshContributionsUseCase: RefreshContributionsUseCase,
     private val reconcileWidgetsUseCase: ReconcileWidgetsUseCase,
     private val appAnalytics: AppAnalytics,
     private val logger: Logger,
@@ -86,13 +87,18 @@ class HomeViewModel(
         }
     }
 
+    private var refreshJob: Job? = null
+
     fun refreshUsersContributions() {
-        viewModelScope.launch(dispatchers.background) {
+        // Ignore a new refresh while one is running.
+        if (refreshJob?.isActive == true) return
+
+        refreshJob = viewModelScope.launch(dispatchers.background) {
             _uiState.update { state ->
                 (state as? UiState.Content)?.copy(refreshing = true) ?: state
             }
 
-            val size = updateAllWidgetsUseCase(Unit).successOrNull()?.value
+            val size = refreshContributionsUseCase(null).successOrNull()?.value
 
             appAnalytics.trackHomeRefresh(size ?: 0)
 
