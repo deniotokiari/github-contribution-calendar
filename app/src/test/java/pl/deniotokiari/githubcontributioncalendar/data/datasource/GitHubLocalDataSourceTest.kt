@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import io.mockk.coEvery
 import io.mockk.mockk
+import io.mockk.verify
+import androidx.datastore.preferences.core.intPreferencesKey
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -14,6 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import pl.deniotokiari.githubcontributioncalendar.core.Failed
 import pl.deniotokiari.githubcontributioncalendar.core.Success
+import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.testutil.givenEditsApplyTo
@@ -22,7 +25,8 @@ import pl.deniotokiari.githubcontributioncalendar.testutil.givenStored
 class GitHubLocalDataSourceTest {
 
     private val dataStore: DataStore<Preferences> = mockk()
-    private val dataSource = GitHubLocalDataSource(dataStore)
+    private val logger: Logger = mockk(relaxed = true)
+    private val dataSource = GitHubLocalDataSource(dataStore, logger)
 
     private val octoKey = stringPreferencesKey("octo")
     private val monaKey = stringPreferencesKey("mona")
@@ -41,6 +45,20 @@ class GitHubLocalDataSourceTest {
             (result as Success).value.toSet(),
         )
     }
+
+    @Test
+    fun `given one malformed entry, when allContributions, then valid entries are returned and the bad one is logged`() =
+        runTest {
+            // Given
+            dataStore.givenStored(preferencesOf(octoKey to "#a,#b", intPreferencesKey("mona") to 5))
+
+            // When
+            val result = dataSource.allContributions().first()
+
+            // Then
+            assertEquals(listOf("octo" to Contributions(listOf("#a", "#b"))), (result as Success).value)
+            verify(exactly = 1) { logger.error(any()) }
+        }
 
     @Test
     fun `given a cached user, when contributions, then the colors are returned`() = runTest {

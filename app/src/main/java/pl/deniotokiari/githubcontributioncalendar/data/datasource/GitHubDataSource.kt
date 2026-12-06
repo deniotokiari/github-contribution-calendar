@@ -7,8 +7,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import pl.deniotokiari.githubcontributioncalendar.core.Result
-import pl.deniotokiari.githubcontributioncalendar.core.asFailed
-import pl.deniotokiari.githubcontributioncalendar.core.success
+import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
+import pl.deniotokiari.githubcontributioncalendar.core.catchingData
+import pl.deniotokiari.githubcontributioncalendar.core.mapSuccess
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
@@ -34,7 +35,7 @@ class GitHubRemoteDataSource(
         years: Year,
         now: LocalDateTime = LocalDateTime.now()
     ): Result<List<Pair<LocalDateTime, LocalDateTime>>, DataError> =
-        runCatching {
+        catchingData {
             val lastFrom = now.minusDays(DAYS_PER_RANGE - 1).with(LocalTime.MIN)
 
             Array<Pair<LocalDateTime, LocalDateTime>>(years.value) {
@@ -44,15 +45,12 @@ class GitHubRemoteDataSource(
 
                 Pair(from, to)
             }
-        }.fold(
-            onSuccess = { it.toList().success() },
-            onFailure = { it.asFailed(::DataError) }
-        )
+        }.mapSuccess { it.toList() }
 
     suspend fun getUserContributions(
         userName: UserName,
         dateRanges: List<Pair<LocalDateTime, LocalDateTime>>
-    ): Result<Contributions, DataError> = runCatching {
+    ): Result<Contributions, DataError> = catchingData {
         // On a fresh install the first fetch may not have landed yet. Never send an unauthenticated request.
         appConfiguration.awaitActivation()
         check(appConfiguration.getGitHubToken().isNotEmpty()) { "GitHub token is not available in Remote Config" }
@@ -66,53 +64,42 @@ class GitHubRemoteDataSource(
 
             result ?: throw Exception("Null response from git hub service $from - $to")
         }.flatten()
-    }.fold(
-        onSuccess = { Contributions(it).success() },
-        onFailure = { it.asFailed(::DataError) }
-    )
+    }.mapSuccess { Contributions(it) }
 }
 
 class GitHubLocalDataSource(
-    private val dataStore: DataStore<Preferences>
+    private val dataStore: DataStore<Preferences>,
+    private val logger: Logger,
 ) {
     fun allContributions(): Flow<Result<List<Pair<String, Contributions>>, DataError>> =
         dataStore.data.map { prefs ->
-            runCatching {
-                prefs.asMap().map { (key, item) ->
-                    val userName = key.name
-                    val contributions = Contributions.fromLocalModel(item)
-
-                    userName to contributions
+            catchingData {
+                // Parse entry by entry: one malformed entry must not hide the valid ones.
+                prefs.asMap().mapNotNull { (key, item) ->
+                    try {
+                        key.name to Contributions.fromLocalModel(item)
+                    } catch (e: Exception) {
+                        logger.error(e)
+                        null
+                    }
                 }
-            }.fold(
-                onSuccess = { it.success() },
-                onFailure = { it.asFailed(::DataError) }
-            )
+            }
         }
 
     fun contributions(userName: UserName): Flow<Result<Contributions, DataError>> = dataStore.data.map {
-        runCatching { Contributions.fromLocalModel(it[stringPreferencesKey(userName.value)]) }.fold(
-            onSuccess = { it.success() },
-            onFailure = { it.asFailed(::DataError) }
-        )
+        catchingData { Contributions.fromLocalModel(it[stringPreferencesKey(userName.value)]) }
     }
 
     suspend fun addContributions(userName: UserName, contributions: Contributions): Result<Unit, DataError> =
-        runCatching {
+        catchingData {
             dataStore.edit {
                 it[stringPreferencesKey(userName.value)] = contributions.toLocalModel()
             }
-        }.fold(
-            onSuccess = { Unit.success() },
-            onFailure = { it.asFailed(::DataError) }
-        )
+        }.mapSuccess { }
 
-    suspend fun removeContributions(userName: UserName): Result<Unit, DataError> = runCatching {
+    suspend fun removeContributions(userName: UserName): Result<Unit, DataError> = catchingData {
         dataStore.edit {
             it.remove(stringPreferencesKey(userName.value))
         }
-    }.fold(
-        onSuccess = { Unit.success() },
-        onFailure = { it.asFailed(::DataError) }
-    )
+    }.mapSuccess { }
 }

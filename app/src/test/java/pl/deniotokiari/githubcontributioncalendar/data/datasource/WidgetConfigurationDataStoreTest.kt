@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import io.mockk.coEvery
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -14,6 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import pl.deniotokiari.githubcontributioncalendar.core.Failed
 import pl.deniotokiari.githubcontributioncalendar.core.Success
+import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 import pl.deniotokiari.githubcontributioncalendar.data.model.BlockSize
 import pl.deniotokiari.githubcontributioncalendar.data.model.Opacity
 import pl.deniotokiari.githubcontributioncalendar.data.model.Padding
@@ -26,7 +28,8 @@ import pl.deniotokiari.githubcontributioncalendar.testutil.givenStored
 class WidgetConfigurationDataStoreTest {
 
     private val dataStore: DataStore<Preferences> = mockk()
-    private val store = WidgetConfigurationDataStore(dataStore)
+    private val logger: Logger = mockk(relaxed = true)
+    private val store = WidgetConfigurationDataStore(dataStore, logger)
 
     private val config = WidgetConfiguration(Padding(1), Opacity(120), BlockSize(30))
     private val octo12 = stringPreferencesKey("octo:12")
@@ -51,16 +54,32 @@ class WidgetConfigurationDataStoreTest {
         }
 
     @Test
-    fun `given a key with a non-numeric widget id, when allConfigurations, then a DataError is returned`() = runTest {
-        // Given
-        dataStore.givenStored(preferencesOf(octo12 to "1:120:30", stringPreferencesKey("mona:abc") to "2:255:40"))
+    fun `given a key with a non-numeric widget id, when allConfigurations, then valid entries are returned and the bad one is logged`() =
+        runTest {
+            // Given
+            dataStore.givenStored(preferencesOf(octo12 to "1:120:30", stringPreferencesKey("mona:abc") to "2:255:40"))
 
-        // When
-        val result = store.allConfigurations().first()
+            // When
+            val result = store.allConfigurations().first()
 
-        // Then
-        assertTrue((result as Failed).value.throwable.message.orEmpty().startsWith("Invalid widget id: abc"))
-    }
+            // Then
+            assertEquals(listOf((UserName("octo") to WidgetId(12)) to config), (result as Success).value)
+            verify { logger.error(match { it.message.orEmpty().startsWith("Invalid widget id: abc") }) }
+        }
+
+    @Test
+    fun `given a malformed value, when allConfigurations, then valid entries are returned and the bad one is logged`() =
+        runTest {
+            // Given
+            dataStore.givenStored(preferencesOf(octo12 to "1:120:30", stringPreferencesKey("mona:7") to "garbage"))
+
+            // When
+            val result = store.allConfigurations().first()
+
+            // Then
+            assertEquals(listOf((UserName("octo") to WidgetId(12)) to config), (result as Success).value)
+            verify(exactly = 1) { logger.error(any()) }
+        }
 
     @Test
     fun `given a stored configuration, when configuration, then it is parsed`() = runTest {

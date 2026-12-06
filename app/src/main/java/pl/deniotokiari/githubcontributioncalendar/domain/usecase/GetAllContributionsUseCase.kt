@@ -11,6 +11,7 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.repository.ContributionsRepository
 import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
+import pl.deniotokiari.githubcontributioncalendar.domain.model.toDomain
 
 class GetAllContributionsUseCase(
     private val contributionsRepository: ContributionsRepository
@@ -29,7 +30,7 @@ class GetAllContributionsUseCase(
                             )
                         }.success()
                     },
-                    failed = { DomainError(it.throwable).failed() },
+                    failed = { it.toDomain().failed() },
                 )
             }
 }

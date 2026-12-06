@@ -9,6 +9,7 @@ import pl.deniotokiari.githubcontributioncalendar.data.datasource.WidgetConfigur
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.WidgetDataSource
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
+import pl.deniotokiari.githubcontributioncalendar.domain.model.toDomain
 import pl.deniotokiari.githubcontributioncalendar.domain.model.WidgetIdentifiers
 
 class UpdateWidgetConfigurationUseCase(
@@ -28,9 +29,7 @@ class UpdateWidgetConfigurationUseCase(
                 ).mapSuccess { id }
             }.flatMap {
                 widgetDataSource.updateWidget(it)
-            }.mapFailure {
-                DomainError(it.throwable)
-            }
+            }.mapFailure { it.toDomain() }
 
     data class Params(
         val widgetIdentifiers: WidgetIdentifiers,

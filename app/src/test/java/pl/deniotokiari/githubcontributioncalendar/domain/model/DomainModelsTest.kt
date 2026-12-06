@@ -7,14 +7,14 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
 class DomainModelsTest {
 
     @Test
-    fun `given a DataError, when fromDataError, then a Failed DomainError keeps the throwable`() {
+    fun `given a DataError, when toDomain, then the DomainError keeps the throwable`() {
         // Given
         val throwable = RuntimeException("boom")
 
         // When
-        val result = fromDataError(DataError(throwable))
+        val result = DataError(throwable).toDomain()
 
         // Then
-        assertSame(throwable, result.value.throwable)
+        assertSame(throwable, result.throwable)
     }
 }

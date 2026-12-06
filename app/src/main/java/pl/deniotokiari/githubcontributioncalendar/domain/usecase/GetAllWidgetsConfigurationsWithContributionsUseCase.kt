@@ -9,6 +9,7 @@ import pl.deniotokiari.githubcontributioncalendar.core.mapFailure
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.WidgetConfigurationDataStore
 import pl.deniotokiari.githubcontributioncalendar.data.repository.ContributionsRepository
 import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
+import pl.deniotokiari.githubcontributioncalendar.domain.model.toDomain
 import pl.deniotokiari.githubcontributioncalendar.domain.model.WidgetConfigurationWithContributions
 
 class GetAllWidgetsConfigurationsWithContributionsUseCase(
@@ -22,8 +23,8 @@ class GetAllWidgetsConfigurationsWithContributionsUseCase(
             contributionsRepository.allContributions()
         ) { configurationsResult, contributionsResult ->
             combineResult(
-                configurationsResult.mapFailure { it.throwable },
-                contributionsResult.mapFailure { it.throwable }) { configurations, contributions ->
+                configurationsResult,
+                contributionsResult) { configurations, contributions ->
                 configurations.mapNotNull { (widgetIdentifiers, configuration) ->
                     val (widgetUserName, widgetId) = widgetIdentifiers
                     val contribution = contributions.firstOrNull { (userName, _) ->
@@ -39,6 +40,6 @@ class GetAllWidgetsConfigurationsWithContributionsUseCase(
                         )
                     }
                 }
-            }.mapFailure { DomainError(it) }
+            }.mapFailure { it.toDomain() }
         }
 }

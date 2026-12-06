@@ -15,6 +15,7 @@ import pl.deniotokiari.githubcontributioncalendar.data.repository.AppConfigurati
 import pl.deniotokiari.githubcontributioncalendar.data.repository.ContributionsRepository
 import pl.deniotokiari.githubcontributioncalendar.domain.model.Count
 import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
+import pl.deniotokiari.githubcontributioncalendar.domain.model.toDomain
 
 class UpdateAllWidgetsUseCase(
     private val widgetDataSource: WidgetDataSource,
@@ -49,6 +50,6 @@ class UpdateAllWidgetsUseCase(
                 val failure = firstFailure
                 if (count == 0 && failure != null) failure else Count(count).success()
             }.flatMap { count -> widgetDataSource.updateAllWidgets().mapSuccess { count } }
-            .mapFailure { DomainError(it.throwable) }
+            .mapFailure { it.toDomain() }
 
 }

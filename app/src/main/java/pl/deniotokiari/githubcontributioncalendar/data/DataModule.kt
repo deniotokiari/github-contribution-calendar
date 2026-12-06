@@ -27,8 +27,8 @@ val dataModule = module {
     }
     factoryOf(::AndroidBitmapDataSource) bind BitmapDataSource::class
     factoryOf(::GitHubRemoteDataSource)
-    factory { GitHubLocalDataSource(get(named(CONTRIBUTION_STORE))) }
-    factory { WidgetConfigurationDataStore(get(named(WIDGET_CONFIGURATION_STORE))) }
+    factory { GitHubLocalDataSource(get(named(CONTRIBUTION_STORE)), get()) }
+    factory { WidgetConfigurationDataStore(get(named(WIDGET_CONFIGURATION_STORE)), get()) }
     factoryOf(::AppWidgetGlanceIdProvider) bind GlanceIdProvider::class
     factoryOf(::WidgetDataSource)
 
