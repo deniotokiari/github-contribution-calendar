@@ -18,6 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import pl.deniotokiari.githubcontributioncalendar.core.Failed
 import pl.deniotokiari.githubcontributioncalendar.core.Success
+import pl.deniotokiari.githubcontributioncalendar.data.datasource.ApolloGitHubRemoteDataSource
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.AppConfigurationRemoteDataSource
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.GitHubRemoteDataSource
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
@@ -162,6 +163,6 @@ class GitHubServiceTest {
                 coEvery { awaitActivation(any()) } returns Unit
                 every { getGitHubToken() } returns "token"
             }
-        return GitHubRemoteDataSource(GitHubService(client), appConfiguration)
+        return ApolloGitHubRemoteDataSource(GitHubService(client), appConfiguration)
     }
 }

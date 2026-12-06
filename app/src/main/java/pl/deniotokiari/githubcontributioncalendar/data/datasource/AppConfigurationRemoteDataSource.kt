@@ -8,9 +8,29 @@ import kotlinx.coroutines.withTimeoutOrNull
 import pl.deniotokiari.githubcontributioncalendar.BuildConfig
 import kotlin.coroutines.resume
 
-class AppConfigurationRemoteDataSource(
+private const val ACTIVATION_TIMEOUT_MS = 10_000L
+
+interface AppConfigurationRemoteDataSource {
+    /**
+     * Waits for the first fetch-and-activate to finish (success or failure), at most [timeoutMs].
+     * If the token is still empty afterwards (e.g. the process started offline), fetches again.
+     */
+    suspend fun awaitActivation(timeoutMs: Long = ACTIVATION_TIMEOUT_MS)
+
+    fun getRepeatInterval(): Long
+
+    fun getSupportEmail(): String
+
+    fun getGitHubToken(): String
+
+    fun getGitHubUrl(): String
+
+    fun getYears(): Int
+}
+
+class FirebaseAppConfigurationRemoteDataSource(
     private val remoteConfig: FirebaseRemoteConfig,
-) {
+) : AppConfigurationRemoteDataSource {
     private val activation = CompletableDeferred<Unit>()
 
     init {
@@ -32,11 +52,7 @@ class AppConfigurationRemoteDataSource(
         remoteConfig.fetchAndActivate().addOnCompleteListener { activation.complete(Unit) }
     }
 
-    /**
-     * Waits for the first fetch-and-activate to finish (success or failure), at most [timeoutMs].
-     * If the token is still empty afterwards (e.g. the process started offline), fetches again.
-     */
-    suspend fun awaitActivation(timeoutMs: Long = ACTIVATION_TIMEOUT_MS) {
+    override suspend fun awaitActivation(timeoutMs: Long) {
         withTimeoutOrNull(timeoutMs) { activation.await() }
         if (getGitHubToken().isEmpty()) {
             withTimeoutOrNull(timeoutMs) {
@@ -50,7 +66,6 @@ class AppConfigurationRemoteDataSource(
     }
 
     private companion object {
-        const val ACTIVATION_TIMEOUT_MS = 10_000L
         const val MIN_FETCH_INTERVAL_SECONDS = 3600L
 
         // No default for github_token: it must not be in the APK.
@@ -62,13 +77,13 @@ class AppConfigurationRemoteDataSource(
             )
     }
 
-    fun getRepeatInterval(): Long = remoteConfig.getLong("repeat_interval")
+    override fun getRepeatInterval(): Long = remoteConfig.getLong("repeat_interval")
 
-    fun getSupportEmail(): String = remoteConfig.getString("support_email")
+    override fun getSupportEmail(): String = remoteConfig.getString("support_email")
 
-    fun getGitHubToken(): String = remoteConfig.getString("github_token")
+    override fun getGitHubToken(): String = remoteConfig.getString("github_token")
 
-    fun getGitHubUrl(): String = remoteConfig.getString("github_url")
+    override fun getGitHubUrl(): String = remoteConfig.getString("github_url")
 
-    fun getYears(): Int = remoteConfig.getLong("years").toInt()
+    override fun getYears(): Int = remoteConfig.getLong("years").toInt()
 }
