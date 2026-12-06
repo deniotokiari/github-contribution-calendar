@@ -11,6 +11,7 @@
 | `agent-pr-fix.yml` | Dispatched by the judge, by `agent-pr-fix-on-review.yml`, or by hand | Agent loop: Claude fixes open review threads, failed CI and conflicts on the PR branch |
 | `agent-judge-on-unlabel.yml` | Owner removes `hold` or `needs-human` from an in-scope PR | Dispatches `agent-judge.yml` for the PR, so the loop picks it up again |
 | `agent-pr-fix-on-review.yml` | Owner submits "Request changes" on an in-scope PR | Dispatches `agent-pr-fix.yml` with `reason=owner-review`, so the fix job runs from main, not the PR's merge ref |
+| `weekly-review.yml` | Saturdays 04:00 UTC, or manual | Weekly project review: five read-only Claude angles and a triage file bundle issues for the agent loop (`weekly-review` + `queued`), held-back issues for the owner and a summary; then runs the drip |
 | `agent-audit.yml` | Mondays 05:00 UTC, or manual | Weekly audit of the agent loop: metrics, a re-review of every PR it merged by itself, anomalies; posts issues labeled `agent-audit` |
 | `claude-fix-ci.yml` | CI finished on `main`, or manual | Failure: an infrastructure-looking failure on attempt 1 is re-run once; otherwise Claude fixes it in a PR or opens an issue. Success with warnings: fixes what it can, opens issues for the rest |
 | `claude.yml` | `@claude` in issues, PR comments, reviews, by someone with write access | Claude answers, investigates or opens a fix PR |
@@ -46,6 +47,9 @@ the PR (or from the agent's edits mid-run):
   is tested with its change (they hold a read-only token);
 - `agent-issue-drip.yml` runs `agent-issue-drip.sh` from main via `agent-prep` (`scripts: "true"`) with no
   checkout, so a PR's edits to the script never run with its write token;
+- `weekly-review.yml`'s `publish` job (`issues: write`) runs `weekly-review-publish.sh` the same way (main's
+  copy, no checkout, no model). Its `angle` and `triage` jobs run Claude with `contents: read` only and
+  pass claude-code-action that read-only `GITHUB_TOKEN`, so no write token is ever minted for them;
 - `GH_TOKEN` is set only on the steps that call `gh`, never on the Claude step: `./gradlew` and
   `git` (aliases) can run any command, so a `--allowedTools` list isn't a sandbox. claude-code-action
   brings its own token for pushing;
@@ -246,6 +250,41 @@ The issues are created with `GITHUB_TOKEN`, so they never start the issue agent;
 one to hand it to the loop. A week with no loop activity posts nothing. The collected data is kept as
 the `agent-audit-data-<attempt>` artifact for 30 days. Run it now: `gh workflow run agent-audit.yml`
 (add `-f days=14` for a longer window).
+
+**Weekly review** (`weekly-review.yml`, Saturdays 04:00 UTC). Runs only while `AGENT_LOOP_MODE` is
+`comment`/`fix`/`merge`. `prepare` (`weekly-review-collect.sh`, no model) counts free slots: `max_bundles`
+(default 3) minus open weekly-review issues without `needs-human`; at 0 the run stops there. Five read-only
+Claude runs then review the app (`app/`, `core/`, `build-logic/`, Gradle files) from one angle each:
+`correctness`, `performance`, `architecture`, `android`, `tests`. A triage run merges duplicates, verifies
+the findings, drops style nits and low confidence, and returns at most `slots` bundles (one agent PR
+each), at most 3 held-back items (work the agent can't do: workflows, brand rule, product decisions,
+console settings, secrets, device checks) and next candidates. A failed angle doesn't stop the run.
+`weekly-review-publish.sh` then files:
+
+- one `[review] …` issue per bundle, labeled `weekly-review` + `queued`; the drip starts the agent on it
+  (the workflow runs it once right away, unless publishing failed: then the daily drip does);
+- one `[review] …` issue per held-back item, labeled `weekly-review` + `needs-human`, assigned to the owner.
+  To hand one to the loop after deciding, remove `needs-human` and add `queued`;
+- a summary issue "Weekly review: <date>" (label `weekly-review-summary`, assigned to the owner) with
+  links, next candidates and missing angles; it closes the previous one. Its hidden commit marker tells
+  the next review what changed since (context only: every review covers the whole project). A week that
+  files nothing posts nothing. An invalid or failed triage posts a summary saying there was no result
+  (listing the missing angles), without the commit marker.
+
+Dedupe: issue bodies carry hidden bundle and finding ids. The triage reuses the ids of known issues,
+and the publisher drops anything whose id or finding ids match an open issue or one rejected (closed as
+not planned, or closed while labeled `needs-human`) in the last 90 days, and duplicates within one
+triage. Re-running publish is safe (it re-checks existing issues). Owner controls:
+
+- Reject a bundle or held-back item: close it as not planned (closing its agent PR unmerged does the same).
+- Pause: add `hold` to a queued issue, or set the loop mode to `off` (the review then doesn't run).
+- Re-queue: reopen it if closed, then add `queued`.
+- Run now: `gh workflow run weekly-review.yml -f dry_run=true` prints what it would file (no issues, no
+  drip); then `gh workflow run weekly-review.yml [-f max_bundles=3]`.
+
+Artifacts (30 days): `weekly-review-input` (collected state), `weekly-review-angle-<angle>`,
+`weekly-review-triage`; transcripts `claude-transcript-weekly-review-<angle>-<attempt>` and
+`claude-transcript-weekly-review-triage-<attempt>`.
 
 **Safety.** The repo is public, so only text by the owner, `claude[bot]` and `github-actions[bot]`
 reaches an agent or the review; Dependabot release notes are marked untrusted. The judge runs from

@@ -1,0 +1,62 @@
+{
+  "type": "object",
+  "properties": {
+    "summary_markdown": { "type": "string" },
+    "bundles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "angles": { "type": "array", "items": { "type": "string" } },
+          "expected_risk": { "type": "string", "enum": ["Low", "Medium", "High"] },
+          "why": { "type": "string" },
+          "finding_ids": { "type": "array", "items": { "type": "string" } },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "files": { "type": "array", "items": { "type": "string" } },
+                "problem": { "type": "string" },
+                "suggested_fix": { "type": "string" }
+              },
+              "required": ["files", "problem", "suggested_fix"]
+            }
+          },
+          "acceptance": { "type": "string" },
+          "out_of_scope": { "type": "string" }
+        },
+        "required": ["id", "title", "angles", "expected_risk", "why", "finding_ids", "findings", "acceptance", "out_of_scope"]
+      }
+    },
+    "held_back": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "reason": { "type": "string" },
+          "files": { "type": "array", "items": { "type": "string" } },
+          "what_the_owner_must_decide": { "type": "string" },
+          "finding_ids": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["id", "title", "reason", "files", "what_the_owner_must_decide", "finding_ids"]
+      }
+    },
+    "next_candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string" },
+          "why": { "type": "string" }
+        },
+        "required": ["title", "why"]
+      }
+    }
+  },
+  "required": ["summary_markdown", "bundles", "held_back", "next_candidates"]
+}
