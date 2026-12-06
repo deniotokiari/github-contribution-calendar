@@ -18,7 +18,7 @@ inputs:
     required: false
     default: "false"
   schema:
-    description: Schema name in .github/schemas/ without .json (review, issue, fix, audit); empty for none
+    description: Schema name in .github/schemas/ without .json (review, issue, fix, audit, weekly-review-angle, weekly-review-triage); empty for none
     required: false
     default: ""
 

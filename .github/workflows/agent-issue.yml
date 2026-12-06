@@ -1,7 +1,9 @@
 name: Agent issue
 
 # Agent loop, step 1: turn an issue into a fix PR. Starts when the owner opens an issue, or when
-# the owner adds the `auto-fix` label to any issue (outsiders' and bots' issues need that).
+# the owner adds the `auto-fix` label to any issue (outsiders' and bots' issues need that). Also
+# runs on dispatch (`gh workflow run agent-issue.yml -f issue=N`, from agent-issue-drip.yml) for the
+# weekly review's bundle issues: the gate checks who may be run that way.
 # The PR then goes through CI → review → agent-judge.yml. Overview: .github/README.md ("Agent loop").
 #
 # Re-run after a decline: remove `needs-human` and `auto-fix`, then add `auto-fix` again.
@@ -9,6 +11,12 @@ name: Agent issue
 on:
   issues:
     types: [ opened, labeled ]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number (the gate checks that the issue may be run this way)
+        required: true
+        type: string
 
 permissions: {}
 
@@ -16,13 +24,14 @@ jobs:
   issue:
     if: |
       contains(fromJSON('["comment","fix","merge"]'), vars.AGENT_LOOP_MODE) &&
-      ((github.event.action == 'opened' && github.event.issue.user.login == github.repository_owner) ||
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.action == 'opened' && github.event.issue.user.login == github.repository_owner) ||
        (github.event.action == 'labeled' && github.event.label.name == 'auto-fix' && github.event.sender.login == github.repository_owner))
     # An issue opened with `auto-fix` already set fires both events. The second run queues behind the
     # first and stops at the check below (open PR or needs-human), not here. Job level, so runs for
     # other labels (skipped by `if`) don't join the group and cancel a pending run.
     concurrency:
-      group: agent-issue-${{ github.event.issue.number }}
+      group: agent-issue-${{ inputs.issue || github.event.issue.number }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -36,7 +45,7 @@ jobs:
     env:
       REPO: ${{ github.repository }}
       OWNER: ${{ github.repository_owner }}
-      ISSUE: ${{ github.event.issue.number }}
+      ISSUE: ${{ inputs.issue || github.event.issue.number }}
       RUN_LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       MAX_OPEN_AGENT_PRS: 3
     steps:
@@ -48,8 +57,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           stop() { echo "Skipping: $*"; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          dispatch=false
+          [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && dispatch=true
+          # The dispatch input is free text: digits only, before it reaches any API call.
+          if [ "$dispatch" = true ] && ! [[ $ISSUE =~ ^[0-9]+$ ]]; then
+            echo "::error::dispatch: issue input is not a number"
+            exit 1
+          fi
           issue=$(gh api "repos/$REPO/issues/$ISSUE")
           [ "$(jq -r .state <<<"$issue")" = open ] || stop "issue is closed"
+          # Dispatch (the drip): a weekly-review bundle (filed by the bot), the owner's issue or an
+          # `auto-fix` one. Anything else is not run, whoever dispatched it.
+          if [ "$dispatch" = true ]; then
+            jq -e --arg owner "$OWNER" '
+              (.user.login == "github-actions[bot]" and (.labels | any(.name == "weekly-review")))
+              or .user.login == $owner
+              or (.labels | any(.name == "auto-fix"))' <<<"$issue" >/dev/null \
+              || stop "dispatch: issue not eligible"
+          fi
           jq -e '.labels | any(.name == "needs-human")' <<<"$issue" >/dev/null && stop "labeled needs-human"
           jq -e '((.title // "") + (.body // "")) | contains("@claude")' <<<"$issue" >/dev/null && stop "@claude: claude.yml handles it"
           open_prs=$(gh pr list -R "$REPO" --state open --limit 100 --json number,headRefName,labels)
@@ -57,6 +82,11 @@ jobs:
             && stop "a PR for this issue is already open"
           agent_prs=$(jq '[.[] | select(.labels | any(.name == "agent"))] | length' <<<"$open_prs")
           if [ "$agent_prs" -ge "$MAX_OPEN_AGENT_PRS" ]; then
+            if [ "$dispatch" = true ]; then
+              # The drip hands it out again when a slot is free: no comment, just back in the queue.
+              gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=queued' >/dev/null
+              stop "too many open agent PRs (dispatch: re-queued)"
+            fi
             gh issue comment "$ISSUE" -R "$REPO" --body "Queued: $agent_prs agent PRs are open (limit $MAX_OPEN_AGENT_PRS). Remove and re-add \`auto-fix\` when one is merged."
             stop "too many open agent PRs"
           fi

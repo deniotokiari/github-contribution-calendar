@@ -25,7 +25,10 @@ if [ -n "${EVENT_HEAD_REF:-}" ]; then
   n=$(wr_rejected_issue "$EVENT_HEAD_REF" "${EVENT_MERGED:-false}")
   if [ -n "$n" ]; then
     labels=$(gh issue view "$n" -R "$REPO" --json state,labels \
-      --jq 'if .state == "OPEN" then [.labels[].name] | join(",") else "" end' || true)
+      --jq 'if .state == "OPEN" then [.labels[].name] | join(",") else "" end') || {
+      echo "::warning::could not look up #$n: not closing it"
+      labels=""
+    }
     if [[ ",$labels," == *,weekly-review,* ]]; then
       act gh issue close "$n" -R "$REPO" --reason "not planned" \
         --comment "Rejected: the agent PR (\`$EVENT_HEAD_REF\`) was closed without merging. Reopen this issue and add \`queued\` to retry."
@@ -60,8 +63,15 @@ gh issue list -R "$REPO" --label weekly-review --state open -L 100 --json number
 picks=$(wr_drip_pick "$free" "$issues")
 [ -n "$picks" ] || { echo "nothing to dispatch"; exit 0; }
 
+failed=0
 while IFS= read -r n; do
   act gh issue edit "$n" -R "$REPO" --remove-label queued
-  act gh workflow run agent-issue.yml -R "$REPO" -f issue="$n"
-  echo "dispatched #$n"
+  if act gh workflow run agent-issue.yml -R "$REPO" -f issue="$n"; then
+    echo "dispatched #$n"
+  else
+    echo "::warning::dispatch of #$n failed: queued again"
+    act gh issue edit "$n" -R "$REPO" --add-label queued || echo "::warning::could not re-add queued to #$n"
+    failed=1
+  fi
 done <<<"$picks"
+exit "$failed"

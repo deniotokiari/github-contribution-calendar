@@ -5,7 +5,8 @@
 | Workflow | Trigger | What it does |
 |---|---|---|
 | `ci.yml` (**CI**) | PRs, push to `main`, called by `release.yml` | `build` (`assembleDebug`), `unit-tests` (`testDebugUnitTest`) and `lint` (`lintDebug`, not required, skipped in release calls) in parallel; on PRs from this repo, a `review` job runs Claude after build and tests |
-| `agent-issue.yml` | Owner opens an issue, or adds `auto-fix` | Agent loop: Claude turns the issue into a fix PR, or declines with `needs-human` |
+| `agent-issue.yml` | Owner opens an issue, or adds `auto-fix`; or dispatched (by the drip) | Agent loop: Claude turns the issue into a fix PR, or declines with `needs-human` |
+| `agent-issue-drip.yml` | Daily 06:00 UTC, an agent PR closed, or manual | Agent loop: dispatches `agent-issue.yml` for queued weekly-review bundle issues while agent slots are free; closes a bundle as not planned when its agent PR was closed unmerged |
 | `agent-judge.yml` | CI finished on a PR, or manual | Agent loop: merges the PR, starts a fix round, or hands it to the owner (rules, no model) |
 | `agent-pr-fix.yml` | Dispatched by the judge, by `agent-pr-fix-on-review.yml`, or by hand | Agent loop: Claude fixes open review threads, failed CI and conflicts on the PR branch |
 | `agent-judge-on-unlabel.yml` | Owner removes `hold` or `needs-human` from an in-scope PR | Dispatches `agent-judge.yml` for the PR, so the loop picks it up again |
@@ -183,12 +184,27 @@ with its decision and the facts behind it.
 
 A hand-off adds `needs-human` to the PR and its "Fixes #n" issue, assigns the owner and says why.
 
+**Weekly-review bundles and the drip.** `agent-issue.yml` also runs on dispatch
+(`gh workflow run agent-issue.yml -f issue=<n>`). The gate accepts a dispatched issue only if it is a
+`weekly-review` issue filed by `github-actions[bot]`, the owner's, or labeled `auto-fix`; otherwise
+it stops. The weekly review files bundles labeled `weekly-review` and `queued` instead of
+starting the agent on all of them. `agent-issue-drip.yml` (daily, when an agent PR closes, or
+manual) dispatches the oldest queued bundles into the free slots: 3 minus open `agent` PRs minus
+active (queued or in progress) `agent-issue.yml` runs. It removes `queued` first. If the agent
+loop is full when the dispatched run starts, the gate puts `queued` back (no comment). Needs
+`AGENT_LOOP_MODE` other than `off`. When a bundle's agent PR is closed without merging, the drip
+closes the issue as not planned; a PR closed by `GITHUB_TOKEN` fires no event, so that case isn't
+auto-rejected. Re-queue a bundle (or reopen a rejected one): add `queued`.
+
 **Labels** (create them once with `.github/scripts/create-labels.sh`):
 
 | Label | Meaning |
 |---|---|
 | `auto-fix` | Owner approves an issue for the agent (needed for issues not opened by the owner) |
 | `agent` | PR opened by the issue agent (at most 3 open; further issues get a "queued" comment) |
+| `weekly-review` | Issue filed by the weekly project review (a bundle for the agent) |
+| `weekly-review-summary` | The weekly review's summary issue |
+| `queued` | Weekly-review bundle waiting for a free agent slot; the drip removes it on dispatch |
 | `fix-round-1` … `fix-round-3` | Fix rounds done on the PR |
 | `needs-human` | The loop stopped; the owner must act |
 | `hold` | Owner's stop switch for one PR |
