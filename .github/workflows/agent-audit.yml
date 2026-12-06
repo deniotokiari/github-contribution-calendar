@@ -90,7 +90,7 @@ jobs:
 
             Data files in DATA (the numbers in metrics.json are authoritative: don't recount):
             - window.json, metrics.json
-            - runs.json: every run of the agent workflows, CI and Claude CI Fix (workflow, event,
+            - runs.json: every run of the agent workflows and CI (workflow, event,
               conclusion, duration_s, cost_usd, turns, url)
             - prs.json: in-scope PRs updated in the window, with the judge's last decision
               (judge_action, judge_text), the review's risk and open findings, fix rounds
@@ -109,8 +109,8 @@ jobs:
             2. Look for anomalies in how the loop behaved: failed or unusually long agent runs;
                PRs that needed 2+ fix rounds or hit the cap, and why; hand-offs and whether
                they were avoidable; PRs without a review result; stuck PRs; needs-human items
-               open for more than 3 days; CI failures on main after a loop merge; reverts;
-               Claude CI Fix runs that changed nothing (wasted cost); cost outliers; a
+               open for more than 3 days; CI failures on main after a loop merge (nothing fixes
+               main by itself: each one is a `high` finding); reverts; cost outliers; a
                MERGE_TOKEN expiring within 30 days; anything that looks like a bug in the loop's
                workflows or scripts under .github/ (read them when the data points there).
             3. Return:

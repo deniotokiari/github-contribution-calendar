@@ -8,7 +8,7 @@
 #   REPO, OWNER        owner/name and the owner's login
 #   GH_TOKEN           GITHUB_TOKEN: reads, labels, comments, dispatch, rerun
 #   MERGE_TOKEN        the owner's fine-grained PAT: merge and update-branch only (events from it
-#                      start workflows, so CI and claude-fix-ci still run on main)
+#                      start workflows, so CI still runs on main)
 #   MODE               AGENT_LOOP_MODE: off | comment | fix | merge
 #   FORCE              "true": re-decide even if this review result was already acted on
 #   MERGE_CAP          max auto-merges per 24 h (default 4)
@@ -145,7 +145,7 @@ run_json=$(ci_run_for_sha "$head")
 run_id=$(jq -r .id <<<"$run_json")
 run_attempt=$(jq -r .run_attempt <<<"$run_json")
 jobs=$(ci_jobs "$run_id")
-if [ "$(jq '[.[] | select(.name == "build" or .name == "unit-tests" or .name == "android-test") | select(.status == "completed")] | length' <<<"$jobs")" -lt 3 ]; then
+if [ "$(jq '[.[] | select(.name == "build" or .name == "unit-tests" or .name == "android-test" or .name == "lint") | select(.status == "completed")] | length' <<<"$jobs")" -lt 4 ]; then
   log "CI not finished on ${head:0:7}"; exit 0
 fi
 [ "$(jq -r .status <<<"$run_json")" = completed ] || { log "CI run $run_id still running"; exit 0; }
@@ -153,9 +153,10 @@ job_conclusion() { jq -r --arg n "$1" 'map(select(.name == $n))[0].conclusion //
 build=$(job_conclusion build)
 tests=$(job_conclusion unit-tests)
 ui_tests=$(job_conclusion android-test)
+lint=$(job_conclusion lint)
 review_job=$(job_conclusion review)
 ci_ok=false
-[ "$build" = success ] && [ "$tests" = success ] && [ "$ui_tests" = success ] && ci_ok=true
+[ "$build" = success ] && [ "$tests" = success ] && [ "$ui_tests" = success ] && [ "$lint" = success ] && ci_ok=true
 
 # ---------------------------------------------------------------- facts: review result
 # Fail closed: no valid review for this exact head means no merge, no round, no label.
@@ -275,7 +276,7 @@ done
 behind=$(gh api "repos/$REPO/compare/$base...$head" --jq .behind_by)
 
 facts=$(
-  printf -- '- CI: build **%s**, unit-tests **%s**, android-test **%s**\n' "$build" "$tests" "$ui_tests"
+  printf -- '- CI: build **%s**, unit-tests **%s**, android-test **%s**, lint **%s**\n' "$build" "$tests" "$ui_tests" "$lint"
   printf -- '- Open blocking findings: **%s**\n' "$open"
   jq -r '.[] | "  - \(.severity // "owner") `\(.path):\(.line // "file")` \(.body | sub("^\\s*\\*\\*[^*]+\\*\\*\\s*"; "") | split("\n")[0] | .[0:140])"' "$WORK/open.json"
   jq -r '.[] | "  - \(.severity) `\(.path):\(.line // "file")` \(.body | split("\n")[0] | .[0:140])"' "$WORK/unposted.json"

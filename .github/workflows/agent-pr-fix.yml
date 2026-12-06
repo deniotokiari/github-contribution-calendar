@@ -157,7 +157,7 @@ jobs:
              new files unless there is no other way, and don't reformat. Skip merge conflicts
              (report them in `reason`).
           4. If you changed Kotlin or Gradle files, verify with
-             `./gradlew assembleDebug testDebugUnitTest`. Don't run git commands that change
+             `./gradlew assembleDebug testDebugUnitTest lintDebug`. Don't run git commands that change
              anything; `git diff` to check your edits is fine.
           If a missing UI test can't be expressed as a suggestion on lines the PR changed (new
           files aren't possible in suggest mode), report that finding as not_changed with that reason.
@@ -168,7 +168,7 @@ jobs:
           MODE
           else
             cat > "$dir/mode.md" <<'MODE'
-          3. Verify: `./gradlew assembleDebug testDebugUnitTest`. Both must pass.
+          3. Verify: `./gradlew assembleDebug testDebugUnitTest lintDebug`. All must pass.
              If you changed anything under `app/src/main/java/**/ui/` or `app/src/androidTest/`,
              also run
              `./gradlew ciGroupDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect`;
@@ -203,7 +203,7 @@ jobs:
           } > "$dir/owner.md"
 
           gh api "repos/$REPO/commits/$HEAD/check-runs?filter=latest&per_page=100" \
-            --jq '.check_runs[] | select(.name == "build" or .name == "unit-tests" or .name == "android-test") | "\(.name): \(.conclusion // .status)"' > "$dir/ci.txt"
+            --jq '.check_runs[] | select(.name == "build" or .name == "unit-tests" or .name == "android-test" or .name == "lint") | "\(.name): \(.conclusion // .status)"' > "$dir/ci.txt"
           : > "$dir/failed.log"
           if grep -qvE ': success$' "$dir/ci.txt" && [ -n "$RUN_ID" ]; then
             gh run view "$RUN_ID" --log-failed | tail -c 200000 > "$dir/failed.log" || true

@@ -22,7 +22,8 @@ base() {
   echo '{"jobs": [{"name": "build", "status": "completed", "conclusion": "success"},
     {"name": "unit-tests", "status": "completed", "conclusion": "success"},
     {"name": "android-test", "status": "completed", "conclusion": "success"},
-    {"name": "review", "status": "completed", "conclusion": "success"}]}' > "$F/jobs.json"
+    {"name": "review", "status": "completed", "conclusion": "success"},
+    {"name": "lint", "status": "completed", "conclusion": "success"}]}' > "$F/jobs.json"
   echo '{"workflow_runs": [{"id": 100, "run_attempt": 1, "status": "completed", "html_url": "u"}]}' > "$F/runs.json"
   echo '{"artifacts": [{"name": "review-1"}]}' > "$F/artifacts.json"
   jq -n --arg h "$HEAD" --argjson p "$PR" \
@@ -117,6 +118,12 @@ base; set_fx jobs.json '.jobs[2].status = "in_progress" | .jobs[2].conclusion = 
       expect "android-test still running: wait" merge 'CI not finished'
 base; set_fx jobs.json '.jobs |= map(select(.name != "android-test"))'
       expect "android-test missing: wait" merge 'CI not finished'
+base; set_fx jobs.json '.jobs[4].conclusion = "failure"'
+      expect "lint failed: fix round" merge 'decision: fix round started$'
+base; set_fx jobs.json '.jobs[4].status = "in_progress" | .jobs[4].conclusion = null'
+      expect "lint still running: wait" merge 'CI not finished'
+base; set_fx jobs.json '.jobs |= map(select(.name != "lint"))'
+      expect "lint missing: wait" merge 'CI not finished'
 
 # The review result must come from the review job: job succeeded and digest in its comment matches.
 base; set_fx jobs.json '.jobs[3].conclusion = "failure"'

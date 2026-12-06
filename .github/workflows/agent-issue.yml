@@ -173,7 +173,7 @@ jobs:
                A change to UI behavior under `ui/` (not `ui/viewmodel/`, `ui/theme/`) needs a new
                or updated instrumented test in `app/src/androidTest/` (helpers: `ScenarioSeeder`,
                `ComposeTestHelpers`, `renderWidget`).
-            3. Verify: `./gradlew assembleDebug testDebugUnitTest`. Both must pass.
+            3. Verify: `./gradlew assembleDebug testDebugUnitTest lintDebug`. All must pass.
                If you changed anything under `app/src/main/java/**/ui/` or
                `app/src/androidTest/`, also run
                `./gradlew ciGroupDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect`;

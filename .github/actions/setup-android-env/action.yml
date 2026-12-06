@@ -80,7 +80,7 @@ runs:
     # Cache all three: AGP installs the emulator only together with a missing system image, so a
     # restored image without the emulator fails setup ("Cannot query the value of this property").
     # Only a push to main saves it (main's CI fills the cache). PRs, agent jobs (agent-issue,
-    # agent-pr-fix, claude-fix-ci run agent-written Gradle code) and the release job only restore
+    # agent-pr-fix run agent-written Gradle code) and the release job only restore
     # it, so that code can't plant an entry other runs would trust. The key hashes the convention
     # plugin that declares the device, so changing the device refreshes the cache; bump the version
     # prefix when the cached paths change.

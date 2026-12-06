@@ -77,8 +77,7 @@ marker_comment() {
 }
 
 # Does a failed-job log (stdin) look like infrastructure (network, downloads, runner, emulator) rather
-# than the code? Used by the judge and claude-fix-ci.yml to re-run failed jobs once before spending a
-# fix round or a Claude call. Exit status 0 = flaky.
+# than the code? Used by the judge to re-run failed jobs once before spending a fix round. Exit status 0 = flaky.
 # The emulator patterns are the Gradle Managed Device setup errors from AGP's AvdSnapshotHandler
 # (EmulatorStartFailedException, snapshot setup) and adb's "device offline". A failing UI test
 # (AssertionError, "There were failing tests") matches none of them.

@@ -10,20 +10,13 @@ rules:
         "gradle/*": ref-pin
         "deniotokiari/github-contribution-calendar/*": any
         "*": hash-pin
-  # workflow_run (judge, CI fix) and issue_comment (@claude) are the point of those workflows. Each
+  # workflow_run (judge) and issue_comment (@claude) are the point of those workflows. Each
   # gates on event, author and repository, and none checks out or runs PR code with its write token
   # (README, "What runs from main").
   dangerous-triggers:
     ignore:
       - agent-judge.yml
-      - claude-fix-ci.yml
       - claude.yml
-  # claude-fix-ci.yml writes constants, paths and numbers to GITHUB_ENV (MODE=…, CI_DIR=…), plus the
-  # reverted PR's title with newlines removed (a PR by the owner or claude[bot], used only in a
-  # prompt). agent-prep/action.yml has an inline ignore: it writes only a path.
-  github-env:
-    ignore:
-      - claude-fix-ci.yml
   # Style only: suggests a newer `uses:` syntax for local reusable workflows and actions.
   self-repository:
     disable: true

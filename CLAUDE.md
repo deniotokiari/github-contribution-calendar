@@ -18,7 +18,7 @@ The build requires two untracked files:
 
 ## CI and automation
 
-CI (`ci.yml`) runs `build` (`assembleDebug`), `unit-tests` (`testDebugUnitTest`) and `android-test` (`ciGroupDebugAndroidTest` on a managed emulator) on every PR and push to `main`; all three must pass. A Claude review then comments on the PR, and the agent loop may merge it without the owner. For a change, that means:
+CI (`ci.yml`) runs `build` (`assembleDebug`), `unit-tests` (`testDebugUnitTest`), `android-test` (`ciGroupDebugAndroidTest` on a managed emulator) and `lint` (`lintDebug`) on every PR and push to `main`; all four must pass. Nothing fixes a red `main` automatically. A Claude review then comments on the PR, and the agent loop may merge it without the owner. For a change, that means:
 
 - Never edit `.github/workflows/` from an agent run (the token can't push there). Anything under `.github/` or in this file is High risk and goes to the owner.
 - Never put a secret into `BuildConfig` or resources. No build input is secret (the GitHub token comes from Remote Config at runtime), which is why CI can share its build cache.
@@ -39,7 +39,7 @@ How it works (workflows, the agent loop and its judge, tokens and the threat mod
 ./gradlew ciGroupDebugAndroidTest       # same suite via the `ci` device group (what CI will run)
 ```
 
-`./gradlew ktlintCheck` checks formatting (rules in `.editorconfig`), `./gradlew ktlintFormat` fixes it. There is no ktlint step in CI yet (agents can't edit `.github/workflows/`). Android lint: `./gradlew lintDebug`.
+`./gradlew ktlintCheck` checks formatting (rules in `.editorconfig`), `./gradlew ktlintFormat` fixes it. There is no ktlint step in CI yet (agents can't edit `.github/workflows/`). Android lint: `./gradlew lintDebug` (a required CI check: run it before pushing).
 
 ## Build logic
 
