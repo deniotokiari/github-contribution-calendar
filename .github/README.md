@@ -4,7 +4,7 @@
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `ci.yml` (**CI**) | PRs, push to `main`, called by `release.yml` | `build` (`assembleDebug`), `unit-tests` (`testDebugUnitTest`) and `lint` (`lintDebug`, not required, skipped in release calls) in parallel; on PRs from this repo, a `review` job runs Claude after build and tests |
+| `ci.yml` (**CI**) | PRs, push to `main`, called by `release.yml` | `build` (`assembleDebug`), `unit-tests` (`testDebugUnitTest`) in parallel, plus `lint` (`lintDebug`) on push to `main` only (not required; claude-fix-ci.yml fixes what it finds); on PRs from this repo, a `review` job runs Claude after build and tests |
 | `agent-issue.yml` | Owner opens an issue, or adds `auto-fix` | Agent loop: Claude turns the issue into a fix PR, or declines with `needs-human` |
 | `agent-judge.yml` | CI finished on a PR, or manual | Agent loop: merges the PR, starts a fix round, or hands it to the owner (rules, no model) |
 | `agent-pr-fix.yml` | Dispatched by the judge, by `agent-pr-fix-on-review.yml`, or by hand | Agent loop: Claude fixes open review threads, failed CI and conflicts on the PR branch |

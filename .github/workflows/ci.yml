@@ -1,10 +1,10 @@
 name: CI
 
-# Build, unit tests and Android Lint on every PR and on push to main; `build` and `unit-tests`
-# are the required checks on main (`lint` isn't). On PRs from this repo, a Claude review runs
-# after both: it posts one summary comment (updated on every push), posts blocking
-# findings as review threads, resolves earlier threads that are fixed, and uploads
-# review.json for agent-judge.yml. Review criteria live in .github/review-guidelines.md.
+# Build and unit tests on every PR and on push to main, Android Lint on push to main only;
+# `build` and `unit-tests` are the required checks on main (`lint` isn't). On PRs from this
+# repo, a Claude review runs after both: it posts one summary comment (updated on every
+# push), posts blocking findings as review threads, resolves earlier threads that are fixed,
+# and uploads review.json for agent-judge.yml. Review criteria live in .github/review-guidelines.md.
 # release.yml calls this workflow with `ref` to gate a release.
 
 on:
@@ -154,40 +154,30 @@ jobs:
           path: '**/build/test-results/testDebugUnitTest/TEST-*.xml'
           reporter: java-junit
 
-  # Android Lint (lintDebug). Not a required check and not an input to the judge: it reports, and
-  # claude-fix-ci.yml picks up lint warnings in main's log. Errors fail the job (lint's default).
-  # Skipped when release.yml calls this workflow (inputs.ref set): a non-required check mustn't block
-  # a release, and main's push CI already linted the commit.
+  # Android Lint (lintDebug), on push to main only. Not a required check and not an input to the
+  # judge: a failing PR lint didn't block the merge anyway, so PRs skip it and save a Gradle job.
+  # Lint errors (which fail the job, lint's default) and warnings on main are picked up by
+  # claude-fix-ci.yml, which opens a fix PR. Also skipped when release.yml calls this workflow
+  # (github.event_name is then the caller's workflow_dispatch): main's push CI already linted the
+  # commit. Pushes to main always need Gradle, so this job doesn't wait for `changes`.
   lint:
     name: lint
-    needs: changes
-    if: ${{ !cancelled() && inputs.ref == '' }}
+    if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      CODE: ${{ needs.changes.outputs.code != 'false' }}
     steps:
-      - name: Docs-only change
-        if: env.CODE != 'true'
-        run: echo "::notice::Only docs, design or automation files changed; Android Lint skipped."
-
       - uses: actions/checkout@v7
-        if: env.CODE == 'true'
-        with:
-          ref: ${{ inputs.ref }}
 
       - uses: ./.github/actions/setup-android-env
-        if: env.CODE == 'true'
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
 
       - name: Android Lint
-        if: env.CODE == 'true'
         run: ./gradlew lintDebug
 
       - name: Upload lint report
         uses: actions/upload-artifact@v7
-        if: always() && env.CODE == 'true'
+        if: always()
         with:
           name: lint-report
           path: |
