@@ -11,12 +11,17 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.ProgressBar
+import android.widget.RemoteViews
 import android.widget.TextView
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.glance.ExperimentalGlanceApi
 import androidx.glance.appwidget.AppWidgetId
 import androidx.glance.appwidget.compose
+import androidx.glance.appwidget.runComposition
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import pl.deniotokiari.githubcontributioncalendar.ui.widget.AppWidget
 
 /** A widget rendered through Glance and inflated into real views. */
@@ -68,9 +73,33 @@ suspend fun renderWidget(
     val instrumentation = InstrumentationRegistry.getInstrumentation()
     val context = instrumentation.targetContext.withNightMode(night)
     val remoteViews = AppWidget().compose(context, AppWidgetId(widgetId), size = size)
+
+    return inflate(context, remoteViews)
+}
+
+/**
+ * Like [renderWidget], but keeps the Glance session open: emits the first composition, then one
+ * rendering per recomposition (what the host sees after `update` while a session is alive).
+ */
+@OptIn(ExperimentalGlanceApi::class)
+fun renderWidgetSession(
+    widgetId: Int,
+    size: DpSize = DpSize(300.dp, 150.dp),
+): Flow<RenderedWidget> {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    return AppWidget()
+        .runComposition(context, AppWidgetId(widgetId), sizes = listOf(size))
+        .map { inflate(context, it) }
+}
+
+private fun inflate(
+    context: Context,
+    remoteViews: RemoteViews,
+): RenderedWidget {
     lateinit var root: View
 
-    instrumentation.runOnMainSync {
+    InstrumentationRegistry.getInstrumentation().runOnMainSync {
         val parent = FrameLayout(context)
         root = remoteViews.apply(context, parent)
         parent.addView(root)

@@ -6,6 +6,9 @@ import android.content.Context
 import android.content.res.Configuration
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -30,13 +33,14 @@ import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.color.ColorProvider
+import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import org.koin.core.component.inject
@@ -46,7 +50,6 @@ import pl.deniotokiari.githubcontributioncalendar.core.fold
 import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 import pl.deniotokiari.githubcontributioncalendar.core.px
 import pl.deniotokiari.githubcontributioncalendar.core.successOrNull
-import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
@@ -264,49 +267,73 @@ class AppWidget :
         context: Context,
         id: GlanceId,
     ) {
-        // The Glance state only holds the widget identity; config and contributions come from the app
-        // DataStores. Every change is followed by `update`, which calls provideGlance again.
-        val prefs = getAppWidgetState<Preferences>(context, id)
-        val username = prefs[USER_NAME_KEY]
-        val widgetId = prefs[WIDGET_ID_KEY]
-        val config: WidgetConfiguration?
-        val contributions: Contributions?
-
-        if (username != null && widgetId != null) {
-            val widgetRepository: WidgetRepository = get()
-            val contributionsRepository: ContributionsRepository = get()
-
-            config = widgetRepository.configuration(UserName(username), WidgetId(widgetId)).first().successOrNull()
-            contributions = contributionsRepository.contributions(UserName(username)).first().successOrNull()
-        } else {
-            config = null
-            contributions = null
-        }
-
+        // Glance keeps a session alive after provideGlance, and `update` then only recomposes it without
+        // calling provideGlance again. So the identity, config and contributions are read inside the
+        // composition (state and Flows), never captured here.
         provideContent {
-            if (username != null && widgetId != null && config != null && contributions == null) {
-                // The user is known but the last fetch failed, so there are no colors yet.
-                LoadFailed(userName = username)
-            } else if (username != null && widgetId != null && config != null && contributions != null) {
-                if (contributions.colors.isEmpty()) {
-                    Empty(userName = username)
-                } else {
-                    Content(
-                        userName = username,
-                        widgetId = widgetId,
-                        config = config,
-                        colors = ContributionPalette.forTheme(contributions.asIntColors(), context.isNightMode()),
-                        bitmapRepository = get(),
-                    )
-                }
-            } else if (username == null) {
+            val prefs = currentState<Preferences>()
+            val username = prefs[USER_NAME_KEY]
+            val widgetId = prefs[WIDGET_ID_KEY]
+
+            if (username == null) {
                 // Not configured yet (e.g. the configuration activity start was blocked).
                 SetUp(context = context, glanceId = id)
-            } else {
+            } else if (widgetId == null) {
                 Loading()
+            } else {
+                Configured(context = context, username = username, widgetId = widgetId)
             }
         }
     }
+
+    @GlanceComposable
+    @Composable
+    private fun Configured(
+        context: Context,
+        username: String,
+        widgetId: Int,
+    ) {
+        val widgetRepository: WidgetRepository = get()
+        val contributionsRepository: ContributionsRepository = get()
+        val configFlow =
+            remember(username, widgetId) {
+                widgetRepository
+                    .configuration(UserName(username), WidgetId(widgetId))
+                    .map { Loaded(it.successOrNull()) }
+            }
+        val contributionsFlow =
+            remember(username) {
+                contributionsRepository
+                    .contributions(UserName(username))
+                    .map { Loaded(it.successOrNull()) }
+            }
+        // null until the first DataStore read; a Loaded then holds the value or null when it's missing.
+        val loadedConfig by configFlow.collectAsState(initial = null)
+        val loadedContributions by contributionsFlow.collectAsState(initial = null)
+        val config = loadedConfig?.value
+        val contributions = loadedContributions?.value
+
+        if (loadedContributions == null || config == null) {
+            Loading()
+        } else if (contributions == null) {
+            // The user is known but the last fetch failed, so there are no colors yet.
+            LoadFailed(userName = username)
+        } else if (contributions.colors.isEmpty()) {
+            Empty(userName = username)
+        } else {
+            Content(
+                userName = username,
+                widgetId = widgetId,
+                config = config,
+                colors = ContributionPalette.forTheme(contributions.asIntColors(), context.isNightMode()),
+                bitmapRepository = get(),
+            )
+        }
+    }
+
+    private class Loaded<T>(
+        val value: T?,
+    )
 
     companion object {
         val USER_NAME_KEY = stringPreferencesKey("username")
