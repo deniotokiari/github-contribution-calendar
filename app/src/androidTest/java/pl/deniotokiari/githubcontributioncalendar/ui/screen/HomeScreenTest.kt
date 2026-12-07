@@ -1,7 +1,10 @@
 package pl.deniotokiari.githubcontributioncalendar.ui.screen
 
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -12,6 +15,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -75,11 +79,54 @@ class HomeScreenTest {
         compose.onNodeWithText(str(R.string.opacity)).assertIsDisplayed()
     }
 
+    private fun waitForGrid() {
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose
+                .onAllNodesWithContentDescription(str(R.string.blocks_description))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+    }
+
     @Test
     fun emptyHomeShowsAddWidget() {
         launch()
         compose.waitForText(str(R.string.add_widget))
         compose.onNodeWithText(str(R.string.add_widget)).assertIsDisplayed()
+    }
+
+    @Test
+    fun emptyHomeAddWidgetIsAButton() {
+        launch()
+        compose.waitForText(str(R.string.add_widget))
+        compose.onNodeWithText(str(R.string.add_widget)).assertHasClickAction()
+    }
+
+    @Test
+    fun usernameLabelSitsAboveItsGrid() {
+        seedUserWithData()
+        launch()
+        waitForUserOnHome(Fixtures.USER_WITH_DATA)
+        waitForGrid()
+        val label = compose.onNodeWithText(Fixtures.USER_WITH_DATA, useUnmergedTree = true).getBoundsInRoot()
+        val grid =
+            compose
+                .onNodeWithContentDescription(
+                    str(R.string.blocks_description),
+                    useUnmergedTree = true,
+                ).getBoundsInRoot()
+        assertTrue("label bottom ${label.bottom} must be above grid top ${grid.top}", label.bottom <= grid.top)
+    }
+
+    @Test
+    fun tappingTheGridOpensUserScreen() {
+        seedUserWithData()
+        launch()
+        waitForUserOnHome(Fixtures.USER_WITH_DATA)
+        waitForGrid()
+        compose.onNodeWithContentDescription(str(R.string.blocks_description)).performClick()
+        compose.waitForText(str(R.string.block_size))
+        assertUserScreenShown()
     }
 
     @Test

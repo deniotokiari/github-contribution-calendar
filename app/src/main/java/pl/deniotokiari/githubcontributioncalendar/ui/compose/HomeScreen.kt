@@ -6,27 +6,34 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -38,16 +45,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import org.koin.compose.viewmodel.koinViewModel
 import pl.deniotokiari.githubcontributioncalendar.R
 import pl.deniotokiari.githubcontributioncalendar.core.LocalNavController
 import pl.deniotokiari.githubcontributioncalendar.ui.navigation.AboutRoute
 import pl.deniotokiari.githubcontributioncalendar.ui.navigation.UserRoute
 import pl.deniotokiari.githubcontributioncalendar.ui.navigation.safeNavigate
+import pl.deniotokiari.githubcontributioncalendar.ui.theme.AppTheme
 import pl.deniotokiari.githubcontributioncalendar.ui.viewmodel.HomeViewModel
 import pl.deniotokiari.githubcontributioncalendar.ui.viewmodel.HomeViewModel.UiState.Empty.items
 import pl.deniotokiari.githubcontributioncalendar.ui.widget.AppWidgetReceiver
@@ -74,13 +80,21 @@ fun HomeScreen() {
 
 @Composable
 private fun HomeEmpty(onAddWidgetClick: () -> Unit) =
-    TextButton(
+    Button(
         onClick = { onAddWidgetClick() },
+        shape = MaterialTheme.shapes.small,
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = AppTheme.colors.primaryButton,
+                contentColor = AppTheme.colors.onPrimaryButton,
+            ),
     ) {
         Icon(
             imageVector = Icons.Filled.Add,
             contentDescription = stringResource(id = R.string.add_widget_button_description),
         )
+
+        Spacer(modifier = Modifier.width(8.dp))
 
         Text(text = stringResource(id = R.string.add_widget))
     }
@@ -113,7 +127,12 @@ private fun HomeItems(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues(),
+            contentPadding =
+                WindowInsets.safeDrawing
+                    .only(WindowInsetsSides.Bottom)
+                    .add(WindowInsets(top = 16.dp))
+                    .asPaddingValues(),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             items(items, key = { it.widgetId }) { (userName, widgetId, config, _) ->
                 val colors =
@@ -121,28 +140,26 @@ private fun HomeItems(
                         contributionsByWidget.getValue(widgetId).asIntColors()
                     }
 
-                ContributionWidget(
-                    user = userName,
-                    colors = colors,
-                    config = config,
-                    onClicked = {
-                        onWidgetClick(userName, widgetId)
-                    },
-                    content = {
-                        Box(
-                            modifier = Modifier.background(MaterialTheme.colorScheme.background),
-                        ) {
-                            Text(
-                                text = userName,
-                                style =
-                                    TextStyle(
-                                        fontSize = 18.sp,
-                                    ),
-                                modifier = Modifier.padding(4.dp),
-                            )
-                        }
-                    },
-                )
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onWidgetClick(userName, widgetId) },
+                ) {
+                    Text(
+                        text = userName,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    ContributionWidget(
+                        user = userName,
+                        colors = colors,
+                        config = config,
+                    )
+                }
             }
         }
     }
