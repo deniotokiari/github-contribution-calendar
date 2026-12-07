@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.GitHubContributionCalendar" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.GitHubContributionCalendar" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
 
+    <!-- The Compose surface draws the dialog (color, 6dp corners, shadow), so the window is transparent. -->
     <style name="Theme.GitHubContributionCalendarWidgetConfiguration" parent="android:Theme.Material.Light.Dialog.NoActionBar">
         <item name="android:windowMinWidthMinor">90%</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
     </style>
 </resources>

@@ -89,7 +89,9 @@ class AppWidgetConfigurationActivity :
                     Modifier
                         .wrapContentHeight()
                         .fillMaxWidth(),
-                color = MaterialTheme.colorScheme.background,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = MaterialTheme.shapes.small,
+                shadowElevation = 2.dp,
             ) {
                 var username by remember { mutableStateOf("") }
 
@@ -104,7 +106,7 @@ class AppWidgetConfigurationActivity :
                     modifier =
                         Modifier
                             .safeDrawingPadding()
-                            .padding(8.dp),
+                            .padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     OutlinedTextField(
@@ -118,7 +120,8 @@ class AppWidgetConfigurationActivity :
                     Row(
                         modifier =
                             Modifier
-                                .fillMaxWidth(),
+                                .fillMaxWidth()
+                                .padding(top = 16.dp),
                         horizontalArrangement = Arrangement.End,
                     ) {
                         var okEnabled by remember { mutableStateOf(true) }
