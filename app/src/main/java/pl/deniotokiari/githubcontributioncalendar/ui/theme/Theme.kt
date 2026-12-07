@@ -1,58 +1,123 @@
 package pl.deniotokiari.githubcontributioncalendar.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
-private val DarkColorScheme =
-    darkColorScheme(
-        primary = Purple80,
-        secondary = PurpleGrey80,
-        tertiary = Pink80,
-    )
-
-private val LightColorScheme =
+// Accent is Material's primary: sliders, focus, spinners and text buttons use it.
+// The green primary button and contribution levels live in [AppColors].
+internal val LightColorScheme =
     lightColorScheme(
-        primary = Purple40,
-        secondary = PurpleGrey40,
-        tertiary = Pink40,
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-     */
+        primary = LightTokens.accent,
+        onPrimary = Color.White,
+        secondary = LightTokens.accent,
+        onSecondary = Color.White,
+        background = LightTokens.background,
+        onBackground = LightTokens.textPrimary,
+        surface = LightTokens.background,
+        onSurface = LightTokens.textPrimary,
+        surfaceVariant = LightTokens.surfaceSubtle,
+        onSurfaceVariant = LightTokens.textSecondary,
+        surfaceContainerLowest = LightTokens.background,
+        surfaceContainerLow = LightTokens.background,
+        surfaceContainer = LightTokens.background,
+        surfaceContainerHigh = LightTokens.background,
+        surfaceContainerHighest = LightTokens.surfaceSubtle,
+        surfaceTint = Color.Transparent,
+        outline = LightTokens.border,
+        outlineVariant = LightTokens.border,
+        error = LightTokens.danger,
+        onError = Color.White,
     )
 
+internal val DarkColorScheme =
+    darkColorScheme(
+        primary = DarkTokens.accent,
+        onPrimary = DarkTokens.background,
+        secondary = DarkTokens.accent,
+        onSecondary = DarkTokens.background,
+        background = DarkTokens.background,
+        onBackground = DarkTokens.textPrimary,
+        surface = DarkTokens.background,
+        onSurface = DarkTokens.textPrimary,
+        surfaceVariant = DarkTokens.surfaceSubtle,
+        onSurfaceVariant = DarkTokens.textSecondary,
+        surfaceContainerLowest = DarkTokens.background,
+        surfaceContainerLow = DarkTokens.background,
+        surfaceContainer = DarkTokens.surfaceSubtle,
+        // Dialogs use surfaceContainerHigh: the spec's dark dialog surface.
+        surfaceContainerHigh = DarkTokens.surfaceSubtle,
+        surfaceContainerHighest = DarkTokens.surfaceSubtle,
+        surfaceTint = Color.Transparent,
+        outline = DarkTokens.border,
+        outlineVariant = DarkTokens.border,
+        error = DarkTokens.danger,
+        onError = DarkTokens.background,
+    )
+
+/** 6dp for buttons, text fields and dialogs (design/v17/DESIGN.md, section 4). */
+internal val AppShapes =
+    Shapes(
+        extraSmall = RoundedCornerShape(6.dp),
+        small = RoundedCornerShape(6.dp),
+        medium = RoundedCornerShape(6.dp),
+        large = RoundedCornerShape(6.dp),
+        extraLarge = RoundedCornerShape(6.dp),
+    )
+
+/** Colors with no Material slot. */
+@Immutable
+data class AppColors(
+    val primaryButton: Color,
+    val onPrimaryButton: Color,
+    val contributionLevels: List<Color>,
+)
+
+internal val LightAppColors =
+    AppColors(
+        primaryButton = LightTokens.primaryButton,
+        onPrimaryButton = OnPrimaryButton,
+        contributionLevels = LightContributionLevels,
+    )
+
+internal val DarkAppColors =
+    AppColors(
+        primaryButton = DarkTokens.primaryButton,
+        onPrimaryButton = OnPrimaryButton,
+        contributionLevels = DarkContributionLevels,
+    )
+
+val LocalAppColors = staticCompositionLocalOf { LightAppColors }
+
+object AppTheme {
+    val colors: AppColors
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalAppColors.current
+}
+
+/** App theme. Dynamic color is off: the palette is fixed by the design spec. */
 @Composable
 fun GitHubContributionCalendarTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme =
-        when {
-            dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-                val context = LocalContext.current
-                if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            }
-
-            darkTheme -> DarkColorScheme
-            else -> LightColorScheme
-        }
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content,
-    )
+    CompositionLocalProvider(LocalAppColors provides if (darkTheme) DarkAppColors else LightAppColors) {
+        MaterialTheme(
+            colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
+            typography = Typography,
+            shapes = AppShapes,
+            content = content,
+        )
+    }
 }
