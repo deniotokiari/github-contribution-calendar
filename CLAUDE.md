@@ -71,7 +71,7 @@ Layered clean architecture under `app/src/main/java/pl/deniotokiari/githubcontri
 
 ## Design
 
-- `design/v14/`, `design/v15/`: screenshots and feature graphics of the shipped app. `design/redesign-v15/DESIGN.md`: the GitHub Primer-based Light/Dark token spec for the redesign (Stitch project "Commit Grid Redesign v15").
-- The `design/redesign-v15/` redesign is **paused**: it copies GitHub's Primer styling, which breaks the brand rule.
+- `design/v14/`, `design/v15/`: screenshots and feature graphics of the shipped app.
+- `design/v17/`: the in-app redesign for release 17; new design work and assets for that release go here, not in `v16/`. `DESIGN.md` is the Primer-based Light/Dark token spec (Stitch project "Commit Grid Redesign v15", id `1424461049843746222`), and `screens/` holds the exported mockups. The owner chose to keep the Primer styling despite the brand rule; visible text still follows it (no "GitHub", no "Octocat"). The Stitch MCP `edit_screens` tool reports success but doesn't persist edits; regenerate the screen with `generate_screen_from_text` (one at a time: parallel or long prompts time out) or edit in the Stitch web UI, then re-export.
 - `design/v16/`: the current store assets. `assets.py` generates the launcher icon (adaptive vector + mipmap PNGs; background white, or dark via `values-night`), the 512px store icon, the feature graphic and the framed screenshots. `store-listing.md` holds the store texts. `test_assets.py` checks the specs and the brand rule. Setup is in `design/v16/README.md`.
 - GitHub's API returns contribution colors from the light palette only. A dark theme needs a light→dark level mapping in code, not the API colors as-is.
