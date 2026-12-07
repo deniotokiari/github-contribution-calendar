@@ -22,3 +22,7 @@ old versions are hidden on the canvas and labeled "OLD", along with duplicates.
 
 The two "Design system board" screens in Stitch still show the old copy ("GitHub username",
 "octocat"), so they are not exported. Regenerating them times out; `DESIGN.md` holds every token.
+
+## Store assets
+
+`store/` holds the v17 Play Store screenshots and listing; see `store/README.md`.
