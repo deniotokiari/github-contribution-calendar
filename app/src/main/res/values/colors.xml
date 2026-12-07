@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="purple_200">#FFBB86FC</color>
-    <color name="black">#FF000000</color>
-    <!-- Matches the Compose theme background (design/v17/DESIGN.md) so launch doesn't flash. -->
+    <!-- Match the theme tokens in design/v17/DESIGN.md (light here, dark in values-night). -->
     <color name="window_background">#FFFFFF</color>
+    <color name="widget_message">#1F2328</color>
 </resources>

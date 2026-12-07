@@ -3,9 +3,10 @@ package pl.deniotokiari.githubcontributioncalendar.ui.widget
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.res.Configuration
 import androidx.annotation.StringRes
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -28,13 +29,13 @@ import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.getAppWidgetState
-import androidx.glance.background
+import androidx.glance.color.ColorProvider
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
-import androidx.glance.text.TextDefaults
+import androidx.glance.text.TextStyle
 import kotlinx.coroutines.flow.first
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
@@ -57,6 +58,9 @@ import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RefreshContribu
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RemoveWidgetDataUseCase
 import pl.deniotokiari.githubcontributioncalendar.ui.activity.AppWidgetConfigurationActivity
 import pl.deniotokiari.githubcontributioncalendar.ui.activity.MainActivity
+import pl.deniotokiari.githubcontributioncalendar.ui.theme.ContributionPalette
+import pl.deniotokiari.githubcontributioncalendar.ui.theme.DarkTokens
+import pl.deniotokiari.githubcontributioncalendar.ui.theme.LightTokens
 import kotlin.math.roundToInt
 
 class AppWidget :
@@ -97,7 +101,7 @@ class AppWidget :
             modifier = GlanceModifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator()
+            CircularProgressIndicator(color = ColorProvider(day = LightTokens.accent, night = DarkTokens.accent))
         }
     }
 
@@ -107,13 +111,12 @@ class AppWidget :
         Box(
             modifier =
                 GlanceModifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background),
+                    .fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = glanceString(id = R.string.no_data_for, userName),
-                style = TextDefaults.defaultTextStyle.copy(textAlign = TextAlign.Center),
+                style = messageStyle,
             )
         }
     }
@@ -135,7 +138,6 @@ class AppWidget :
             modifier =
                 GlanceModifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
                     .clickable(
                         actionStartActivity(
                             ComponentName(context, AppWidgetConfigurationActivity::class.java),
@@ -146,7 +148,7 @@ class AppWidget :
         ) {
             Text(
                 text = glanceString(id = R.string.widget_tap_to_set_up),
-                style = TextDefaults.defaultTextStyle.copy(textAlign = TextAlign.Center),
+                style = messageStyle,
             )
         }
     }
@@ -157,13 +159,12 @@ class AppWidget :
         Box(
             modifier =
                 GlanceModifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background),
+                    .fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = glanceString(id = R.string.widget_error),
-                style = TextDefaults.defaultTextStyle.copy(textAlign = TextAlign.Center),
+                style = messageStyle,
             )
         }
     }
@@ -175,7 +176,6 @@ class AppWidget :
             modifier =
                 GlanceModifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
                     .clickable(
                         actionRunCallback<RetryLoadActionCallback>(
                             parameters = actionParametersOf(DESTINATION_USER_KEY to userName),
@@ -185,7 +185,7 @@ class AppWidget :
         ) {
             Text(
                 text = glanceString(id = R.string.load_failed_retry, userName),
-                style = TextDefaults.defaultTextStyle.copy(textAlign = TextAlign.Center),
+                style = messageStyle,
             )
         }
     }
@@ -295,7 +295,7 @@ class AppWidget :
                         userName = username,
                         widgetId = widgetId,
                         config = config,
-                        colors = contributions.asIntColors(),
+                        colors = ContributionPalette.forTheme(contributions.asIntColors(), context.isNightMode()),
                         bitmapRepository = get(),
                     )
                 }
@@ -346,3 +346,14 @@ private fun glanceString(
     @StringRes id: Int,
     vararg formatArgs: Any,
 ): String = LocalContext.current.getString(id, *formatArgs)
+
+// Widget messages: body-sm in the system theme's primary text color, straight on the wallpaper.
+private val messageStyle =
+    TextStyle(
+        color = ColorProvider(day = LightTokens.textPrimary, night = DarkTokens.textPrimary),
+        fontSize = 14.sp,
+        textAlign = TextAlign.Center,
+    )
+
+private fun Context.isNightMode(): Boolean =
+    resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,6 +36,7 @@ import pl.deniotokiari.githubcontributioncalendar.data.datasource.AndroidBitmapD
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.repository.AndroidBitmapRepository
 import pl.deniotokiari.githubcontributioncalendar.data.repository.BitmapRepository
+import pl.deniotokiari.githubcontributioncalendar.ui.theme.ContributionPalette
 
 @Composable
 fun ContributionWidget(
@@ -47,6 +49,8 @@ fun ContributionWidget(
     bitmapRepository: BitmapRepository = koinInject(),
 ) {
     var size: IntSize by remember(user) { mutableStateOf(IntSize.Zero) }
+    val dark = isSystemInDarkTheme()
+    val themedColors = remember(colors, dark) { ContributionPalette.forTheme(colors, dark) }
 
     Box(
         modifier =
@@ -89,7 +93,7 @@ fun ContributionWidget(
                 initialValue = null,
                 width,
                 height,
-                colors,
+                themedColors,
                 config,
             ) {
                 value = withContext(Dispatchers.Default) {
@@ -98,7 +102,7 @@ fun ContributionWidget(
                             width = width,
                             height = height,
                             padding = config.padding.value,
-                            colors = colors,
+                            colors = themedColors,
                             opacity = config.opacity.value,
                             blockSize = config.blockSize.value,
                         ).successOrNull()
