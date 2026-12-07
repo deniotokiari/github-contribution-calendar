@@ -20,6 +20,7 @@ object TestWidgets {
     const val FAILING = 1003
     const val UNCONFIGURED = 1004
     const val LOADING = 1005
+    const val SETTING_UP = 1006
 }
 
 /** Writes widget state straight into the app stores, bypassing the network fakes. */

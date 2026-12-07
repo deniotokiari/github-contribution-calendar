@@ -4,7 +4,11 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,6 +20,7 @@ import pl.deniotokiari.githubcontributioncalendar.testutil.RenderedWidget
 import pl.deniotokiari.githubcontributioncalendar.testutil.ScenarioSeeder
 import pl.deniotokiari.githubcontributioncalendar.testutil.TestWidgets
 import pl.deniotokiari.githubcontributioncalendar.testutil.renderWidget
+import pl.deniotokiari.githubcontributioncalendar.testutil.renderWidgetSession
 
 @RunWith(AndroidJUnit4::class)
 class AppWidgetRenderTest {
@@ -62,6 +67,36 @@ class AppWidgetRenderTest {
 
             assertNotErrorLayout(rendered)
             assertTrue(rendered.hasText(context.getString(R.string.widget_tap_to_set_up)))
+        }
+
+    @Test
+    fun dataArrivingInALiveSessionReplacesLoading() =
+        runBlocking {
+            // The identity is set; config and contributions are not stored yet (setup still running).
+            seeder.widget(Fixtures.USER_WITH_DATA, TestWidgets.SETTING_UP, contributions = null, configured = false)
+            val renders = Channel<RenderedWidget>(Channel.UNLIMITED)
+            val session = launch { renderWidgetSession(TestWidgets.SETTING_UP).collect { renders.send(it) } }
+
+            try {
+                val first = withTimeout(TIMEOUT_MS) { renders.receive() }
+                assertTrue(first.hasProgressBar())
+
+                // What SetUpWidgetUseCase does once the fetch finishes: write the stores, then update.
+                seeder.widget(Fixtures.USER_WITH_DATA, TestWidgets.SETTING_UP, Contributions(Fixtures.COLORS))
+
+                val rendered =
+                    withTimeout(TIMEOUT_MS) {
+                        var latest = renders.receive()
+                        while (!latest.hasContentDescription(context.getString(R.string.blocks_description))) {
+                            latest = renders.receive()
+                        }
+                        latest
+                    }
+
+                assertFalse(rendered.hasText(context.getString(R.string.widget_tap_to_set_up)))
+            } finally {
+                session.cancel()
+            }
         }
 
     @Test
@@ -120,6 +155,7 @@ class AppWidgetRenderTest {
     }
 
     private companion object {
+        const val TIMEOUT_MS = 10_000L
         val LIGHT_LEVELS = setOf(0xebedf0, 0x9be9a8, 0x40c463, 0x30a14e, 0x216e39)
         val DARK_LEVELS = setOf(0x161b22, 0x0e4429, 0x006d32, 0x26a641, 0x39d353)
     }
