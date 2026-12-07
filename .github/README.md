@@ -234,7 +234,7 @@ with its decision and the facts behind it.
    (`looks_flaky` in `lib.sh`).
 7. Clean (CI green, no open findings, mergeable) and not High: behind main → update the branch with
    `MERGE_TOKEN` (CI runs again); else merge (merge commit, `--match-head-commit`, deletes `claude/*`
-   branches), unless 4 PRs were auto-merged in the last 24 h (`MERGE_CAP`) → hand off.
+   branches), unless 20 PRs were auto-merged in the last 24 h (`MERGE_CAP`) → hand off.
 8. Clean but High → hand off ("waiting for you").
 9. Not clean → next fix round (`fix-round-N` label, cap 3), or hand off at the cap. Dependabot PRs get
    no rounds: hand off.

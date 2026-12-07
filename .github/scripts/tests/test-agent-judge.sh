@@ -109,7 +109,7 @@ base; set_fx pr.json '.user.login = "someone"'
       expect "outsider's PR: out of scope" merge 'out of scope'
 base; set_fx jobs.json '.jobs[1].status = "in_progress" | .jobs[1].conclusion = null'
       expect "CI still running: wait" merge 'CI not finished'
-base; seq 1 10 | jq -s 'map({number: .})' > "$F/merged.json"
+base; seq 1 20 | jq -s 'map({number: .})' > "$F/merged.json"
       printf '%s\n' '[{"id": 1, "user": {"login": "github-actions[bot]"}, "body": "<!-- claude-judge -->\n<!-- judge-state {\"key\":\"x\",\"action\":\"merged\"} -->"}]' > "$F/comments.json"
       expect "24 h merge cap reached: hand off" merge 'decision: handed off$'
 base; set_fx jobs.json '.jobs[2].conclusion = "failure"'
@@ -143,8 +143,8 @@ merged_by_loop() {   # <n>: n PRs merged in the last 24 h, each with a "merged" 
   seq 1 "$1" | jq -s 'map({number: .})' > "$F/merged.json"
   printf '%s\n' '[{"id": 1, "user": {"login": "github-actions[bot]"}, "body": "<!-- claude-judge -->\n<!-- judge-state {\"key\":\"x\",\"action\":\"merged\"} -->"}]' > "$F/comments.json"
 }
-base; merged_by_loop 4; expect "4 loop merges in 24 h: hand off" merge 'decision: handed off$'
-base; merged_by_loop 3; expect "3 loop merges in 24 h: merge" merge 'decision: merged$'
+base; merged_by_loop 20; expect "20 loop merges in 24 h: hand off" merge 'decision: handed off$'
+base; merged_by_loop 19; expect "19 loop merges in 24 h: merge" merge 'decision: merged$'
 
 # Supply chain: dependencies, plugins, repositories and Gradle properties are High risk.
 files() { printf '%s' "$1" > "$F/files.json"; }
