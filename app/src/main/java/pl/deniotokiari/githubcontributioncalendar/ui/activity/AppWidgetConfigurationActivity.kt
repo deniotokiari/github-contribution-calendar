@@ -23,6 +23,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -91,6 +92,13 @@ class AppWidgetConfigurationActivity :
                 color = MaterialTheme.colorScheme.background,
             ) {
                 var username by remember { mutableStateOf("") }
+
+                // Reconfiguring a placed widget: show its current user instead of an empty input.
+                LaunchedEffect(Unit) {
+                    val current = viewModel.currentUserName(appWidgetId)
+
+                    if (username.isEmpty()) username = current
+                }
 
                 Column(
                     modifier =

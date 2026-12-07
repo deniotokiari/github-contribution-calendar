@@ -3,6 +3,7 @@
 package pl.deniotokiari.githubcontributioncalendar.ui.viewmodel
 
 import android.os.PowerManager
+import androidx.glance.GlanceId
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.WorkManager
 import io.mockk.coEvery
@@ -14,6 +15,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -27,6 +29,7 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
 import pl.deniotokiari.githubcontributioncalendar.data.repository.AppConfigurationRepository
+import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetRepository
 import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
 import pl.deniotokiari.githubcontributioncalendar.domain.model.WidgetIdentifiers
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.SetUpWidgetUseCase
@@ -41,6 +44,7 @@ class AppWidgetConfigurationViewModelTest {
     private val workManager: WorkManager = mockk(relaxed = true)
     private val appConfigurationRepository: AppConfigurationRepository = mockk()
     private val setUpWidgetUseCase: SetUpWidgetUseCase = mockk()
+    private val widgetRepository: WidgetRepository = mockk()
 
     private val packageName = PackageName("pl.deniotokiari.commitgrid")
     private val identifiers = WidgetIdentifiers(UserName("octo"), WidgetId(12))
@@ -55,6 +59,7 @@ class AppWidgetConfigurationViewModelTest {
         appConfigurationRepository = appConfigurationRepository,
         setUpWidgetUseCase = setUpWidgetUseCase,
         applicationScope = ApplicationScope(this),
+        widgetRepository = widgetRepository,
     )
 
     @Test
@@ -140,5 +145,29 @@ class AppWidgetConfigurationViewModelTest {
             // Then
             verify(exactly = 0) { workManager.enqueueUniquePeriodicWork(any(), any(), any()) }
             verify { appAnalytics.trackWidgetAdd("octo") }
+        }
+
+    @Test
+    fun `given a placed widget, when the current user is read, then its user name is returned`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // Given
+            val glanceId: GlanceId = mockk()
+            coEvery { widgetRepository.getGlanceId(WidgetId(12)) } returns Success(glanceId)
+            coEvery { widgetRepository.getUserName(glanceId) } returns Success(UserName("octo"))
+
+            // Then
+            assertEquals("octo", createViewModel().currentUserName(12))
+        }
+
+    @Test
+    fun `given a new widget without identity, when the current user is read, then it is empty`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // Given
+            val glanceId: GlanceId = mockk()
+            coEvery { widgetRepository.getGlanceId(WidgetId(12)) } returns Success(glanceId)
+            coEvery { widgetRepository.getUserName(glanceId) } returns Failed(DataError(IllegalStateException("none")))
+
+            // Then
+            assertEquals("", createViewModel().currentUserName(12))
         }
 }
