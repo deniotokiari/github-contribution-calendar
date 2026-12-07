@@ -1,17 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Shown by Glance when composition fails: a message straight on the wallpaper, like the other widget states. -->
 <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/purple_200"
-    tools:ignore="Overdraw">
+    android:layout_height="match_parent">
 
     <TextView
-        android:textSize="18sp"
+        android:textSize="14sp"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_centerHorizontal="true"
         android:layout_centerVertical="true"
         android:text="@string/widget_error"
-        android:textColor="@color/black" />
+        android:textColor="@color/widget_message" />
 </RelativeLayout>

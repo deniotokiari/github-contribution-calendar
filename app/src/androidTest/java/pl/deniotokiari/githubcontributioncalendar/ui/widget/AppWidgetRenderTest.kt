@@ -87,7 +87,40 @@ class AppWidgetRenderTest {
             assertTrue(rendered.hasText(context.getString(R.string.widget_error)))
         }
 
+    @Test
+    fun lightModeDrawsTheApiColors() =
+        runBlocking {
+            seeder.widget(Fixtures.USER_WITH_DATA, TestWidgets.WITH_DATA, Contributions(Fixtures.COLORS))
+
+            val colors = renderWidget(TestWidgets.WITH_DATA, night = false).imageRgbColors()
+
+            assertTrue(
+                "expected light levels, got ${colors.hex()}",
+                colors.isNotEmpty() && colors.all { it in LIGHT_LEVELS },
+            )
+        }
+
+    @Test
+    fun nightModeDrawsTheDarkLevels() =
+        runBlocking {
+            seeder.widget(Fixtures.USER_WITH_DATA, TestWidgets.WITH_DATA, Contributions(Fixtures.COLORS))
+
+            val colors = renderWidget(TestWidgets.WITH_DATA, night = true).imageRgbColors()
+
+            assertTrue(
+                "expected dark levels, got ${colors.hex()}",
+                colors.isNotEmpty() && colors.all { it in DARK_LEVELS },
+            )
+        }
+
+    private fun Set<Int>.hex() = joinToString { "#%06x".format(it) }
+
     private fun assertNotErrorLayout(rendered: RenderedWidget) {
         assertNotEquals(R.layout.widget_error, rendered.layoutId)
+    }
+
+    private companion object {
+        val LIGHT_LEVELS = setOf(0xebedf0, 0x9be9a8, 0x40c463, 0x30a14e, 0x216e39)
+        val DARK_LEVELS = setOf(0x161b22, 0x0e4429, 0x006d32, 0x26a641, 0x39d353)
     }
 }
