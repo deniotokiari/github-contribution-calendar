@@ -11,7 +11,7 @@
 #                      start workflows, so CI still runs on main)
 #   MODE               AGENT_LOOP_MODE: off | comment | fix | merge
 #   FORCE              "true": re-decide even if this review result was already acted on
-#   MERGE_CAP          max auto-merges per 24 h (default 4)
+#   MERGE_CAP          max auto-merges per 24 h (default 20)
 #   DIFF_LIMIT         changed lines outside tests above which a PR is High risk (default 400)
 #   RUN_LINK           link to this judge run, shown in the state comment
 #   JUDGE_PRINT_ONLY   "true": print the decision and the commands, change nothing (local testing)
@@ -21,7 +21,7 @@ set -euo pipefail
 : "${REPO:?}" "${OWNER:?}"
 MODE=${MODE:-off}
 FORCE=${FORCE:-false}
-MERGE_CAP=${MERGE_CAP:-4}
+MERGE_CAP=${MERGE_CAP:-20}
 DIFF_LIMIT=${DIFF_LIMIT:-400}
 PRINT_ONLY=${JUDGE_PRINT_ONLY:-false}
 RUN_LINK=${RUN_LINK:-}
