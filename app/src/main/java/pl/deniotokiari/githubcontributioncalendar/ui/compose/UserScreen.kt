@@ -14,7 +14,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberSliderState
@@ -79,30 +81,21 @@ fun UserScreen(
                             config = uiState.config,
                         )
 
-                        Text(
-                            text = stringResource(id = R.string.block_size),
-                            modifier = Modifier.padding(8.dp),
-                        )
+                        ConfigLabel(text = stringResource(id = R.string.block_size))
                         ConfigSlider(
                             value = uiState.config.blockSize.value,
                             range = WidgetConfiguration.BLOCK_SIZE_MIN..WidgetConfiguration.BLOCK_SIZE_MAX,
                             onValueChange = viewModel::updateBlockSize,
                         )
 
-                        Text(
-                            text = stringResource(id = R.string.padding),
-                            modifier = Modifier.padding(8.dp),
-                        )
+                        ConfigLabel(text = stringResource(id = R.string.padding))
                         ConfigSlider(
                             value = uiState.config.padding.value,
                             range = WidgetConfiguration.PADDING_MIN..WidgetConfiguration.PADDING_MAX,
                             onValueChange = viewModel::updatePadding,
                         )
 
-                        Text(
-                            text = stringResource(id = R.string.opacity),
-                            modifier = Modifier.padding(8.dp),
-                        )
+                        ConfigLabel(text = stringResource(id = R.string.opacity))
                         ConfigSlider(
                             value = uiState.config.opacity.value,
                             range = WidgetConfiguration.OPACITY_MIN..WidgetConfiguration.OPACITY_MAX,
@@ -114,6 +107,15 @@ fun UserScreen(
         }
     }
 }
+
+@Composable
+private fun ConfigLabel(text: String) =
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(top = 24.dp, bottom = 8.dp),
+    )
 
 /**
  * An integer slider over [range], one step per value. The state follows [value]
@@ -139,6 +141,14 @@ private fun ConfigSlider(
 
     Slider(
         state = state,
+        colors =
+            SliderDefaults.colors(
+                thumbColor = MaterialTheme.colorScheme.primary,
+                activeTrackColor = MaterialTheme.colorScheme.primary,
+                inactiveTrackColor = MaterialTheme.colorScheme.outline,
+                activeTickColor = MaterialTheme.colorScheme.onPrimary,
+                inactiveTickColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ),
         onValueChange = {
             // Compare with the state, not the captured value: the state is always current,
             // the captured value can lag a frame behind during a fast drag.
