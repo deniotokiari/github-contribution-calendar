@@ -1,4 +1,7 @@
-# Commit Grid Widget — Design System v15
+# Commit Grid Widget — Design System v17
+
+Target release: v17. Stitch project "Commit Grid Redesign v15" (id 1424461049843746222);
+exported screens are in `screens/`.
 
 ## 1. Product and scope
 
@@ -10,6 +13,9 @@ The redesign covers only existing functionality. **Do not add:** bottom navigati
 button, search, avatars, profile details, contribution counts, streaks, stats, charts, month or day
 labels on grids, legends, extra menus or icons, settings screens, sign-in, theme toggle, refresh
 buttons, delete actions, and **no borders, outlines, cards, background fills or shadows around widgets**.
+
+Visible text never contains "GitHub" or "Octocat"/"octocat" (brand rule in the root `CLAUDE.md`).
+Mockups use neutral sample usernames such as "alexdev".
 
 ## 2. Colors (GitHub Primer-based)
 
@@ -91,12 +97,12 @@ Font: **Inter** for all text.
   Content, then right-aligned text-button actions.
 - **Home-screen widget:** only the grid, drawn directly on the wallpaper, with no frame, background or border.
   States: loading (spinner centered), message text centered (body-sm, text primary of the system theme), e.g.
-  "No data for octocat" and "Reduce widget size".
+  "No data for alexdev" and "Reduce widget size".
 
 ## 6. Copy (verbatim)
 
 App name "Commit Grid Widget" · "Add widget" · "About" · "Block size" · "Padding" · "Opacity" ·
-"Contact via email" · "GitHub username" · "Cancel" · "OK" · "No data for {user}" · "Reduce widget size" ·
+"Contact via email" · "Username" · "Cancel" · "OK" · "No data for {user}" · "Reduce widget size" ·
 "Version {name} ({code})" · About text 1: "Home screen widgets showing developer contribution activity as
 colorful blocks." · About text 2: "The app allows for both individual and bulk widget refresh, widget
 customization, and provides multiple daily updates for real-time data."
