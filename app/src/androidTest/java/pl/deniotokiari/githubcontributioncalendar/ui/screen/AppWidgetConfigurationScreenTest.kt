@@ -4,7 +4,9 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.appwidget.AppWidgetManager
 import android.content.Intent
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ActivityScenario
@@ -16,6 +18,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.hamcrest.CoreMatchers.not
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -69,5 +72,22 @@ class AppWidgetConfigurationScreenTest {
 
         compose.waitForText("octocat")
         compose.onNodeWithText("octocat").assertTextContains("octocat")
+    }
+
+    @Test
+    fun newWidgetDialogDisablesOkUntilAUsernameIsTyped() {
+        launch(TestWidgets.EMPTY)
+
+        compose.onNodeWithText(str(android.R.string.ok)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun buttonsSitAtLeast16dpBelowTheUsernameField() {
+        launch(TestWidgets.EMPTY)
+
+        val field = compose.onNodeWithText(str(R.string.username)).getBoundsInRoot()
+        val ok = compose.onNodeWithText(str(android.R.string.ok)).getBoundsInRoot()
+        val gap = (ok.top - field.bottom).value
+        assertTrue("gap between field and buttons is ${gap}dp", gap >= 16f)
     }
 }

@@ -2,4 +2,6 @@
 <resources>
     <color name="purple_200">#FFBB86FC</color>
     <color name="black">#FF000000</color>
+    <!-- Matches the Compose theme background (design/v17/DESIGN.md) so launch doesn't flash. -->
+    <color name="window_background">#FFFFFF</color>
 </resources>
