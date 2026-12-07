@@ -4,7 +4,9 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -20,6 +22,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.hamcrest.CoreMatchers.allOf
 import org.hamcrest.CoreMatchers.not
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -77,6 +80,27 @@ class AboutScreenTest {
                 hasExtra(Intent.EXTRA_EMAIL, arrayOf(Fixtures.SUPPORT_EMAIL)),
             ),
         )
+    }
+
+    @Test
+    fun aboutShowsDecorativeGrid() {
+        openAbout()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose
+                .onAllNodesWithContentDescription(str(R.string.blocks_description))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+    }
+
+    @Test
+    fun contactLinkLinesUpWithParagraphs() {
+        openAbout()
+        compose.waitForText(str(R.string.contact_via_email))
+        val paragraph = compose.onNodeWithText(str(R.string.short_about)).getBoundsInRoot()
+        val contact = compose.onNodeWithText(str(R.string.contact_via_email), useUnmergedTree = true).getBoundsInRoot()
+        val delta = (contact.left - paragraph.left).value
+        assertTrue("contact text starts ${delta}dp from the paragraph edge", delta in -1f..1f)
     }
 
     @Test
