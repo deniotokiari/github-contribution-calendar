@@ -10,7 +10,7 @@
 | `agent-judge.yml` | CI finished on a PR, or manual | Agent loop: merges the PR, starts a fix round, or hands it to the owner (rules, no model) |
 | `agent-pr-fix.yml` | Dispatched by the judge, by `agent-events.yml`, or by hand | Agent loop: Claude fixes open review threads, failed CI and conflicts on the PR branch |
 | `agent-events.yml` | Owner removes `hold`/`needs-human` from an in-scope PR (job `judge`), or submits "Request changes" on one (job `fix`) | Only dispatches: `agent-judge.yml` for the PR, or `agent-pr-fix.yml` with `reason=owner-review`, so the jobs with secrets run from main, not the PR's merge ref |
-| `weekly-review.yml` | Saturdays 04:00 UTC, or manual | Weekly project review: five read-only Claude angles and a triage file bundle issues for the agent loop (`weekly-review` + `queued`), held-back issues for the owner and a summary; then runs the drip |
+| `weekly-review.yml` | Saturdays 04:00 UTC, or manual | Weekly project review: six read-only Claude angles and a triage file bundle issues for the agent loop (`weekly-review` + `queued`), held-back issues for the owner and a summary; then runs the drip |
 | `agent-audit.yml` | Mondays 05:00 UTC, or manual | Weekly audit of the agent loop: metrics, a re-review of every PR it merged by itself, anomalies; posts issues labeled `agent-audit` |
 | `review-eval.yml` | Weekly (Sunday), or manual | Runs the review prompt on seeded-bug patches and scores the results (no model in the scoring) |
 | `claude.yml` | `@claude` in issues, PR comments, reviews, by someone with write access | Claude answers, investigates or opens a fix PR |
@@ -316,12 +316,20 @@ the `agent-audit-data-<attempt>` artifact for 30 days. Run it now: `gh workflow 
 
 **Weekly review** (`weekly-review.yml`, Saturdays 04:00 UTC). Runs only while `AGENT_LOOP_MODE` is
 `comment`/`fix`/`merge`. `prepare` (`weekly-review-collect.sh`, no model) counts free slots: `max_bundles`
-(default 3) minus open weekly-review issues without `needs-human`; at 0 the run stops there. Five read-only
-Claude runs then review the app (`app/`, `core/`, `build-logic/`, Gradle files) from one angle each:
-`correctness`, `performance`, `architecture`, `android`, `tests`. A triage run merges duplicates, verifies
-the findings, drops style nits and low confidence, and returns at most `slots` bundles (one agent PR
-each), at most 3 held-back items (work the agent can't do: workflows, brand rule, product decisions,
-console settings, secrets, device checks) and next candidates. A failed angle doesn't stop the run.
+(default 3) minus open weekly-review issues without `needs-human`; at 0 the run stops there. It also
+writes `suggestions.json`: the `consider` lines (non-blocking suggestions) from the automatic "Claude
+review" comments of PRs merged strictly after the last weekly review's commit (the last 7 days when
+there is no earlier review or its commit is unknown to git) and up to this run's HEAD, so consecutive
+windows don't overlap; at most 40 items (`{pr, merged_at, path, line, text}`; `[]` when none).
+Six read-only Claude runs then review the app (`app/`, `core/`, `build-logic/`, Gradle files) from one
+angle each: `correctness`, `performance`, `architecture`, `android`, `tests`, `suggestions`. The
+`suggestions` angle doesn't review the whole project: it checks each item of `suggestions.json`
+against the current code, drops what is fixed, gone or not worth a PR, and reports the rest as
+findings that cite the source PR. With no items it skips its Claude run and counts as an angle with
+zero findings. A triage run merges duplicates, verifies the findings, drops style nits and low
+confidence, and returns at most `slots` bundles (one agent PR each), at most 3 held-back items (work
+the agent can't do: workflows, brand rule, product decisions, console settings, secrets, device
+checks) and next candidates. A failed angle doesn't stop the run.
 `weekly-review-publish.sh` then files:
 
 - one `[review] …` issue per bundle, labeled `weekly-review` + `queued`; the drip starts the agent on it
@@ -345,8 +353,10 @@ triage. Re-running publish is safe (it re-checks existing issues). Owner control
 - Run now: `gh workflow run weekly-review.yml -f dry_run=true` prints what it would file (no issues, no
   drip); then `gh workflow run weekly-review.yml [-f max_bundles=3]`.
 
-Artifacts (30 days): `weekly-review-input` (collected state), `weekly-review-angle-<angle>`,
-`weekly-review-triage`; transcripts `claude-transcript-weekly-review-<angle>-<attempt>` and
+Artifacts (30 days): `weekly-review-input` (collected state, incl. `suggestions.json`),
+`weekly-review-angle-<angle>` (also `weekly-review-angle-suggestions`), `weekly-review-triage`;
+transcripts `claude-transcript-weekly-review-<angle>-<attempt>` (also
+`claude-transcript-weekly-review-suggestions-<attempt>`) and
 `claude-transcript-weekly-review-triage-<attempt>`.
 
 **Safety.** The repo is public, so only text by the owner, `claude[bot]` and `github-actions[bot]`
