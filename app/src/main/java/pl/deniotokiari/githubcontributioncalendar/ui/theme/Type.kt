@@ -40,7 +40,7 @@ val Typography =
         titleMedium = style(16, 24, FontWeight.SemiBold),
         titleSmall = style(14, 20, FontWeight.SemiBold),
         bodyLarge = style(16, 24, FontWeight.Normal),
-        bodyMedium = style(14, 20, FontWeight.Normal),
+        bodyMedium = style(14, 20, FontWeight.Normal).copy(fontSize = AppTextSize.bodySmall),
         bodySmall = style(12, 16, FontWeight.Normal),
         labelLarge = style(16, 24, FontWeight.Normal),
         labelMedium = style(14, 20, FontWeight.Normal),

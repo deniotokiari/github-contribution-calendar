@@ -26,7 +26,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
@@ -36,6 +35,8 @@ import pl.deniotokiari.githubcontributioncalendar.data.datasource.AndroidBitmapD
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.repository.AndroidBitmapRepository
 import pl.deniotokiari.githubcontributioncalendar.data.repository.BitmapRepository
+import pl.deniotokiari.githubcontributioncalendar.ui.theme.AppSizes
+import pl.deniotokiari.githubcontributioncalendar.ui.theme.AppSpacing
 import pl.deniotokiari.githubcontributioncalendar.ui.theme.ContributionPalette
 
 @Composable
@@ -55,9 +56,9 @@ fun ContributionWidget(
     Box(
         modifier =
             modifier
-                .padding(vertical = 4.dp)
+                .padding(vertical = AppSpacing.xs)
                 .fillMaxWidth()
-                .height(110.dp)
+                .height(AppSizes.gridHeight)
                 .onGloballyPositioned {
                     if (it.size != IntSize.Zero) {
                         size = it.size

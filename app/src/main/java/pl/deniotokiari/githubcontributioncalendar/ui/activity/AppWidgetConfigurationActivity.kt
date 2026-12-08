@@ -31,11 +31,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import pl.deniotokiari.githubcontributioncalendar.R
+import pl.deniotokiari.githubcontributioncalendar.ui.theme.AppSizes
+import pl.deniotokiari.githubcontributioncalendar.ui.theme.AppSpacing
 import pl.deniotokiari.githubcontributioncalendar.ui.theme.GitHubContributionCalendarTheme
 import pl.deniotokiari.githubcontributioncalendar.ui.viewmodel.AppWidgetConfigurationViewModel
 
@@ -91,7 +92,7 @@ class AppWidgetConfigurationActivity :
                         .fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shape = MaterialTheme.shapes.small,
-                shadowElevation = 2.dp,
+                shadowElevation = AppSizes.elevation,
             ) {
                 var username by remember { mutableStateOf("") }
 
@@ -106,7 +107,7 @@ class AppWidgetConfigurationActivity :
                     modifier =
                         Modifier
                             .safeDrawingPadding()
-                            .padding(16.dp),
+                            .padding(AppSpacing.lg),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     OutlinedTextField(
@@ -121,7 +122,7 @@ class AppWidgetConfigurationActivity :
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(top = 16.dp),
+                                .padding(top = AppSpacing.lg),
                         horizontalArrangement = Arrangement.End,
                     ) {
                         var okEnabled by remember { mutableStateOf(true) }
