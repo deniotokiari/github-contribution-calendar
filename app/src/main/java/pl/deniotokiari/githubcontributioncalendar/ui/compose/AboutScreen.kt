@@ -32,7 +32,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import org.koin.compose.viewmodel.koinViewModel
 import pl.deniotokiari.githubcontributioncalendar.BuildConfig
@@ -40,6 +39,8 @@ import pl.deniotokiari.githubcontributioncalendar.R
 import pl.deniotokiari.githubcontributioncalendar.core.LocalNavController
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.ui.navigation.safeNavigateUp
+import pl.deniotokiari.githubcontributioncalendar.ui.theme.AppSizes
+import pl.deniotokiari.githubcontributioncalendar.ui.theme.AppSpacing
 import pl.deniotokiari.githubcontributioncalendar.ui.theme.AppTheme
 import pl.deniotokiari.githubcontributioncalendar.ui.viewmodel.AboutViewModel
 import kotlin.random.Random
@@ -74,7 +75,7 @@ fun AboutScreen(viewModel: AboutViewModel = koinViewModel()) {
                         .weight(1F),
             ) {
                 Text(
-                    modifier = Modifier.padding(vertical = 16.dp),
+                    modifier = Modifier.padding(vertical = AppSpacing.lg),
                     text = stringResource(id = R.string.short_about),
                     style = MaterialTheme.typography.bodyLarge,
                 )
@@ -86,18 +87,18 @@ fun AboutScreen(viewModel: AboutViewModel = koinViewModel()) {
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(40.dp),
+                            .height(AppSizes.buttonHeight),
                 )
 
                 Text(
-                    modifier = Modifier.padding(vertical = 16.dp),
+                    modifier = Modifier.padding(vertical = AppSpacing.lg),
                     text = stringResource(id = R.string.features_description),
                     style = MaterialTheme.typography.bodyLarge,
                 )
 
                 when (val state = uiState) {
                     is AboutViewModel.UiState.Idle -> {
-                        TextButton(contentPadding = PaddingValues(vertical = 8.dp), onClick = {
+                        TextButton(contentPadding = PaddingValues(vertical = AppSpacing.sm), onClick = {
                             val intent =
                                 Intent(Intent.ACTION_SENDTO, "mailto:".toUri())
                                     .putExtra(Intent.EXTRA_EMAIL, arrayOf(state.email))
@@ -124,7 +125,7 @@ fun AboutScreen(viewModel: AboutViewModel = koinViewModel()) {
                 modifier =
                     Modifier
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-                        .padding(16.dp)
+                        .padding(AppSpacing.lg)
                         .fillMaxWidth(),
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodySmall,

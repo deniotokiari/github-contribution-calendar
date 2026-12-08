@@ -46,13 +46,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import org.koin.compose.viewmodel.koinViewModel
 import pl.deniotokiari.githubcontributioncalendar.R
 import pl.deniotokiari.githubcontributioncalendar.core.LocalNavController
 import pl.deniotokiari.githubcontributioncalendar.ui.navigation.AboutRoute
 import pl.deniotokiari.githubcontributioncalendar.ui.navigation.UserRoute
 import pl.deniotokiari.githubcontributioncalendar.ui.navigation.safeNavigate
+import pl.deniotokiari.githubcontributioncalendar.ui.theme.AppSpacing
 import pl.deniotokiari.githubcontributioncalendar.ui.theme.AppTheme
 import pl.deniotokiari.githubcontributioncalendar.ui.viewmodel.HomeViewModel
 import pl.deniotokiari.githubcontributioncalendar.ui.viewmodel.HomeViewModel.UiState.Empty.items
@@ -94,7 +94,7 @@ private fun HomeEmpty(onAddWidgetClick: () -> Unit) =
             contentDescription = stringResource(id = R.string.add_widget_button_description),
         )
 
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(AppSpacing.labelToGrid))
 
         Text(text = stringResource(id = R.string.add_widget))
     }
@@ -130,9 +130,9 @@ private fun HomeItems(
             contentPadding =
                 WindowInsets.safeDrawing
                     .only(WindowInsetsSides.Bottom)
-                    .add(WindowInsets(top = 16.dp))
+                    .add(WindowInsets(top = AppSpacing.screenPadding))
                     .asPaddingValues(),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.homeItemGap),
         ) {
             items(items, key = { it.widgetId }) { (userName, widgetId, config, _) ->
                 val colors =
@@ -152,7 +152,7 @@ private fun HomeItems(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(AppSpacing.labelToGrid))
 
                     ContributionWidget(
                         user = userName,

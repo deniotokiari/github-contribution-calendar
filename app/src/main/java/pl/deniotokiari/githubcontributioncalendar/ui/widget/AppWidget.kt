@@ -9,7 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -61,6 +60,7 @@ import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RefreshContribu
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RemoveWidgetDataUseCase
 import pl.deniotokiari.githubcontributioncalendar.ui.activity.AppWidgetConfigurationActivity
 import pl.deniotokiari.githubcontributioncalendar.ui.activity.MainActivity
+import pl.deniotokiari.githubcontributioncalendar.ui.theme.AppTextSize
 import pl.deniotokiari.githubcontributioncalendar.ui.theme.ContributionPalette
 import pl.deniotokiari.githubcontributioncalendar.ui.theme.DarkTokens
 import pl.deniotokiari.githubcontributioncalendar.ui.theme.LightTokens
@@ -378,7 +378,7 @@ private fun glanceString(
 private val messageStyle =
     TextStyle(
         color = ColorProvider(day = LightTokens.textPrimary, night = DarkTokens.textPrimary),
-        fontSize = 14.sp,
+        fontSize = AppTextSize.bodySmall,
         textAlign = TextAlign.Center,
     )
 

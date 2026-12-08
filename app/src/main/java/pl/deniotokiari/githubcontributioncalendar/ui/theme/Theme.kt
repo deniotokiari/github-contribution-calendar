@@ -12,16 +12,15 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 
 // Accent is Material's primary: sliders, focus, spinners and text buttons use it.
 // The green primary button and contribution levels live in [AppColors].
 internal val LightColorScheme =
     lightColorScheme(
         primary = LightTokens.accent,
-        onPrimary = Color.White,
+        onPrimary = OnPrimaryButton,
         secondary = LightTokens.accent,
-        onSecondary = Color.White,
+        onSecondary = OnPrimaryButton,
         background = LightTokens.background,
         onBackground = LightTokens.textPrimary,
         surface = LightTokens.background,
@@ -37,7 +36,7 @@ internal val LightColorScheme =
         outline = LightTokens.border,
         outlineVariant = LightTokens.border,
         error = LightTokens.danger,
-        onError = Color.White,
+        onError = OnPrimaryButton,
     )
 
 internal val DarkColorScheme =
@@ -68,11 +67,11 @@ internal val DarkColorScheme =
 /** 6dp for buttons, text fields and dialogs (design/v17/DESIGN.md, section 4). */
 internal val AppShapes =
     Shapes(
-        extraSmall = RoundedCornerShape(6.dp),
-        small = RoundedCornerShape(6.dp),
-        medium = RoundedCornerShape(6.dp),
-        large = RoundedCornerShape(6.dp),
-        extraLarge = RoundedCornerShape(6.dp),
+        extraSmall = RoundedCornerShape(AppRadius.control),
+        small = RoundedCornerShape(AppRadius.control),
+        medium = RoundedCornerShape(AppRadius.control),
+        large = RoundedCornerShape(AppRadius.control),
+        extraLarge = RoundedCornerShape(AppRadius.control),
     )
 
 /** Colors with no Material slot. */

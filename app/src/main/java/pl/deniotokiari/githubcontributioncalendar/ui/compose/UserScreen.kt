@@ -27,13 +27,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import pl.deniotokiari.githubcontributioncalendar.R
 import pl.deniotokiari.githubcontributioncalendar.core.LocalNavController
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.ui.navigation.safeNavigateUp
+import pl.deniotokiari.githubcontributioncalendar.ui.theme.AppSpacing
 import pl.deniotokiari.githubcontributioncalendar.ui.viewmodel.UserViewModel
 import kotlin.math.roundToInt
 
@@ -114,7 +114,7 @@ private fun ConfigLabel(text: String) =
         text = text,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(top = 24.dp, bottom = 8.dp),
+        modifier = Modifier.padding(top = AppSpacing.xl, bottom = AppSpacing.sm),
     )
 
 /**
