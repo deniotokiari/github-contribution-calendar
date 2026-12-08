@@ -32,7 +32,14 @@ comment() {
   act gh pr comment "$PR" -R "$REPO" --body "$1" </dev/null
 }
 hand_off() {
+  local body issue
+  body=$(gh api "repos/$REPO/pulls/$PR" --jq '.body // ""') || body=""
   act gh api "repos/$REPO/issues/$PR/labels" -f 'labels[]=needs-human' >/dev/null
+  while IFS= read -r issue; do
+    [ -n "$issue" ] || continue
+    act gh api "repos/$REPO/issues/$issue/labels" -f 'labels[]=needs-human' >/dev/null || true
+    remove_label "$issue" in-progress
+  done < <(linked_issues "$body")
   act gh api "repos/$REPO/issues/$PR/assignees" -f "assignees[]=$OWNER" >/dev/null || true
   comment "$(printf '**Agent PR fix stopped** (%s): %s\n\n[Run](%s)' "$REASON" "$1" "$RUN_LINK")"
   echo "Handed off: $1"

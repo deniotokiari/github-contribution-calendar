@@ -127,6 +127,7 @@ jobs:
             gh api --paginate "repos/$REPO/issues/$ISSUE/comments" \
               --jq ".[] | select(.user.login == \"$OWNER\") | \"\n## Comment by the owner (\(.created_at))\n\n\(.body)\""
           } > "$dir/issue.md"
+          gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=in-progress' >/dev/null
           echo "author=$(jq -r .user.login <<<"$issue")" >> "$GITHUB_OUTPUT"
           echo "go=true" >> "$GITHUB_OUTPUT"
 
@@ -214,6 +215,7 @@ jobs:
           hand_off() {
             gh issue comment "$ISSUE" -R "$REPO" --body "$(printf '%s\n\n[Run](%s)' "$1" "$RUN_LINK")"
             gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=needs-human' >/dev/null
+            gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/in-progress" >/dev/null 2>&1 || true
             echo "Handed off: $1"
           }
           action=$(jq -r '.action // empty' <<<"$STRUCTURED" 2>/dev/null || true)

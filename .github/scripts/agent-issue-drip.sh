@@ -24,6 +24,7 @@ CAP=3
 if [ -n "${EVENT_HEAD_REF:-}" ]; then
   n=$(wr_rejected_issue "$EVENT_HEAD_REF" "${EVENT_MERGED:-}")
   if [ -n "$n" ]; then
+    remove_label "$n" in-progress
     labels=$(gh issue view "$n" -R "$REPO" --json state,labels \
       --jq 'if .state == "OPEN" then [.labels[].name] | join(",") else "" end') || {
       echo "::warning::could not look up #$n: not closing it"
