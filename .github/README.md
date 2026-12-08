@@ -400,3 +400,8 @@ and checks each case's decision (clean merge, update branch, path risk floor, su
 gates, review digest, flaky re-run, fix rounds and cap, Dependabot, suggest mode, missing review, merge
 cap, …). `lint.yml` runs it;
 run it locally before changing the judge, and add a case for every new rule.
+
+**Fix-agent hand-off tests.** `.github/scripts/tests/test-pr-fix-finish.sh` runs `pr-fix-finish.sh`
+with the same fake `gh` and `PRINT_ONLY=true`, and checks the hand-off's label calls (`needs-human`,
+`in-progress` removal, linked and branch issues, suggest mode and a pushed fix leave labels alone).
+`lint.yml` doesn't run it yet (agents can't edit workflows): run it locally.
