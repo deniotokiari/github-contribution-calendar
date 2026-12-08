@@ -59,6 +59,10 @@ since=$(wr_suggestions_since "$commit_time" "$now")
 gh pr list -R "$REPO" --state merged --search "merged:>=$since" -L 100 --json number,mergedAt \
   > "$out/gh-prs.json"
 [ "$(jq length "$out/gh-prs.json")" -ge 100 ] && echo "warning: 100 merged PRs fetched, older ones may be missing" >&2
+# Strictly after: the last review's commit is usually a PR's merge commit, so that PR (already
+# covered last week) has mergedAt == since and must not be suggested again.
+jq --arg s "$since" '[.[] | select(.mergedAt > $s)]' "$out/gh-prs.json" > "$out/gh-prs-new.json"
+mv "$out/gh-prs-new.json" "$out/gh-prs.json"
 : > "$out/pr-comments.ndjson"
 while read -r pr merged_at; do
   gh api "repos/$REPO/issues/$pr/comments" --paginate \
