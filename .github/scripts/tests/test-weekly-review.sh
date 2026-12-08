@@ -55,6 +55,16 @@ check "rejected: merged" "" "$(wr_rejected_issue claude/issue-12 true)"
 check "rejected: other branch" "" "$(wr_rejected_issue ci/foo false)"
 check "rejected: multi-digit" 123 "$(wr_rejected_issue claude/issue-123 false)"
 
+# the drip script removes in-progress from the issue of an agent PR closed unmerged
+drip() {   # <merged>
+  local f; f=$(mktemp -d)
+  PATH="$TESTS:$PATH" FIXTURES="$f" PRINT_ONLY=true REPO=o/r MODE=off EVENT_HEAD_REF=claude/issue-12 \
+    EVENT_MERGED="$1" bash "$TESTS/../agent-issue-drip.sh" 2>&1 || true
+  rm -rf "$f"
+}
+check "drip: unmerged PR clears in-progress" 1 "$(drip false | grep -c 'issues/12/labels/in-progress' || true)"
+check "drip: merged PR leaves in-progress" 0 "$(drip true | grep -c 'labels/in-progress' || true)"
+
 # --- wr_known / wr_filter_triage ---
 NOW=2026-12-06T04:00:00Z
 BOT="github-actions[bot]"

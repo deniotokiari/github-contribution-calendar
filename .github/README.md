@@ -239,7 +239,7 @@ with its decision and the facts behind it.
 9. Not clean → next fix round (`fix-round-N` label, cap 3), or hand off at the cap. Dependabot PRs get
    no rounds: hand off.
 
-A hand-off adds `needs-human` to the PR and its "Fixes #n" issue, assigns the owner and says why. It also removes `in-progress` from that issue.
+A hand-off adds `needs-human` to the PR and its "Fixes #n" issue, assigns the owner and says why. It also removes `in-progress` from that issue. Known gaps: merging an agent PR by hand leaves `in-progress` on the closed issue (`is:open` hides it), and restarting a handed-off PR doesn't add it back.
 
 **Main is not fixed automatically.** Every PR needs `build`, `unit-tests`, `android-test` and `lint`
 green before it merges, so main should stay green. If CI on main fails anyway, nothing reacts by

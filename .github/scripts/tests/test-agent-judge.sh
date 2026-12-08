@@ -78,6 +78,21 @@ expect_not() {
   rm -rf "$F"
 }
 
+# expect_count <name> <mode> <fixed string> <n>: passes when the log has exactly n lines containing it
+expect_count() {
+  local name=$1 mode=$2 str=$3 n=$4 log got
+  add_digest
+  log=$(PATH="$TESTS:$PATH" FIXTURES="$F" REPO=o/r OWNER=owner MODE="$mode" MERGE_TOKEN=t \
+        JUDGE_PRINT_ONLY=true bash "$JUDGE" "$PR" 2>&1) || { log="$log"$'\n'"(exit $?)"; }
+  got=$(grep -cF -- "$str" <<<"$log" || true)
+  if [ "$got" = "$n" ]; then
+    pass=$((pass + 1)); echo "ok   $name"
+  else
+    fail=$((fail + 1)); echo "FAIL $name: expected $n x '$str', got $got"; awk '{print "     | " $0}' <<<"$log"
+  fi
+  rm -rf "$F"
+}
+
 base; expect "clean, Low risk: merge" merge 'decision: merged$'
 base; expect "clean in comment mode: would merge" comment 'decision: would merge$'
 base; expect "clean in fix mode: would merge" fix 'decision: would merge$'
@@ -274,8 +289,14 @@ base; set_fx review.json '.risk = "High"'
       expect_not "comment mode leaves in-progress" comment 'labels/in-progress'
 base; set_fx pr.json '.body = ""'; set_fx review.json '.risk = "High"'
       expect "hand-off with no linked issue still hands off" merge 'decision: handed off$'
-base; set_fx pr.json '.body = ""'; set_fx review.json '.risk = "High"'
+base; set_fx pr.json '.body = "" | .head.ref = "feature/x"'; set_fx review.json '.risk = "High"'
       expect_not "hand-off with no linked issue touches no issue label" merge 'labels/in-progress'
+base; set_fx pr.json '.body = ""'; set_fx review.json '.risk = "High"'
+      expect "hand-off clears in-progress on the branch issue" merge 'issues/3/labels/in-progress'
+base; set_fx pr.json '.body = ""'; set_fx review.json '.risk = "High"'
+      expect_not "branch-only issue does not get needs-human" merge 'issues/3/labels .*labels\[\]=needs-human'
+base; set_fx review.json '.risk = "High"'
+      expect_count "body and branch issue: one in-progress removal" merge 'issues/3/labels/in-progress' 1
 base; expect "mode off: nothing" off "mode 'off': nothing to do"
 
 echo "$pass passed, $fail failed"

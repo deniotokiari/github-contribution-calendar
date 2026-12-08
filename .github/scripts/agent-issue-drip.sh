@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Hands queued weekly-review bundle issues to the issue agent (agent-issue-drip.yml), a few at a time
 # so the agent loop keeps free slots for other work. Also closes a bundle as not planned when its
-# agent PR was closed without merging.
+# agent PR was closed without merging; that also removes `in-progress` from the issue of any agent PR
+# closed unmerged.
 #
 #   agent-issue-drip.sh
 #

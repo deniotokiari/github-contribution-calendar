@@ -213,9 +213,9 @@ jobs:
           CLAUDE_OUTCOME: ${{ steps.claude.outcome }}
         run: |
           hand_off() {
+            gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/in-progress" >/dev/null 2>&1 || true
             gh issue comment "$ISSUE" -R "$REPO" --body "$(printf '%s\n\n[Run](%s)' "$1" "$RUN_LINK")"
             gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=needs-human' >/dev/null
-            gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/in-progress" >/dev/null 2>&1 || true
             echo "Handed off: $1"
           }
           action=$(jq -r '.action // empty' <<<"$STRUCTURED" 2>/dev/null || true)

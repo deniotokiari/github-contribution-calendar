@@ -18,6 +18,12 @@ linked_issues() {
   grep -oiE '(fix(e[sd])?|close[sd]?|resolve[sd]?) +#[0-9]+' <<<"$1" | grep -oE '[0-9]+' | sort -u || true
 }
 
+# The issue number of an agent branch ("claude/issue-12", "claude/issue-12-retry"), else nothing.
+# $1 is the head ref. Same pattern as wr_rejected_issue.
+branch_issue() {
+  if [[ $1 =~ ^claude/issue-([0-9]+)(-|$) ]]; then echo "${BASH_REMATCH[1]}"; fi
+}
+
 # Remove a label from an issue or PR. Never fails the caller (the label may not be there).
 remove_label() {
   act gh api -X DELETE "repos/$REPO/issues/$1/labels/$2" >/dev/null || true
