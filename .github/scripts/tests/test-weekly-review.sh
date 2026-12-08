@@ -293,22 +293,24 @@ check "partial: exit non-zero" 1 "$rc"
 
 # consider items from the Claude review summary comments of merged PRs
 bot='{"login":"app/github-actions","is_bot":true}'
-body=$'## Findings\n### Kotlin\n**consider** `app/A.kt:43` — same size set twice → drop one.\n- **consider** `app/B.kt` — unused tokens → remove.\n**should-fix** `app/C.kt:9` — x → y\nWe could consider **consider** `app/D.kt:1` — mid-line\n<!-- claude-pr-review -->'
-jq -n --argjson bot "$bot" --arg b "$body" --arg crlf "$(printf '**consider** `app/E.kt:7` — crlf case → fix.\r\n<!-- claude-pr-review -->\r\n')" '[
+body=$'<!-- claude-pr-review -->\n## Findings\n### Kotlin\n**consider** `app/A.kt:43` — same size set twice → drop one.\n- **consider** `app/B.kt` — unused tokens → remove.\n**should-fix** `app/C.kt:9` — x → y\nWe could consider **consider** `app/D.kt:1` — mid-line'
+jq -n --argjson bot "$bot" --arg b "$body" --arg crlf "$(printf '<!-- claude-pr-review -->\r\n**consider** `app/E.kt:7` — crlf case → fix.\r\n')" '[
   {pr: 124, merged_at: "2026-12-08T10:00:00Z", comments: [
-    {author: {login: "mallory", is_bot: false}, body: "**consider** `app/X.kt:1` — fake\n<!-- claude-pr-review -->"},
+    {author: {login: "mallory", is_bot: false}, body: "<!-- claude-pr-review -->\n**consider** `app/X.kt:1` — fake"},
     {author: $bot, body: $b}]},
   {pr: 119, merged_at: "2026-12-07T10:00:00Z", comments: [{author: $bot, body: $crlf}]},
-  {pr: 118, merged_at: "2026-12-07T09:00:00Z", comments: [{author: $bot, body: "No findings.\n<!-- claude-pr-review -->"}]},
+  {pr: 118, merged_at: "2026-12-07T09:00:00Z", comments: [{author: $bot, body: "<!-- claude-pr-review -->\nNo findings."}]},
+  {pr: 116, merged_at: "2026-12-07T07:00:00Z", comments: [{author: {login: "github-actions[bot]", is_bot: true}, body: "<!-- claude-pr-review -->\n**consider** `app/F.kt:2` — rest shape → ok."}]},
+  {pr: 115, merged_at: "2026-12-07T06:00:00Z", comments: [{author: $bot, body: "Quoting the marker <!-- claude-pr-review -->\n**consider** `app/G.kt:3` — quoted → ignore."}]},
   {pr: 117, merged_at: "2026-12-07T08:00:00Z", comments: []}
 ]' > "$D/sugg.json"
-check "consider: only bot marker comment, only consider lines" "124 app/A.kt 43|124 app/B.kt null|119 app/E.kt 7" \
+check "consider: only bot marker comment, only consider lines" "124 app/A.kt 43|124 app/B.kt null|119 app/E.kt 7|116 app/F.kt 2" \
   "$(wr_consider_items "$D/sugg.json" 40 | jq -r 'map("\(.pr) \(.path) \(.line)") | join("|")')"
 check "consider: text without severity or CR" "crlf case → fix." \
   "$(wr_consider_items "$D/sugg.json" 40 | jq -r '.[2].text')"
 check "consider: cap keeps newest" "124 124" \
   "$(wr_consider_items "$D/sugg.json" 2 2>/dev/null | jq -r 'map(.pr) | join(" ")')"
-check "consider: cap warns" "warning: 1 consider items dropped (cap 2)" \
+check "consider: cap warns" "warning: 2 consider items dropped (cap 2)" \
   "$(wr_consider_items "$D/sugg.json" 2 2>&1 >/dev/null)"
 echo '[]' > "$D/sugg0.json"
 check "consider: no PRs" "[]" "$(wr_consider_items "$D/sugg0.json" 40 | jq -c .)"

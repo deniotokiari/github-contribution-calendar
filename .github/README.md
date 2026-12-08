@@ -319,15 +319,17 @@ the `agent-audit-data-<attempt>` artifact for 30 days. Run it now: `gh workflow 
 (default 3) minus open weekly-review issues without `needs-human`; at 0 the run stops there. It also
 writes `suggestions.json`: the `consider` lines (non-blocking suggestions) from the automatic "Claude
 review" comments of PRs merged strictly after the last weekly review's commit (the last 7 days when
-there is no earlier review), at most 40 items (`{pr, merged_at, path, line, text}`; `[]` when none).
+there is no earlier review or its commit is unknown to git) and up to this run's HEAD, so consecutive
+windows don't overlap; at most 40 items (`{pr, merged_at, path, line, text}`; `[]` when none).
 Six read-only Claude runs then review the app (`app/`, `core/`, `build-logic/`, Gradle files) from one
 angle each: `correctness`, `performance`, `architecture`, `android`, `tests`, `suggestions`. The
-`suggestions` angle doesn't review the whole project: it checks each item of `suggestions.json` against
-the current code, drops what is fixed, gone or not worth a PR, and reports the rest as findings that
-cite the source PR. With no items it skips its Claude run and counts as an angle with zero findings. A triage run merges duplicates, verifies
-the findings, drops style nits and low confidence, and returns at most `slots` bundles (one agent PR
-each), at most 3 held-back items (work the agent can't do: workflows, brand rule, product decisions,
-console settings, secrets, device checks) and next candidates. A failed angle doesn't stop the run.
+`suggestions` angle doesn't review the whole project: it checks each item of `suggestions.json`
+against the current code, drops what is fixed, gone or not worth a PR, and reports the rest as
+findings that cite the source PR. With no items it skips its Claude run and counts as an angle with
+zero findings. A triage run merges duplicates, verifies the findings, drops style nits and low
+confidence, and returns at most `slots` bundles (one agent PR each), at most 3 held-back items (work
+the agent can't do: workflows, brand rule, product decisions, console settings, secrets, device
+checks) and next candidates. A failed angle doesn't stop the run.
 `weekly-review-publish.sh` then files:
 
 - one `[review] …` issue per bundle, labeled `weekly-review` + `queued`; the drip starts the agent on it

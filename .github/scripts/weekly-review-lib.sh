@@ -136,7 +136,7 @@ wr_consider_items() {
       | map(capture("^\\*\\*consider\\*\\* `(?<path>[^`]+?)(:(?<line>[0-9]+))?` — (?<text>.+)$")
             | {path, line: (if .line == null then null else (.line | tonumber) end), text});
     [.[] | . as $pr
-      | ([.comments[] | select(login == "github-actions[bot]" and ((.body // "") | contains("<!-- claude-pr-review -->")))] | last // empty)
+      | ([.comments[] | select(login == "github-actions[bot]" and ((.body // "") | startswith("<!-- claude-pr-review -->")))] | last // empty)
       | (.body | parse[]) | {pr: $pr.pr, merged_at: $pr.merged_at} + .]
     | to_entries | sort_by([-(.value.merged_at | fromdate), .key]) | map(.value)' "$1")
   n=$(jq 'length' <<<"$all")
