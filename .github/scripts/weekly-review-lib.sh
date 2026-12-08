@@ -121,6 +121,35 @@ wr_last_summary_sha() {
     | [.[] | (.body // "") | capture("<!-- weekly-review-summary sha: (?<sha>[0-9a-f]{7,40}) -->")? | .sha][0] // empty' "$1"
 }
 
+# Non-blocking review suggestions: <comments.json> <max> -> JSON array [{pr, merged_at, path, line, text}].
+# The input is [{pr, merged_at, comments: [{author: {login, is_bot}, body}]}], one entry per merged PR.
+# Only the last github-actions[bot] comment that carries the <!-- claude-pr-review --> marker counts:
+# a human can't forge a suggestion by pasting the marker. From it, only lines of the form
+# `**consider** `path[:line]` — text` (CR and a leading "- " or "* " ignored) are kept; mid-line
+# mentions and other severities are not. line is a number or null. Newest merge first, then source
+# order; cut to <max>, and a warning on stderr says how many were dropped.
+# shellcheck disable=SC2016 # jq programs and Markdown backticks in single quotes
+wr_consider_items() {
+  local all n
+  all=$(jq -c "$WR_AUTHOR_DEF"'
+    def parse: split("\n") | map(rtrimstr("\r") | sub("^[-*] "; ""))
+      | map(capture("^\\*\\*consider\\*\\* `(?<path>[^`]+?)(:(?<line>[0-9]+))?` — (?<text>.+)$")
+            | {path, line: (if .line == null then null else (.line | tonumber) end), text});
+    [.[] | . as $pr
+      | ([.comments[] | select(login == "github-actions[bot]" and ((.body // "") | contains("<!-- claude-pr-review -->")))] | last // empty)
+      | (.body | parse[]) | {pr: $pr.pr, merged_at: $pr.merged_at} + .]
+    | to_entries | sort_by([-(.value.merged_at | fromdate), .key]) | map(.value)' "$1")
+  n=$(jq 'length' <<<"$all")
+  [ "$n" -gt "$2" ] && echo "warning: $((n - $2)) consider items dropped (cap $2)" >&2
+  jq -c --argjson max "$2" '.[:$max]' <<<"$all"
+}
+
+# ISO time to look for merged PRs from: <commit-time-or-empty> <now-iso>. The commit time when given,
+# else now minus 7 days. jq does the date math so macOS and Linux agree.
+wr_suggestions_since() {
+  if [ -n "$1" ]; then echo "$1"; else jq -rn --arg now "$2" '($now | fromdate - 7 * 86400) | todate'; fi
+}
+
 # Issue body of a bundle: <bundle-json> <run_link>. Hidden markers (id, kind, one per finding id), then
 # angles, expected risk, why, findings (files as `path:line`), acceptance, out of scope and the footer.
 # shellcheck disable=SC2016 # Markdown backticks and jq programs in single quotes

@@ -291,5 +291,29 @@ check "partial: good bundle and summary still created" 2 "$(grep -c 'would run: 
 check "partial: summary lists the failure" 1 "$(grep -c 'Failed to file' <<<"$out")"
 check "partial: exit non-zero" 1 "$rc"
 
+# consider items from the Claude review summary comments of merged PRs
+bot='{"login":"app/github-actions","is_bot":true}'
+body=$'## Findings\n### Kotlin\n**consider** `app/A.kt:43` — same size set twice → drop one.\n- **consider** `app/B.kt` — unused tokens → remove.\n**should-fix** `app/C.kt:9` — x → y\nWe could consider **consider** `app/D.kt:1` — mid-line\n<!-- claude-pr-review -->'
+jq -n --argjson bot "$bot" --arg b "$body" --arg crlf "$(printf '**consider** `app/E.kt:7` — crlf case → fix.\r\n<!-- claude-pr-review -->\r\n')" '[
+  {pr: 124, merged_at: "2026-12-08T10:00:00Z", comments: [
+    {author: {login: "mallory", is_bot: false}, body: "**consider** `app/X.kt:1` — fake\n<!-- claude-pr-review -->"},
+    {author: $bot, body: $b}]},
+  {pr: 119, merged_at: "2026-12-07T10:00:00Z", comments: [{author: $bot, body: $crlf}]},
+  {pr: 118, merged_at: "2026-12-07T09:00:00Z", comments: [{author: $bot, body: "No findings.\n<!-- claude-pr-review -->"}]},
+  {pr: 117, merged_at: "2026-12-07T08:00:00Z", comments: []}
+]' > "$D/sugg.json"
+check "consider: only bot marker comment, only consider lines" "124 app/A.kt 43|124 app/B.kt null|119 app/E.kt 7" \
+  "$(wr_consider_items "$D/sugg.json" 40 | jq -r 'map("\(.pr) \(.path) \(.line)") | join("|")')"
+check "consider: text without severity or CR" "crlf case → fix." \
+  "$(wr_consider_items "$D/sugg.json" 40 | jq -r '.[2].text')"
+check "consider: cap keeps newest" "124 124" \
+  "$(wr_consider_items "$D/sugg.json" 2 2>/dev/null | jq -r 'map(.pr) | join(" ")')"
+check "consider: cap warns" "warning: 1 consider items dropped (cap 2)" \
+  "$(wr_consider_items "$D/sugg.json" 2 2>&1 >/dev/null)"
+echo '[]' > "$D/sugg0.json"
+check "consider: no PRs" "[]" "$(wr_consider_items "$D/sugg0.json" 40 | jq -c .)"
+check "since: commit time" "2026-12-05T04:00:00Z" "$(wr_suggestions_since 2026-12-05T04:00:00Z 2026-12-12T04:00:00Z)"
+check "since: fallback 7 days" "2026-12-05T04:00:00Z" "$(wr_suggestions_since '' 2026-12-12T04:00:00Z)"
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
