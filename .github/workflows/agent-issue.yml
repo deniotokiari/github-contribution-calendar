@@ -127,7 +127,7 @@ jobs:
             gh api --paginate "repos/$REPO/issues/$ISSUE/comments" \
               --jq ".[] | select(.user.login == \"$OWNER\") | \"\n## Comment by the owner (\(.created_at))\n\n\(.body)\""
           } > "$dir/issue.md"
-          gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=in-progress' >/dev/null
+          gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=in-progress' >/dev/null || echo "::warning::could not add in-progress to #$ISSUE"
           echo "author=$(jq -r .user.login <<<"$issue")" >> "$GITHUB_OUTPUT"
           echo "go=true" >> "$GITHUB_OUTPUT"
 
