@@ -2,7 +2,6 @@
 
 package pl.deniotokiari.githubcontributioncalendar.ui.viewmodel
 
-import android.os.PowerManager
 import androidx.glance.GlanceId
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.WorkManager
@@ -16,11 +15,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import pl.deniotokiari.githubcontributioncalendar.PackageName
 import pl.deniotokiari.githubcontributioncalendar.analytics.AppAnalytics
 import pl.deniotokiari.githubcontributioncalendar.core.ApplicationScope
 import pl.deniotokiari.githubcontributioncalendar.core.Failed
@@ -39,54 +35,23 @@ class AppWidgetConfigurationViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
-    private val powerManager: PowerManager = mockk()
     private val appAnalytics: AppAnalytics = mockk(relaxed = true)
     private val workManager: WorkManager = mockk(relaxed = true)
     private val appConfigurationRepository: AppConfigurationRepository = mockk()
     private val setUpWidgetUseCase: SetUpWidgetUseCase = mockk()
     private val widgetRepository: WidgetRepository = mockk()
 
-    private val packageName = PackageName("pl.deniotokiari.commitgrid")
     private val identifiers = WidgetIdentifiers(UserName("octo"), WidgetId(12))
 
-    private fun TestScope.createViewModel(
-        powerManager: PowerManager? = this@AppWidgetConfigurationViewModelTest.powerManager,
-    ) = AppWidgetConfigurationViewModel(
-        powerManager = powerManager,
-        packageName = packageName,
-        appAnalytics = appAnalytics,
-        workManager = workManager,
-        appConfigurationRepository = appConfigurationRepository,
-        setUpWidgetUseCase = setUpWidgetUseCase,
-        applicationScope = ApplicationScope(this),
-        widgetRepository = widgetRepository,
-    )
-
-    @Test
-    fun `given the app is exempt from battery optimizations, when checked and tracked, then true is reported`() =
-        runTest(mainDispatcherRule.dispatcher) {
-            // Given
-            every { powerManager.isIgnoringBatteryOptimizations(packageName.value) } returns true
-            val viewModel = createViewModel()
-
-            // When
-            val ignoring = viewModel.isIgnoringBatteryOptimizations()
-            viewModel.trackIsIgnoringBatteryOptimizations()
-
-            // Then
-            assertTrue(ignoring)
-            verify { appAnalytics.trackIsIgnoringBatteryOptimizations(true) }
-        }
-
-    @Test
-    fun `given no PowerManager, when checked, then false is reported`() =
-        runTest(mainDispatcherRule.dispatcher) {
-            // Given
-            val viewModel = createViewModel(powerManager = null)
-
-            // Then
-            assertFalse(viewModel.isIgnoringBatteryOptimizations())
-        }
+    private fun TestScope.createViewModel() =
+        AppWidgetConfigurationViewModel(
+            appAnalytics = appAnalytics,
+            workManager = workManager,
+            appConfigurationRepository = appConfigurationRepository,
+            setUpWidgetUseCase = setUpWidgetUseCase,
+            applicationScope = ApplicationScope(this),
+            widgetRepository = widgetRepository,
+        )
 
     @Test
     fun `given a new widget, when set up, then the widget is set up, the worker scheduled and the add tracked`() =

@@ -1,17 +1,16 @@
 package pl.deniotokiari.githubcontributioncalendar.ui.screen
 
-import android.app.Activity
-import android.app.Instrumentation
 import android.appwidget.AppWidgetManager
 import android.content.Intent
+import android.provider.Settings
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ActivityScenario
-import androidx.test.espresso.intent.Intents.intending
-import androidx.test.espresso.intent.matcher.IntentMatchers.isInternal
+import androidx.test.espresso.intent.Intents.intended
+import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
 import androidx.test.espresso.intent.rule.IntentsRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -19,7 +18,6 @@ import kotlinx.coroutines.runBlocking
 import org.hamcrest.CoreMatchers.not
 import org.junit.After
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,12 +37,6 @@ class AppWidgetConfigurationScreenTest {
     val compose = createEmptyComposeRule()
 
     private var scenario: ActivityScenario<AppWidgetConfigurationActivity>? = null
-
-    @Before
-    fun setUp() {
-        // The battery optimization prompt is answered right away.
-        intending(not(isInternal())).respondWith(Instrumentation.ActivityResult(Activity.RESULT_OK, null))
-    }
 
     @After
     fun tearDown() {
@@ -89,5 +81,12 @@ class AppWidgetConfigurationScreenTest {
         val ok = compose.onNodeWithText(str(android.R.string.ok)).getBoundsInRoot()
         val gap = (ok.top - field.bottom).value
         assertTrue("gap between field and buttons is ${gap}dp", gap >= 16f)
+    }
+
+    @Test
+    fun doesNotAskForBatteryOptimizationExemption() {
+        launch(TestWidgets.EMPTY)
+
+        intended(not(hasAction(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)))
     }
 }

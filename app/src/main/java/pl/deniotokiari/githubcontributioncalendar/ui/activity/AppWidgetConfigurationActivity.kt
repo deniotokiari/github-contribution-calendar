@@ -1,15 +1,12 @@
 package pl.deniotokiari.githubcontributioncalendar.ui.activity
 
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.core.net.toUri
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import pl.deniotokiari.githubcontributioncalendar.R
@@ -51,14 +47,6 @@ class AppWidgetConfigurationActivity :
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
     }
 
-    private val launcher =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-            viewModel.trackIsIgnoringBatteryOptimizations()
-
-            setContent { MainContent() }
-        }
-
-    @SuppressLint("BatteryLife")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -67,19 +55,10 @@ class AppWidgetConfigurationActivity :
 
         if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
             finish()
+            return
         }
 
-        if (viewModel.isIgnoringBatteryOptimizations()) {
-            viewModel.trackIsIgnoringBatteryOptimizations()
-
-            setContent { MainContent() }
-        } else {
-            launcher.launch(
-                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                    data = "package:$packageName".toUri()
-                },
-            )
-        }
+        setContent { MainContent() }
     }
 
     @Composable
