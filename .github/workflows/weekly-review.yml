@@ -1,13 +1,13 @@
 name: Weekly review
 
-# Weekly review of the whole project. Five read-only Claude runs each review the app from one angle
-# (correctness, performance, architecture, android, tests); a triage run merges, verifies and groups
-# their findings into bundles (one agent PR each) and held-back items (work the agent can't do). A
+# Weekly review of the whole project. Six read-only Claude runs each review the app from one angle
+# (correctness, performance, architecture, android, tests, suggestions); a triage run merges,
+# verifies and groups their findings into bundles (one agent PR each) and held-back items (work the agent can't do). A
 # script then files one `[review]` issue per bundle (labels `weekly-review` + `queued`), one per
 # held-back item (`weekly-review` + `needs-human`, for the owner) and a summary issue, and the drip
 # (agent-issue-drip.yml) hands the queued bundles to the issue agent as agent slots free up.
 #
-#   prepare (collect, no model) ─▶ angle ×5 (Claude, read-only) ─▶ triage (Claude, read-only)
+#   prepare (collect, no model) ─▶ angle ×6 (Claude, read-only) ─▶ triage (Claude, read-only)
 #     ─▶ publish (script, issues: write) ─▶ drip (agent-issue-drip.yml)
 #
 # The model never holds a write token: the angle and triage jobs get `contents: read` only and pass
@@ -16,6 +16,10 @@ name: Weekly review
 # checkout, uses main's scripts via agent-prep@main and only passes model text through jq into
 # issue bodies. Does nothing while AGENT_LOOP_MODE is off/unset, or when `max_bundles` bundles are
 # still open from earlier weeks. Overview: .github/README.md ("Weekly review").
+#
+# The collect step also writes suggestions.json: the `consider` lines of the automatic reviews of PRs
+# merged since the last weekly review. The `suggestions` angle verifies them against main (and skips
+# its Claude run when there are none).
 #
 # Manual run: gh workflow run weekly-review.yml -f dry_run=true   (prints what it would file)
 #             gh workflow run weekly-review.yml [-f max_bundles=3]
@@ -112,6 +116,8 @@ jobs:
             covers: Compose/Glance/WorkManager/DataStore/manifest correctness, lifecycle, API-level issues, a11y
           - angle: tests
             covers: missing coverage of risky logic, weak or flaky tests, untested error paths
+          - angle: suggestions
+            covers: the consider items from the reviews of PRs merged since the last weekly review (SUGGESTIONS)
     steps:
       - uses: actions/checkout@v7
         with:
@@ -130,9 +136,21 @@ jobs:
         with:
           schema: weekly-review-angle
 
+      # No suggestions to verify: skip the Claude run; the save step then records zero findings.
+      - name: Check for suggestions
+        id: sugg
+        env:
+          ANGLE: ${{ matrix.angle }}
+        run: |
+          if [ "$ANGLE" = "suggestions" ] && [ "$(jq 'length' "$RUNNER_TEMP/wr/suggestions.json" 2>/dev/null || echo 0)" = "0" ]; then
+            echo "empty=true" >> "$GITHUB_OUTPUT"
+            echo "no suggestions to verify; skipping the Claude run"
+          fi
+
       # A failed angle (max turns, timeout, API error) doesn't stop the run: triage is told it's missing.
       - name: Review with Claude
         id: claude
+        if: steps.sugg.outputs.empty != 'true'
         continue-on-error: true
         uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
         with:
@@ -143,9 +161,11 @@ jobs:
             ANGLE: ${{ matrix.angle }}
             COVERS: ${{ matrix.covers }}
             RECENT CHANGES: ${{ runner.temp }}/wr/changes.txt
+            SUGGESTIONS: ${{ runner.temp }}/wr/suggestions.json
 
-            You are one of five reviewers of this Android app (Kotlin, Compose, Glance widgets), each
-            looking from one angle: correctness, performance, architecture, android, tests. Yours is
+            You are one of six reviewers of this Android app (Kotlin, Compose, Glance widgets), each
+            looking from one angle: correctness, performance, architecture, android, tests,
+            suggestions. Yours is
             ANGLE, which covers COVERS; leave the other angles to the other reviewers. A triage step
             later verifies the findings and groups them into issues that an autonomous agent fixes,
             one PR per issue, so every finding must be real and fixable from what you write.
@@ -159,6 +179,13 @@ jobs:
             3. RECENT CHANGES holds `git log --stat` since the last weekly review (empty when there is
                none). Use it as context to look harder at recently changed code; still review the
                whole project.
+
+            When ANGLE is `suggestions`, skip steps 2 and 3. Instead, for each item in SUGGESTIONS
+            (`{pr, path, line, text}`: a non-blocking suggestion from the automatic review of merged
+            PR #pr), read the current code. Drop the item if it is already fixed, the code is gone,
+            or it isn't worth a PR on its own. Otherwise return it as a finding under the rules
+            below, with evidence that quotes the current code and names the source ("from the
+            review of #<pr>").
 
             Rules:
             - Report only concrete problems you can show in the code: each finding names its files
@@ -201,10 +228,15 @@ jobs:
         env:
           STRUCTURED: ${{ steps.claude.outputs.structured_output }}
           ANGLE: ${{ matrix.angle }}
+          EMPTY: ${{ steps.sugg.outputs.empty }}
         run: |
           dir="$RUNNER_TEMP/angle"
           mkdir -p "$dir"
-          printf '%s' "$STRUCTURED" > "$dir/angle.json"
+          if [ "$EMPTY" = "true" ]; then
+            printf '%s' '{"findings":[]}' > "$dir/angle.json"
+          else
+            printf '%s' "$STRUCTURED" > "$dir/angle.json"
+          fi
           if jq -e '.findings | type == "array"' "$dir/angle.json" >/dev/null 2>&1; then
             echo "ok=true" >> "$GITHUB_OUTPUT"
             echo "$(jq '.findings | length' "$dir/angle.json") finding(s)"
@@ -253,7 +285,7 @@ jobs:
           missing=()
           found=0
           findings=0
-          for a in correctness performance architecture android tests; do
+          for a in correctness performance architecture android tests suggestions; do
             f="$RUNNER_TEMP/angles/weekly-review-angle-$a/angle.json"
             if jq -e '.findings | type == "array"' "$f" >/dev/null 2>&1; then
               found=$((found + 1))
@@ -294,12 +326,16 @@ jobs:
             RECENT CHANGES: ${{ runner.temp }}/wr/changes.txt
             SLOTS: ${{ needs.prepare.outputs.slots }}
 
-            Five reviewers looked at this Android app from one angle each (correctness, performance,
-            architecture, android, tests) and wrote their findings to FINDINGS. You turn them into
-            at most SLOTS bundles: issues that the autonomous issue agent fixes, one PR per bundle,
-            verified by CI (`./gradlew assembleDebug testDebugUnitTest`) and an automatic review.
-            Read CLAUDE.md, .github/review-guidelines.md and the "Agent loop" section of
+            Six reviewers looked at this Android app from one angle each (correctness, performance,
+            architecture, android, tests, suggestions) and wrote their findings to FINDINGS. You turn
+            them into at most SLOTS bundles: issues that the autonomous issue agent fixes, one PR per
+            bundle, verified by CI (`./gradlew assembleDebug testDebugUnitTest`) and an automatic
+            review. Read CLAUDE.md, .github/review-guidelines.md and the "Agent loop" section of
             .github/README.md first. The code is checked out: read it.
+
+            The `suggestions` angle's findings are non-blocking suggestions from the automatic
+            reviews of recently merged PRs, already checked against main by that reviewer; verify
+            them like the rest.
 
             KNOWN ISSUES lists the weekly-review issues that are open or were closed in the last 90
             days: [{number, id, title, kind (bundle|held), finding_ids, open, rejected, closed_at,
