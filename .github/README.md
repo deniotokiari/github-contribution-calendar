@@ -239,7 +239,7 @@ with its decision and the facts behind it.
 9. Not clean → next fix round (`fix-round-N` label, cap 3), or hand off at the cap. Dependabot PRs get
    no rounds: hand off.
 
-A hand-off adds `needs-human` to the PR and its "Fixes #n" issue, assigns the owner and says why.
+A hand-off adds `needs-human` to the PR and its "Fixes #n" issue, assigns the owner and says why. It also removes `in-progress` from that issue.
 
 **Main is not fixed automatically.** Every PR needs `build`, `unit-tests`, `android-test` and `lint`
 green before it merges, so main should stay green. If CI on main fails anyway, nothing reacts by
@@ -279,6 +279,7 @@ a rejected one first, then add `queued`.
 | `queued` | Weekly-review bundle waiting for a free agent slot; the drip removes it on dispatch |
 | `fix-round-1` … `fix-round-3` | Fix rounds done on the PR |
 | `needs-human` | The loop stopped; the owner must act |
+| `in-progress` | Issue the agent loop is working on: added when the issue agent starts, removed on merge, hand-off or an agent PR closed unmerged. List them with `is:open label:in-progress` |
 | `hold` | Owner's stop switch for one PR |
 
 **Owner controls**
