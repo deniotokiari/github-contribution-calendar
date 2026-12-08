@@ -64,6 +64,20 @@ expect() {
   rm -rf "$F"
 }
 
+# expect_not <name> <mode> <regex>: like expect, passes when the log does not match
+expect_not() {
+  local name=$1 mode=$2 bad=$3 log
+  add_digest
+  log=$(PATH="$TESTS:$PATH" FIXTURES="$F" REPO=o/r OWNER=owner MODE="$mode" MERGE_TOKEN=t \
+        JUDGE_PRINT_ONLY=true bash "$JUDGE" "$PR" 2>&1) || { log="$log"$'\n'"(exit $?)"; }
+  if grep -qE "$bad" <<<"$log"; then
+    fail=$((fail + 1)); echo "FAIL $name: did not expect /$bad/"; awk '{print "     | " $0}' <<<"$log"
+  else
+    pass=$((pass + 1)); echo "ok   $name"
+  fi
+  rm -rf "$F"
+}
+
 base; expect "clean, Low risk: merge" merge 'decision: merged$'
 base; expect "clean in comment mode: would merge" comment 'decision: would merge$'
 base; expect "clean in fix mode: would merge" fix 'decision: would merge$'
@@ -251,6 +265,17 @@ gap_case "gap script: ui change + removed androidTest" \
   '[{"filename": "app/src/main/java/p/ui/compose/A.kt", "status": "modified"}, {"filename": "app/src/androidTest/java/p/ATest.kt", "status": "removed"}]' "$GAP_FINDING"
 gap_case "gap script: ui change + added androidTest" \
   '[{"filename": "app/src/main/java/p/ui/compose/A.kt", "status": "modified"}, {"filename": "app/src/androidTest/java/p/ATest.kt", "status": "added"}]' '[]'
+base; set_fx review.json '.risk = "High"'
+      expect "hand-off removes in-progress from the issue" merge 'would run: gh api -X DELETE repos/o/r/issues/3/labels/in-progress'
+base; expect "merge removes in-progress from the issue" merge 'would run: gh api -X DELETE repos/o/r/issues/3/labels/in-progress'
+base; set_fx pr.json '.body = "Fixes #3, fixes #4"'; set_fx review.json '.risk = "High"'
+      expect "hand-off removes in-progress from every linked issue" merge 'issues/4/labels/in-progress'
+base; set_fx review.json '.risk = "High"'
+      expect_not "comment mode leaves in-progress" comment 'labels/in-progress'
+base; set_fx pr.json '.body = ""'; set_fx review.json '.risk = "High"'
+      expect "hand-off with no linked issue still hands off" merge 'decision: handed off$'
+base; set_fx pr.json '.body = ""'; set_fx review.json '.risk = "High"'
+      expect_not "hand-off with no linked issue touches no issue label" merge 'labels/in-progress'
 base; expect "mode off: nothing" off "mode 'off': nothing to do"
 
 echo "$pass passed, $fail failed"

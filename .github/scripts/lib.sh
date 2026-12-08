@@ -12,6 +12,17 @@ act() {
   if [ "${PRINT_ONLY:-false}" = true ]; then echo "  would run: $*" >&2; else "$@"; fi
 }
 
+# Issue numbers a PR body closes ("Fixes #3", "closes #4", ...), one per line, sorted, unique.
+# $1 is the PR body. Prints nothing for an empty body.
+linked_issues() {
+  grep -oiE '(fix(e[sd])?|close[sd]?|resolve[sd]?) +#[0-9]+' <<<"$1" | grep -oE '[0-9]+' | sort -u || true
+}
+
+# Remove a label from an issue or PR. Never fails the caller (the label may not be there).
+remove_label() {
+  act gh api -X DELETE "repos/$REPO/issues/$1/labels/$2" >/dev/null || true
+}
+
 # The latest CI (ci.yml) pull_request run for a commit, as the API's run object (id, run_attempt,
 # status, conclusion, html_url, ...). Empty if there is none.
 ci_run_for_sha() {

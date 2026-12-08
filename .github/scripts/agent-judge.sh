@@ -68,17 +68,14 @@ write_state() {
 }
 
 # ---------------------------------------------------------------- hand-off
-linked_issues() {
-  grep -oiE '(fix(e[sd])?|close[sd]?|resolve[sd]?) +#[0-9]+' <<<"$pr_body" | grep -oE '[0-9]+' | sort -u || true
-}
-
 hand_off() {
   local reason=$1
   if [ "$MODE" = comment ]; then write_state "would hand off" "$reason"; return; fi
   act gh api "repos/$REPO/issues/$pr/labels" -f 'labels[]=needs-human' >/dev/null
   act gh api "repos/$REPO/issues/$pr/assignees" -f "assignees[]=$OWNER" >/dev/null
-  for issue in $(linked_issues); do
+  for issue in $(linked_issues "$pr_body"); do
     act gh api "repos/$REPO/issues/$issue/labels" -f 'labels[]=needs-human' >/dev/null || true
+    remove_label "$issue" in-progress
   done
   write_state "handed off" "@$OWNER $reason"
 }
@@ -369,7 +366,8 @@ if [ "$clean" = true ] && [ "$risk" != High ]; then
   fi
   write_state "merged" "$facts"
   # GitHub closes "Fixes #n" issues on merge; say on each one what happened and why.
-  for issue in $(linked_issues); do
+  for issue in $(linked_issues "$pr_body"); do
+    remove_label "$issue" in-progress
     act gh api "repos/$REPO/issues/$issue/comments" \
       -f body="Merged in #$pr by the agent loop: CI green, no open blocking findings, risk $risk.${RUN_LINK:+ [Judge run]($RUN_LINK)}" \
       >/dev/null || true
