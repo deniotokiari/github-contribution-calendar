@@ -127,6 +127,7 @@ jobs:
             gh api --paginate "repos/$REPO/issues/$ISSUE/comments" \
               --jq ".[] | select(.user.login == \"$OWNER\") | \"\n## Comment by the owner (\(.created_at))\n\n\(.body)\""
           } > "$dir/issue.md"
+          gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=in-progress' >/dev/null || echo "::warning::could not add in-progress to #$ISSUE"
           echo "author=$(jq -r .user.login <<<"$issue")" >> "$GITHUB_OUTPUT"
           echo "go=true" >> "$GITHUB_OUTPUT"
 
@@ -212,6 +213,7 @@ jobs:
           CLAUDE_OUTCOME: ${{ steps.claude.outcome }}
         run: |
           hand_off() {
+            gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/in-progress" >/dev/null 2>&1 || true
             gh issue comment "$ISSUE" -R "$REPO" --body "$(printf '%s\n\n[Run](%s)' "$1" "$RUN_LINK")"
             gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=needs-human' >/dev/null
             echo "Handed off: $1"

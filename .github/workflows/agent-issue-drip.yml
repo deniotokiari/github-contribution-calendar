@@ -2,7 +2,8 @@ name: Agent issue drip
 
 # Hands queued weekly-review bundle issues (labels `weekly-review` + `queued`) to the issue agent
 # (agent-issue.yml) whenever the agent loop has free slots, oldest first. When an agent PR for a
-# bundle is closed without merging, closes the bundle as not planned. Runs daily, on every closed
+# bundle is closed without merging, closes the bundle as not planned. Also removes `in-progress` from
+# the issue of any agent PR closed unmerged. Runs daily, on every closed
 # PR, on demand, and as a callable workflow.
 #
 # The script comes from main (agent-prep@main), never from a PR: this job holds a write token and a

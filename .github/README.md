@@ -239,7 +239,7 @@ with its decision and the facts behind it.
 9. Not clean → next fix round (`fix-round-N` label, cap 3), or hand off at the cap. Dependabot PRs get
    no rounds: hand off.
 
-A hand-off adds `needs-human` to the PR and its "Fixes #n" issue, assigns the owner and says why.
+A hand-off adds `needs-human` to the PR and its "Fixes #n" issue, assigns the owner and says why. It also removes `in-progress` from that issue. Known gaps: merging an agent PR by hand leaves `in-progress` on the closed issue (`is:open` hides it), and restarting a handed-off PR doesn't add it back.
 
 **Main is not fixed automatically.** Every PR needs `build`, `unit-tests`, `android-test` and `lint`
 green before it merges, so main should stay green. If CI on main fails anyway, nothing reacts by
@@ -279,6 +279,7 @@ a rejected one first, then add `queued`.
 | `queued` | Weekly-review bundle waiting for a free agent slot; the drip removes it on dispatch |
 | `fix-round-1` … `fix-round-3` | Fix rounds done on the PR |
 | `needs-human` | The loop stopped; the owner must act |
+| `in-progress` | Issue the agent loop is working on: added when the issue agent starts, removed on merge, hand-off or an agent PR closed unmerged. List them with `is:open label:in-progress` |
 | `hold` | Owner's stop switch for one PR |
 
 **Owner controls**
@@ -399,3 +400,8 @@ and checks each case's decision (clean merge, update branch, path risk floor, su
 gates, review digest, flaky re-run, fix rounds and cap, Dependabot, suggest mode, missing review, merge
 cap, …). `lint.yml` runs it;
 run it locally before changing the judge, and add a case for every new rule.
+
+**Fix-agent hand-off tests.** `.github/scripts/tests/test-pr-fix-finish.sh` runs `pr-fix-finish.sh`
+with the same fake `gh` and `PRINT_ONLY=true`, and checks the hand-off's label calls (`needs-human`,
+`in-progress` removal, linked and branch issues, suggest mode and a pushed fix leave labels alone).
+`lint.yml` doesn't run it yet (agents can't edit workflows): run it locally.

@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Hand-off tests for pr-fix-finish.sh: each case builds fixtures for a fake `gh` (tests/gh), runs the
+# script with PRINT_ONLY=true and checks the commands it would run. Nothing reaches GitHub.
+#
+#   .github/scripts/tests/test-pr-fix-finish.sh        (needs bash and jq)
+set -euo pipefail
+
+TESTS=$(cd "$(dirname "$0")" && pwd)
+FINISH="$TESTS/../pr-fix-finish.sh"
+HEAD=1111111111111111111111111111111111111111
+PR=7
+pass=0 fail=0
+
+# A fix-agent PR on claude/issue-3 that says "Fixes #3"; the agent pushed nothing (START == head).
+base() {
+  F=$(mktemp -d)
+  jq -n --arg h "$HEAD" '{state: "open", head: {sha: $h, ref: "claude/issue-3"}, body: "Fixes #3"}' > "$F/pr.json"
+  echo '[]' > "$F/findings.json"
+  REASON=judge CLAUDE_OUTCOME=success START=$HEAD
+  STRUCTURED='{"replies": [], "needs_human": true, "reason": "needs a decision"}'
+}
+
+# run: the script's output (stdout and stderr), plus "(exit N)" on failure
+run() {
+  PATH="$TESTS:$PATH" FIXTURES="$F" REPO=o/r OWNER=owner GH_TOKEN=t PR="$PR" REASON="$REASON" \
+    RUN_LINK=link START="$START" FIX_DIR="$F" CLAUDE_OUTCOME="$CLAUDE_OUTCOME" STRUCTURED="$STRUCTURED" \
+    PRINT_ONLY=true bash "$FINISH" 2>&1 || echo "(exit $?)"
+}
+
+# expect <name> <regex> / expect_not <name> <regex>: match the script's output against regex
+check() {
+  local name=$1 want=$2 negate=$3 log
+  log=$(run)
+  if grep -qE "$want" <<<"$log"; then found=true; else found=false; fi
+  if [ "$found" = "$negate" ]; then
+    fail=$((fail + 1)); echo "FAIL $name: $([ "$negate" = true ] && echo "did not expect" || echo expected) /$want/"
+    awk '{print "     | " $0}' <<<"$log"
+  else
+    pass=$((pass + 1)); echo "ok   $name"
+  fi
+  rm -rf "$F"
+}
+expect() { check "$1" "$2" false; }
+expect_not() { check "$1" "$2" true; }
+
+base; expect "needs_human: hands off" 'Handed off: needs a decision'
+base; expect "needs_human: removes in-progress from the linked issue" 'DELETE repos/o/r/issues/3/labels/in-progress'
+base; expect "needs_human: adds needs-human to the linked issue" 'issues/3/labels -f labels\[\]=needs-human'
+base; expect "needs_human: adds needs-human to the PR" 'issues/7/labels -f labels\[\]=needs-human'
+base; jq '.body = "Fixes #3, closes #4"' "$F/pr.json" > "$F/p" && mv "$F/p" "$F/pr.json"
+      expect "needs_human: clears every linked issue" 'issues/4/labels/in-progress'
+base; jq '.body = ""' "$F/pr.json" > "$F/p" && mv "$F/p" "$F/pr.json"
+      expect "no linked issue: clears the branch issue" 'issues/3/labels/in-progress'
+base; jq '.body = ""' "$F/pr.json" > "$F/p" && mv "$F/p" "$F/pr.json"
+      expect_not "branch-only issue does not get needs-human" 'issues/3/labels -f labels\[\]=needs-human'
+base; jq '.body = "" | .head.ref = "feature/x"' "$F/pr.json" > "$F/p" && mv "$F/p" "$F/pr.json"
+      expect_not "no linked and no branch issue: no issue label call" 'labels/in-progress'
+base; jq '.body = "" | .head.ref = "feature/x"' "$F/pr.json" > "$F/p" && mv "$F/p" "$F/pr.json"
+      expect "no linked and no branch issue: still hands off" 'Handed off'
+base; CLAUDE_OUTCOME=failure STRUCTURED=''
+      expect "agent failed: hands off and clears in-progress" 'DELETE repos/o/r/issues/3/labels/in-progress'
+base; STRUCTURED='{"replies": [], "needs_human": false, "reason": "x"}'
+      expect "no progress: hands off and clears in-progress" 'DELETE repos/o/r/issues/3/labels/in-progress'
+base; STRUCTURED='{"replies": [], "needs_human": false, "reason": "x"}'; START=2222222222222222222222222222222222222222
+      expect_not "pushed a fix: no hand-off, label stays" 'in-progress|Handed off'
+base; REASON=suggest; CLAUDE_OUTCOME=failure STRUCTURED=''
+      expect "suggest mode: agent failed, only a note" 'Fix agent \(suggest mode\)'
+base; REASON=suggest; CLAUDE_OUTCOME=failure STRUCTURED=''
+      expect_not "suggest mode: never hands off, label stays" 'in-progress|Handed off|needs-human'
+
+echo "$pass passed, $fail failed"
+[ "$fail" -eq 0 ]
