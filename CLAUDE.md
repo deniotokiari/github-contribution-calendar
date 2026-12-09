@@ -24,7 +24,7 @@ CI (`ci.yml`) runs `build` (`assembleDebug`), `unit-tests` (`testDebugUnitTest`)
 - Never put a secret into `BuildConfig` or resources. No build input is secret (the GitHub token comes from Remote Config at runtime), which is why CI can share its build cache.
 - Don't weaken, skip or delete tests. UI behavior changes need an instrumented test (see UI tests below).
 - Keep agent changes small: new dependencies, plugins or repositories, `gradle.properties`, version/signing lines and diffs over 400 changed lines outside tests make a PR High risk.
-- Releasing: bump `versionCode`/`versionName` in `app/build.gradle.kts` on main first, then dispatch `release.yml`.
+- Releasing: bump `versionCode`/`versionName` in `app/build.gradle.kts` on main first, then dispatch `release.yml` (steps: the `release` skill).
 - PRs that change only `*.md`, `design/` or `.github/` (except `ci.yml` and `.github/actions/`) skip Gradle: the four checks pass without building. Run the relevant checks locally: `.venv/bin/pytest -q` in `design/v16/` for design changes (CI never runs it). `.github/` changes get `lint.yml` (actionlint, zizmor, shellcheck), which isn't required.
 
 How it works (workflows, the agent loop and its judge, tokens and the threat model, secrets, labels, owner controls, debugging): `.github/README.md`. Debug CI with `gh run list` and `gh run view <run-id> --log-failed` (the logs need auth).
@@ -53,7 +53,7 @@ How it works (workflows, the agent loop and its judge, tokens and the threat mod
 
 Layered clean architecture under `app/src/main/java/pl/deniotokiari/githubcontributioncalendar/`, wired with **Koin**. Each layer has its own module (`appModule`, `dataModule`, `domainModule`, `workModule`, `uiModule`), all started in `GitHubContributionCalendarApplication`.
 
-- **Error handling**: no exceptions cross layer boundaries. Everything returns `core/Result<V, E>` (`Success`/`Failed`), chained with `flatMap`/`mapSuccess`/`mapFailure`/`fold`. Data sources wrap calls in `catchingData { … }` (`core/CatchingData.kt`): it returns `Result<T, DataError>` and rethrows `CancellationException`, which `runCatching` would swallow; don't use `runCatching` in the data layer. Stores parse persisted entries one at a time and log the bad ones, so one malformed entry doesn't hide the rest. Domain use cases map `DataError` → `DomainError` with `DataError.toDomain()`. Follow this pattern when adding code.
+- **Error handling**: no exceptions cross layer boundaries. Everything returns `core/Result<V, E>` (`Success`/`Failed`), chained with `flatMap`/`mapSuccess`/`mapFailure`/`fold`. Data sources wrap calls in `catchingData { … }` (`core/CatchingData.kt`): it returns `Result<T, DataError>` and rethrows `CancellationException`, which `runCatching` would swallow; don't use `runCatching` in the data layer. Stores parse persisted entries one at a time and log the bad ones, so one malformed entry doesn't hide the rest. Domain use cases map `DataError` → `DomainError` with `DataError.toDomain()`. Follow this pattern when adding code (examples and wiring: the `add-data-layer` skill).
 - **Use cases** implement `core/UseCase<Params, Result>` (suspend `invoke`) or `FlowUseCase`.
 - **Data layer**:
   - `GitHubService` (Apollo) fetches contribution-day colors for a date range. `GitHubRemoteDataSource.getDateRangesFor` splits the Remote Config `years` into rolling 365-day ranges (the API's one-year limit), one query each, oldest first: the last range covers the 365 days ending at "now", and each earlier one ends right before the next starts. Timestamps are sent without an offset, which GitHub reads as UTC. The results are flattened into a single color list.
@@ -67,12 +67,16 @@ Layered clean architecture under `app/src/main/java/pl/deniotokiari/githubcontri
 ## UI tests
 
 - A change to UI behavior in `app/src/main/java/**/ui/` (not `ui/viewmodel/`, `ui/theme/`) comes with a new or updated instrumented test in `app/src/androidTest/`; run `./gradlew pixel6Api34DebugAndroidTest` before pushing. The judge gives a `ui/` change without an androidTest change a fix round.
-- Tests live on `testutil/` helpers: seed data with `ScenarioSeeder` (fakes for GitHub, Remote Config and glance ids; `UiTestRunner` starts Koin with them), never the network, find nodes by string resource, wait with `waitForText`, render widgets with `renderWidget`.
+- Tests seed data with `ScenarioSeeder` (`testutil/`), never the network, find nodes by string resource, wait with `waitForText` and render widgets with `renderWidget`. Helpers, examples and run commands: the `ui-test` skill.
+
+## Skills
+
+`.claude/skills/` holds the how-to guides that load when a task needs them: `ui-test`, `add-data-layer`, `release`, `store-assets`, `stitch-redesign`. This file keeps the facts and rules; a skill adds the steps and examples. Skills are agent config: a change to one is High risk, like this file.
 
 ## Design
 
 - `design/v14/`, `design/v15/`: screenshots and feature graphics of the shipped app.
-- `design/v17/`: the in-app redesign for release 17; new design work and assets for that release go here, not in `v16/`. `DESIGN.md` is the Primer-based Light/Dark token spec (Stitch project "Commit Grid Redesign v15", id `1424461049843746222`), and `screens/` holds the exported mockups. The owner chose to keep the Primer styling despite the brand rule; visible text still follows it (no "GitHub", no "Octocat"). The Stitch MCP `edit_screens` tool reports success but doesn't persist edits; regenerate the screen with `generate_screen_from_text` (one at a time: parallel or long prompts time out) or edit in the Stitch web UI, then re-export.
-- `design/v17/store/`: the v17 store screenshots and listing (`store/README.md`); they reuse the v16 frame, icon and feature graphic.
-- `design/v16/`: the v16 store assets and the generator for the icon and feature graphic. `assets.py` generates the launcher icon (adaptive vector + mipmap PNGs; background white, or dark via `values-night`), the 512px store icon, the feature graphic and the framed screenshots. `store-listing.md` holds the store texts. `test_assets.py` checks the specs and the brand rule. Setup is in `design/v16/README.md`.
+- `design/v17/`: the in-app redesign for release 17; new design work and assets for that release go here, not in `v16/`. `DESIGN.md` is the Primer-based Light/Dark token spec, and `screens/` holds the exported mockups (Stitch workflow and its gotchas: the `stitch-redesign` skill). The owner chose to keep the Primer styling despite the brand rule; visible text still follows it (no "GitHub", no "Octocat").
+- `design/v17/store/`: the v17 store screenshots and listing; they reuse the v16 frame, icon and feature graphic.
+- `design/v16/`: the v16 store assets and `assets.py`, the generator for the launcher icon, store icon, feature graphic and framed screenshots; `test_assets.py` checks the specs and the brand rule. Generating and checking assets: the `store-assets` skill.
 - GitHub's API returns contribution colors from the light palette only. A dark theme needs a light→dark level mapping in code, not the API colors as-is.
