@@ -71,7 +71,7 @@ Layered clean architecture under `app/src/main/java/pl/deniotokiari/githubcontri
 
 ## Skills
 
-`.claude/skills/` holds the how-to guides that load when a task needs them: `ui-test`, `add-data-layer`, `release`, `store-assets`, `stitch-redesign`. `pr-review` holds the agent loop's review instructions (CI review and review eval); it never triggers on its own, so invoke it by name (`/pr-review`) to review locally the way CI does. This file keeps the facts and rules; a skill adds the steps and examples. Skills are agent config: a change to one is High risk, like this file.
+`.claude/skills/` holds the how-to guides that load when a task needs them: `ui-test`, `add-data-layer`, `release`, `store-assets`, `stitch-redesign`. The agent loop's instructions are skills too, each read by its workflow from main's copy and never triggered on their own: `pr-review` (CI review and review eval; `/pr-review` reviews locally the way CI does) and `issue-fix` (`agent-issue.yml`). This file keeps the facts and rules; a skill adds the steps and examples. Skills are agent config: a change to one is High risk, like this file.
 
 ## Design
 
