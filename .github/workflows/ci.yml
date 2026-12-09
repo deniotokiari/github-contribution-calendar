@@ -37,17 +37,13 @@ permissions:
   contents: read
 
 jobs:
-  # Which checks does the change need? Each file turns on the checks it can break:
-  #   - docs, design assets, repo automation (except this workflow and the composite actions): none;
-  #   - app/src/test/: unit-tests; app/src/androidTest/: android-test (lint skips test sources and
-  #     the APK doesn't change);
-  #   - anything else (all of app/src/main, GraphQL, :core:misc, Gradle and build config, this
-  #     workflow, the composite actions, unknown paths): all four. The instrumented tests import
-  #     ui/, data/, domain/, network/, analytics/ and core/, so any main source change runs them.
-  # `build`, `unit-tests`, `android-test` and `lint` always run and report success (they are required
-  # checks; a skipped job isn't a success for the agent judge), but skip their Gradle steps when not
-  # needed. Pushes to main and release runs run everything. Fails open: any doubt (API error, empty
-  # file list, this job failing) means all four.
+  # Which checks does the change need? main's .github/scripts/ci-changes.sh decides from the PR's
+  # files (rules and tests there), never the PR's copy: the Claude App token can push .github/scripts/
+  # but not this workflow, so a PR must not be able to skip its own checks. A rule change applies once
+  # merged. `build`, `unit-tests`, `android-test` and `lint` always run and report success (they are
+  # required checks; a skipped job isn't a success for the agent judge), but skip their Gradle steps
+  # when not needed. Pushes to main and release runs run everything. Fails open: any doubt (API error,
+  # empty file list, no script on main, this job failing) means all four.
   changes:
     name: changes
     runs-on: ubuntu-latest
@@ -62,6 +58,12 @@ jobs:
       lint: ${{ steps.classify.outputs.lint }}
       skipped: ${{ steps.classify.outputs.skipped }}
     steps:
+      # Remote at main, not ./: see the comment above.
+      - name: Load main's scripts
+        uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main
+        with:
+          scripts: "true"
+
       - name: Classify changed files
         id: classify
         env:
@@ -69,36 +71,16 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          build=true unit=true android=true lint=true
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] \
-             && files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename') \
-             && [ -n "$files" ]; then
-            build=false unit=false android=false lint=false
-            while IFS= read -r f; do
-              case "$f" in
-                .github/workflows/ci.yml|.github/actions/*) build=true unit=true android=true lint=true ;;
-                *.md|design/*|*.excalidraw|.github/*|.gitignore|LICENSE*) ;;
-                app/src/test/*) unit=true ;;
-                app/src/androidTest/*) android=true ;;
-                *) build=true unit=true android=true lint=true ;;
-              esac
-            done <<<"$files"
+          classify="$MAIN_SCRIPTS/ci-changes.sh"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ -x "$classify" ] \
+             && files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename'); then
             printf '%s\n' "$files"
+            result=$("$classify" <<<"$files")
+          else
+            result=$(printf 'build=true\nunit=true\nandroid=true\nlint=true\nskipped=\n')
           fi
-          skipped=""
-          [ "$build" = true ] || skipped="$skipped, build"
-          [ "$unit" = true ] || skipped="$skipped, unit-tests"
-          [ "$android" = true ] || skipped="$skipped, android-test"
-          [ "$lint" = true ] || skipped="$skipped, lint"
-          skipped=${skipped#, }
-          {
-            echo "build=$build"
-            echo "unit=$unit"
-            echo "android=$android"
-            echo "lint=$lint"
-            echo "skipped=$skipped"
-          } >> "$GITHUB_OUTPUT"
-          echo "build=$build unit-tests=$unit android-test=$android lint=$lint"
+          printf '%s\n' "$result" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$result"
 
   build:
     name: build
