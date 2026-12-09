@@ -15,7 +15,7 @@
 | `review-eval.yml` | Weekly (Sunday), or manual | Runs the review skill on seeded-bug patches and scores the results (no model in the scoring) |
 | `claude.yml` | `@claude` in issues, PR comments, reviews, by someone with write access | Claude answers, investigates or opens a fix PR |
 | `release.yml` | Manual | Runs CI on main HEAD (skipped when `build`, `unit-tests` and `android-test` already passed on that commit), writes release notes in a read-only job (Claude with the `release-notes` skill, or your input), builds a signed bundle, uploads to Google Play, then tags `versionName` and bumps the patch version on main |
-| `lint.yml` (**Lint automation**) | PRs and pushes to `main` that change `.github/` | `actionlint` (with shellcheck on `run:` blocks), `zizmor` (Actions security audit, settings in `zizmor.yml`), shellcheck on `.github/scripts/` (tests included), the judge's decision tests, the weekly-review tests (`tests/test-weekly-review.sh`), the review-eval scoring tests and patch check, Python syntax check. Not a required check |
+| `lint.yml` (**Lint automation**) | PRs and pushes to `main` that change `.github/` | `actionlint` (with shellcheck on `run:` blocks), `zizmor` (Actions security audit, settings in `zizmor.yml`), shellcheck on `.github/scripts/` (tests included), the judge's decision tests, the CI change classifier tests (`tests/test-ci-changes.sh`), the weekly-review tests (`tests/test-weekly-review.sh`), the review-eval scoring tests and patch check, Python syntax check. Not a required check |
 
 Environment setup (`google-services.json` from its secret, JDK 17, Android SDK, Gradle cache) lives in one
 composite action, `.github/actions/setup-android-env`, used by every workflow that runs Gradle. CI writes no
@@ -137,7 +137,9 @@ the APK. All four jobs still run and report
 success (they are required checks), but skip their Gradle steps when not needed, and the review is
 told which checks were skipped. The review still runs: the judge never merges without one. Pushes to
 `main` and release runs always run everything. Any doubt (API error, empty list, `changes` failed)
-means all four. Classification: the `case` in `ci.yml`'s `changes` job.
+means all four. Classification: `.github/scripts/ci-changes.sh`, tested by
+`tests/test-ci-changes.sh` in `lint.yml`. The job runs main's copy (via `agent-prep`), never the PR's,
+so a PR can't skip its own checks: a rule change applies once merged.
 
 ## PR review
 

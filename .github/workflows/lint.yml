@@ -3,7 +3,7 @@ name: Lint automation
 # Lints the repo automation under .github/: actionlint for workflows and the composite actions
 # (it also runs shellcheck on every `run:` block), zizmor for Actions security (settings and
 # exceptions in .github/zizmor.yml), shellcheck for .github/scripts/ (tests included),
-# the judge's decision tests, the review-eval scoring tests and patches, a syntax check for the Python
+# the judge's decision tests, the CI change classifier tests, the review-eval scoring tests and patches, a syntax check for the Python
 # scripts, and a check of the agents' JSON
 # schemas. Runs only when .github/
 # changes. Not a required check: PRs that touch .github/ are High risk and merged by the owner,
@@ -72,6 +72,11 @@ jobs:
       - name: Judge decision tests
         if: ${{ !cancelled() }}
         run: .github/scripts/tests/test-agent-judge.sh
+
+      # ci.yml's `changes` job runs main's copy, so a rule change is tested here before it applies.
+      - name: CI change classifier tests
+        if: ${{ !cancelled() }}
+        run: .github/scripts/tests/test-ci-changes.sh
 
       - name: Weekly review tests
         if: ${{ !cancelled() }}
