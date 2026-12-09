@@ -20,7 +20,7 @@ description: Use when shipping a new version of Commit Grid Widget to Google Pla
    - `track`: `internal`, `alpha`, `beta` or `production`
    - `status`: `draft` while the listing has never been published, otherwise `completed`
    - `release_notes`: Play "What's new", 500 characters at most. Empty: Claude writes them from the
-     commits since the last tag. Notes follow the brand rule (no "GitHub").
+     commits since the last tag. To write them by hand, follow the `release-notes` skill.
 4. **Watch it**: `gh run list --workflow release.yml`, then `gh run view <id> --log-failed`.
 
 ## What the run does
