@@ -12,7 +12,7 @@
 | `agent-events.yml` | Owner removes `hold`/`needs-human` from an in-scope PR (job `judge`), or submits "Request changes" on one (job `fix`) | Only dispatches: `agent-judge.yml` for the PR, or `agent-pr-fix.yml` with `reason=owner-review`, so the jobs with secrets run from main, not the PR's merge ref |
 | `weekly-review.yml` | Saturdays 04:00 UTC, or manual | Weekly project review: six read-only Claude angles and a triage file bundle issues for the agent loop (`weekly-review` + `queued`), held-back issues for the owner and a summary; then runs the drip |
 | `agent-audit.yml` | Mondays 05:00 UTC, or manual | Weekly audit of the agent loop: metrics, a re-review of every PR it merged by itself, anomalies; posts issues labeled `agent-audit` |
-| `review-eval.yml` | Weekly (Sunday), or manual | Runs the review prompt on seeded-bug patches and scores the results (no model in the scoring) |
+| `review-eval.yml` | Weekly (Sunday), or manual | Runs the review skill on seeded-bug patches and scores the results (no model in the scoring) |
 | `claude.yml` | `@claude` in issues, PR comments, reviews, by someone with write access | Claude answers, investigates or opens a fix PR |
 | `release.yml` | Manual | Runs CI on main HEAD (skipped when `build`, `unit-tests` and `android-test` already passed on that commit), writes release notes in a read-only job (Claude, or your input), builds a signed bundle, uploads to Google Play, then tags `versionName` and bumps the patch version on main |
 | `lint.yml` (**Lint automation**) | PRs and pushes to `main` that change `.github/` | `actionlint` (with shellcheck on `run:` blocks), `zizmor` (Actions security audit, settings in `zizmor.yml`), shellcheck on `.github/scripts/` (tests included), the judge's decision tests, the weekly-review tests (`tests/test-weekly-review.sh`), the review-eval scoring tests and patch check, Python syntax check. Not a required check |
@@ -130,7 +130,8 @@ list, `changes` failed) means a full build. Classification: the `case` in `ci.ym
 
 ## PR review
 
-The `review` job posts one **Claude review** comment per PR and edits it on every push:
+The `review` job follows the `pr-review` skill (`.claude/skills/pr-review/SKILL.md`, main's copy via
+`agent-prep`); its prompt in `ci.yml` only names the inputs. It posts one **Claude review** comment per PR and edits it on every push:
 summary, risk level (Low/Medium/High) with reasons, CI result, and findings grouped by Kotlin,
 Android/Compose/Glance, architecture and tests. Every blocker or should-fix finding is also posted
 as a review thread (on the line, or on the file when no changed line fits). On the next push the
@@ -375,14 +376,16 @@ bypasses the ruleset, so the judge checks `build`, `unit-tests`, `android-test` 
 `review-eval.yml` checks the review against known answers. Each case in `.github/evals/review/` is a
 patch on the pinned commit in `cases.json` with a seeded problem (a DataStore key change without a
 migration, a renamed unique work, the brand rule, `runCatching` in the data layer, a hard-coded
-dispatcher, a weakened test) or, for the control case, none. Each case runs the review prompt with
-main's `CLAUDE.md` and guidelines, and `review-eval-score.sh` checks the risk and that a blocker or
+dispatcher, a weakened test) or, for the control case, none. Each case runs the review skill
+(`.claude/skills/pr-review/`, the one `ci.yml`'s review follows) with `CLAUDE.md` and the guidelines from
+the branch it runs on, and `review-eval-score.sh` checks the risk and that a blocker or
 should-fix finding lands on the right file (and none on the control). Results are in the run summary
 and the `review-eval-<case>` artifacts.
 
 It runs every Sunday (7 Claude runs). Run it by hand after changing `CLAUDE.md`,
-`review-guidelines.md`, the cases or the review prompt in `ci.yml` (the eval prompt mirrors it; keep
-them in step), or when the default model changes: `gh workflow run review-eval.yml`. It has no push
+`review-guidelines.md`, the cases or the review skill, or when the default model changes:
+`gh workflow run review-eval.yml`. To score such a change before merging, run it on the PR's branch
+(`--ref <branch>`): the job is read-only, so the branch's files are safe to use there. It has no push
 trigger because claude-code-action refuses push events. Add a case for every review miss the audit
 finds: `git diff > .github/evals/review/<id>.patch` on the base commit, then an entry in `cases.json`.
 
