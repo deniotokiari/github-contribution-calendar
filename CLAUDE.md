@@ -25,7 +25,7 @@ CI (`ci.yml`) runs `build` (`assembleDebug`), `unit-tests` (`testDebugUnitTest`)
 - Don't weaken, skip or delete tests. UI behavior changes need an instrumented test (see UI tests below).
 - Keep agent changes small: new dependencies, plugins or repositories, `gradle.properties`, version/signing lines and diffs over 400 changed lines outside tests make a PR High risk.
 - Releasing: bump `versionCode`/`versionName` in `app/build.gradle.kts` on main first, then dispatch `release.yml` (steps: the `release` skill).
-- PRs that change only `*.md`, `design/` or `.github/` (except `ci.yml` and `.github/actions/`) skip Gradle: the four checks pass without building. Run the relevant checks locally: `.venv/bin/pytest -q` in `design/v16/` for design changes (CI never runs it). `.github/` changes get `lint.yml` (actionlint, zizmor, shellcheck), which isn't required.
+- PRs run only the checks their paths need (the `changes` job; table in `.github/README.md`): `*.md`, `design/` or `.github/` (except `ci.yml` and `.github/actions/`) skip Gradle entirely, test-only changes run just that suite, and `domain/`/`network/`/`analytics/`/`core/` changes skip `android-test`. Skipped checks still pass. Run the relevant checks locally: `.venv/bin/pytest -q` in `design/v16/` for design changes (CI never runs it). `.github/` changes get `lint.yml` (actionlint, zizmor, shellcheck), which isn't required.
 
 How it works (workflows, the agent loop and its judge, tokens and the threat model, secrets, labels, owner controls, debugging): `.github/README.md`. Debug CI with `gh run list` and `gh run view <run-id> --log-failed` (the logs need auth).
 
