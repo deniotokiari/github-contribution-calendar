@@ -77,7 +77,7 @@ jobs:
           echo "EVAL_DIR=$dir" >> "$GITHUB_ENV"
           cp CLAUDE.md .github/review-guidelines.md .github/evals/review/cases.json "$dir/"
           cp ".github/evals/review/$CASE.patch" "$dir/case.patch"
-          cp -R .claude/skills/pr-review "$dir/pr-review"
+          cp -R .claude/skills "$dir/skills"   # pr-review reads the coding-rule skills next to it
           base=$(jq -r .base "$dir/cases.json")
           title=$(jq -r --arg id "$CASE" '.cases[] | select(.id == $id) | .title' "$dir/cases.json")
           git checkout -q --detach "$base"
@@ -98,7 +98,7 @@ jobs:
             The change is the last commit: read it with `git show HEAD` (message and diff). There
             are no CI results, no review threads, no owner requests and no previous summary.
 
-            Read ${{ env.EVAL_DIR }}/pr-review/SKILL.md (the review skill) and follow it.
+            Read ${{ env.EVAL_DIR }}/skills/pr-review/SKILL.md (the review skill) and follow it.
           claude_args: |
             --max-turns 30
             --allowedTools "Read,Glob,Grep,Bash(git log:*),Bash(git diff:*),Bash(git show:*)"

@@ -9,7 +9,8 @@ Six reviewers looked at this Android app from one angle each (correctness, perfo
 android, tests, suggestions) and wrote their findings to `FINDINGS`. You turn them into at most `SLOTS`
 bundles: issues that the autonomous issue agent fixes, one PR per bundle, verified by CI
 (`./gradlew assembleDebug testDebugUnitTest`) and an automatic review. Read `CLAUDE.md`,
-`.github/review-guidelines.md` and the "Agent loop" section of `.github/README.md` first. The code is
+`.github/review-guidelines.md`, `../add-data-layer/SKILL.md`, `../ui-test/SKILL.md` and the "Agent
+loop" section of `.github/README.md` first. The code is
 checked out: read it.
 
 The `suggestions` angle's findings are non-blocking suggestions from the automatic reviews of recently

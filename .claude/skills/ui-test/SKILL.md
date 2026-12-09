@@ -1,9 +1,11 @@
 ---
 name: ui-test
-description: Use when changing UI behavior under app/src/main/java/**/ui/ (screens, navigation, Glance widget rendering; not ui/viewmodel/ or ui/theme/), when writing or fixing an instrumented test in app/src/androidTest/, or when a review says a ui/ change has no androidTest change.
+description: Use when writing or reviewing a change to UI behavior under app/src/main/java/**/ui/ (screens, navigation, Glance widget rendering; not ui/viewmodel/ or ui/theme/), when writing or fixing an instrumented test in app/src/androidTest/, or when a review says a ui/ change has no androidTest change.
 ---
 
 # Instrumented UI tests
+
+These rules bind like `CLAUDE.md`: the PR review and the judge enforce them.
 
 ## When a test is required
 
