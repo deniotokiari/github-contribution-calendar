@@ -41,10 +41,9 @@ jobs:
   #   - docs, design assets, repo automation (except this workflow and the composite actions): none;
   #   - app/src/test/: unit-tests; app/src/androidTest/: android-test (lint skips test sources and
   #     the APK doesn't change);
-  #   - domain/, network/, analytics/, core/ under app/src/main: build, unit-tests, lint (the UI tests
-  #     seed data/ and render ui/, not these);
-  #   - anything else (ui/, data/, work/, app root files, res/, manifest, GraphQL, :core:misc, Gradle
-  #     and build config, this workflow, the composite actions, unknown paths): all four.
+  #   - anything else (all of app/src/main, GraphQL, :core:misc, Gradle and build config, this
+  #     workflow, the composite actions, unknown paths): all four. The instrumented tests import
+  #     ui/, data/, domain/, network/, analytics/ and core/, so any main source change runs them.
   # `build`, `unit-tests`, `android-test` and `lint` always run and report success (they are required
   # checks; a skipped job isn't a success for the agent judge), but skip their Gradle steps when not
   # needed. Pushes to main and release runs run everything. Fails open: any doubt (API error, empty
@@ -75,14 +74,12 @@ jobs:
              && files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename') \
              && [ -n "$files" ]; then
             build=false unit=false android=false lint=false
-            src=app/src/main/java/pl/deniotokiari/githubcontributioncalendar
             while IFS= read -r f; do
               case "$f" in
                 .github/workflows/ci.yml|.github/actions/*) build=true unit=true android=true lint=true ;;
                 *.md|design/*|*.excalidraw|.github/*|.gitignore|LICENSE*) ;;
                 app/src/test/*) unit=true ;;
                 app/src/androidTest/*) android=true ;;
-                "$src"/domain/*|"$src"/network/*|"$src"/analytics/*|"$src"/core/*) build=true unit=true lint=true ;;
                 *) build=true unit=true android=true lint=true ;;
               esac
             done <<<"$files"

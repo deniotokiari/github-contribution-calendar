@@ -129,11 +129,11 @@ the checks it can break:
 | Markdown, `design/`, `.excalidraw`, `.gitignore`/`LICENSE`, `.github/` (except `workflows/ci.yml` and `actions/`) | | | | |
 | `app/src/test/` | | ✓ | | |
 | `app/src/androidTest/` | | | ✓ | |
-| `domain/`, `network/`, `analytics/`, `core/` under `app/src/main/java/…` | ✓ | ✓ | | ✓ |
-| Anything else: `ui/`, `data/`, `work/`, app root files, `res/`, manifest, GraphQL, `:core:misc`, Gradle and build config, `ci.yml`, `.github/actions/`, unknown paths | ✓ | ✓ | ✓ | ✓ |
+| Anything else: all of `app/src/main/`, GraphQL, `:core:misc`, Gradle and build config, `ci.yml`, `.github/actions/`, unknown paths | ✓ | ✓ | ✓ | ✓ |
 
-The UI tests seed `data/` (`ScenarioSeeder`) and render `ui/`, so those run the emulator; lint skips
-test sources and a test-only change doesn't change the APK. All four jobs still run and report
+The instrumented tests import `ui/`, `data/`, `domain/`, `network/`, `analytics/` and `core/`, so any
+main source change runs the emulator; lint skips test sources and a test-only change doesn't change
+the APK. All four jobs still run and report
 success (they are required checks), but skip their Gradle steps when not needed, and the review is
 told which checks were skipped. The review still runs: the judge never merges without one. Pushes to
 `main` and release runs always run everything. Any doubt (API error, empty list, `changes` failed)
