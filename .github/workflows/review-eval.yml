@@ -1,13 +1,15 @@
 name: Review eval
 
 # Measures the Claude PR review against seeded bugs: each case in .github/evals/review/ is a patch on a
-# pinned base commit with a known problem (or, for the control case, none). The review prompt below
-# mirrors ci.yml's review job, and it reads main's CLAUDE.md and review-guidelines.md, which are what
-# changes most. Scores come from review-eval-score.sh (no model). It runs weekly; run it by hand after
-# changing either file, after changing the review prompt in ci.yml, and when the default model
-# changes. No push trigger: claude-code-action refuses push events. Not a required check.
+# pinned base commit with a known problem (or, for the control case, none). It follows the same review
+# skill as ci.yml's review job (.claude/skills/pr-review/SKILL.md) with the same CLAUDE.md and
+# review-guidelines.md, all from the branch the workflow runs on. Scores come from
+# review-eval-score.sh (no model). It runs weekly; run it by hand after changing any of the three, and
+# when the default model changes. To score a change before merging it, run it on the PR's branch: the
+# job is read-only, so the branch's copies are safe to use. No push trigger: claude-code-action
+# refuses push events. Not a required check.
 #
-# Run: gh workflow run review-eval.yml
+# Run: gh workflow run review-eval.yml [--ref <branch>]
 # Add a case: write the patch against cases.json's `base` (git diff > .github/evals/review/<id>.patch)
 # and add an entry with its expectations.
 
@@ -67,7 +69,7 @@ jobs:
           scripts: "true"
 
       # The case's code: base commit + the seeded patch, committed, so `git diff HEAD~1` is the change.
-      # The rules come from the branch the workflow runs on (main): CLAUDE.md and the guidelines.
+      # The rules come from the branch the workflow runs on: CLAUDE.md, the guidelines and the skill.
       - name: Apply the case
         run: |
           dir="$RUNNER_TEMP/eval"
@@ -75,6 +77,7 @@ jobs:
           echo "EVAL_DIR=$dir" >> "$GITHUB_ENV"
           cp CLAUDE.md .github/review-guidelines.md .github/evals/review/cases.json "$dir/"
           cp ".github/evals/review/$CASE.patch" "$dir/case.patch"
+          cp -R .claude/skills/pr-review "$dir/pr-review"
           base=$(jq -r .base "$dir/cases.json")
           title=$(jq -r --arg id "$CASE" '.cases[] | select(.id == $id) | .title' "$dir/cases.json")
           git checkout -q --detach "$base"
@@ -92,24 +95,10 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
           prompt: |
-            You are a senior Android engineer reviewing a change (Kotlin, Jetpack Compose, Glance
-            widgets, WorkManager, Koin, clean architecture). Your result decides whether the change
-            is merged automatically, so be accurate about what is wrong.
+            The change is the last commit: read it with `git show HEAD` (message and diff). There
+            are no CI results, no review threads, no owner requests and no previous summary.
 
-            The change is the last commit: `git show HEAD` (message and diff). There are no earlier
-            review threads (return `earlier` as an empty list).
-
-            1. Read CLAUDE.md and .github/review-guidelines.md. The guidelines are your checklist
-               and risk rubric.
-            2. Read the diff and every changed file in full, plus the code it calls into when
-               needed to judge a change. Don't review code the change didn't touch.
-            3. Return each blocker or should-fix problem in `new_findings`: severity, path, line
-               (in the new version of the file, inside the diff; 0 if none fits), and body (what
-               goes wrong and when, then the fix).
-            4. Return `risk` (Low, Medium or High, by the rubric), `risk_reason` (one line), and a
-               short `review_markdown`.
-
-            Rules: be specific and brief, no style nits a formatter would catch. Don't modify files.
+            Read ${{ env.EVAL_DIR }}/pr-review/SKILL.md (the review skill) and follow it.
           claude_args: |
             --max-turns 30
             --allowedTools "Read,Glob,Grep,Bash(git log:*),Bash(git diff:*),Bash(git show:*)"

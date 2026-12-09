@@ -1,6 +1,6 @@
 # PR review guidelines
 
-The Claude review in `.github/workflows/ci.yml` follows this file. Edit it to change what the review
+The Claude review in `.github/workflows/ci.yml` follows this file (its steps and output shape are in `.claude/skills/pr-review/SKILL.md`). Edit it to change what the review
 looks for; no workflow change needed. Project facts (architecture, brand rule, build setup) are in
 `CLAUDE.md`.
 
