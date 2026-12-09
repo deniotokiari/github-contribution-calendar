@@ -193,6 +193,18 @@ base; files '[{"filename": "app/build.gradle.kts", "patch": "+        minSdk = 2
 base; files '[{"filename": "gradle.properties", "patch": "+org.gradle.jvmargs=-Xmx6g"}]'
       expect "gradle.properties: hand off" merge 'decision: handed off$'
 
+# Agent config: instructions, skills, settings and MCP servers are High risk.
+base; files '[{"filename": "CLAUDE.md", "patch": "+x"}]'
+      expect "CLAUDE.md: hand off" merge 'decision: handed off$'
+base; files '[{"filename": ".claude/skills/pr-review/SKILL.md", "patch": "+x"}]'
+      expect "a skill: hand off" merge 'decision: handed off$'
+base; files '[{"filename": ".claude/settings.json", "patch": "+x"}]'
+      expect ".claude/settings.json: hand off" merge 'decision: handed off$'
+base; files '[{"filename": ".mcp.json", "patch": "+x"}]'
+      expect ".mcp.json: hand off" merge 'decision: handed off$'
+base; files '[{"filename": "app/src/main/java/claude/A.kt", "patch": "+x"}]'
+      expect "a path that only mentions claude: merge" merge 'decision: merged$'
+
 # Quality gates: fewer tests, deleted test files, @Ignore, large changes.
 base; files '[{"filename": "app/src/test/java/p/ATest.kt", "patch": "-    @Test\n-    fun a() {}"}]'
       expect "a @Test removed: hand off" merge 'decision: handed off$'

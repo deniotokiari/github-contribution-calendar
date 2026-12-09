@@ -7,7 +7,7 @@ looks for; no workflow change needed. Project facts (architecture, brand rule, b
 Your result also drives the agent loop: blocker and should-fix findings become review threads that
 block an automatic merge until they're resolved, and a High risk stops the merge for the owner. The
 judge raises risk to High on its own for what it can recognize without a model (`.github/`, `CLAUDE.md`,
-manifest, R8 rules, build-logic, Gradle wrapper, `gradle.properties`, GraphQL, version/signing lines,
+`.claude/`, `.mcp.json`, manifest, R8 rules, build-logic, Gradle wrapper, `gradle.properties`, GraphQL, version/signing lines,
 new dependencies/plugins/repositories, Dependabot majors, fewer or ignored tests, diffs over 400 lines
 outside tests); the rest of the rubric is yours to apply. Don't lower your risk because the judge may
 raise it: judge the change yourself.

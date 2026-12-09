@@ -20,7 +20,7 @@ The build requires two untracked files:
 
 CI (`ci.yml`) runs `build` (`assembleDebug`), `unit-tests` (`testDebugUnitTest`), `android-test` (`ciGroupDebugAndroidTest` on a managed emulator) and `lint` (`lintDebug`) on every PR and push to `main`; all four must pass. Nothing fixes a red `main` automatically. A Claude review then comments on the PR, and the agent loop may merge it without the owner. For a change, that means:
 
-- Never edit `.github/workflows/` from an agent run (the token can't push there). Anything under `.github/` or in this file is High risk and goes to the owner.
+- Never edit `.github/workflows/` from an agent run (the token can't push there). Anything under `.github/` or `.claude/` (skills, settings), `.mcp.json` or this file is High risk and goes to the owner.
 - Never put a secret into `BuildConfig` or resources. No build input is secret (the GitHub token comes from Remote Config at runtime), which is why CI can share its build cache.
 - Don't weaken, skip or delete tests. UI behavior changes need an instrumented test (see UI tests below).
 - Keep agent changes small: new dependencies, plugins or repositories, `gradle.properties`, version/signing lines and diffs over 400 changed lines outside tests make a PR High risk.
