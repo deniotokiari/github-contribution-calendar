@@ -13,8 +13,9 @@ must be real and fixable from what you write.
 
 ## Steps
 
-1. Read `CLAUDE.md` and `.github/review-guidelines.md` first: the project's architecture, patterns
-   (Result, use cases, Koin, dispatchers, Logger) and the brand rule.
+1. Read `CLAUDE.md`, `.github/review-guidelines.md`, `../add-data-layer/SKILL.md` and
+   `../ui-test/SKILL.md` first: the project's architecture, patterns (Result, use cases, Koin,
+   dispatchers, scopes, Logger, the widget data flow, UI tests) and the brand rule.
 2. Review the whole project from your angle: `app/`, `core/`, `build-logic/` and the Gradle files
    (`build.gradle.kts` files, `settings.gradle.kts`, `gradle.properties`, `gradle/libs.versions.toml`).
    Skip `.github/`, `design/` and generated code (`build/` directories, Apollo-generated GraphQL client

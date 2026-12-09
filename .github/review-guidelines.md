@@ -2,7 +2,8 @@
 
 The Claude review in `.github/workflows/ci.yml` follows this file (its steps and output shape are in `.claude/skills/pr-review/SKILL.md`). Edit it to change what the review
 looks for; no workflow change needed. Project facts (architecture, brand rule, build setup) are in
-`CLAUDE.md`.
+`CLAUDE.md`; the coding rules (error handling, widget data flow, WorkManager, dispatchers, UI tests) are in
+the `add-data-layer` and `ui-test` skills under `.claude/skills/`.
 
 Your result also drives the agent loop: blocker and should-fix findings become review threads that
 block an automatic merge until they're resolved, and a High risk stops the merge for the owner. The
