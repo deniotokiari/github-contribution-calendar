@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Tests for branch-cleanup.sh: GraphQL pages in (a fixture, no API), keep/delete decisions out.
+#
+#   .github/scripts/tests/test-branch-cleanup.sh        (run by lint.yml; needs bash and jq)
+set -euo pipefail
+
+TESTS=$(cd "$(dirname "$0")" && pwd)
+CLEANUP="$TESTS/../branch-cleanup.sh"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+pass=0 fail=0
+
+NOW=$(jq -n '"2026-12-09T00:00:00Z" | fromdateiso8601')
+OLD=2026-11-01T00:00:00Z     # 38 days before NOW
+NEW=2026-12-05T00:00:00Z     # 4 days before NOW
+
+# ref <name> <oid> <date> [pr json...]
+ref() {
+  local name=$1 oid=$2 date=$3; shift 3
+  jq -n --arg n "$name" --arg o "$oid" --arg d "$date" --args \
+    '{name: $n, target: {oid: $o, committedDate: $d},
+      associatedPullRequests: {nodes: [$ARGS.positional[] | fromjson]}}' "$@"
+}
+pr() { jq -nc --argjson n "$1" --arg s "$2" --arg o "$3" '{number: $n, state: $s, headRefOid: $o}'; }
+
+# Two pages, like gh api graphql --paginate prints them.
+page() { jq -n --argjson nodes "$1" '{data: {repository: {defaultBranchRef: {name: "main"}, refs: {nodes: $nodes}}}}'; }
+{
+  page "$(jq -s . <(ref main a1 "$OLD") <(ref archive/old a2 "$OLD") \
+    <(ref feat/open-old a3 "$OLD" "$(pr 1 OPEN a3)") \
+    <(ref feat/merged a4 "$NEW" "$(pr 2 MERGED a4)") \
+    <(ref feat/closed a5 "$NEW" "$(pr 3 CLOSED a5)"))"
+  page "$(jq -s . <(ref feat/pushed-after-merge a6 "$NEW" "$(pr 4 MERGED old)") \
+    <(ref feat/reopened a7 "$OLD" "$(pr 5 CLOSED a7)" "$(pr 6 OPEN a7)") \
+    <(ref wip/stale a8 "$OLD") <(ref wip/fresh a9 "$NEW") \
+    <(ref feat/stale-after-merge b1 "$OLD" "$(pr 7 MERGED old)"))"
+} >"$tmp/pages.json"
+
+out=$(REPO=o/r NOW=$NOW DRY_RUN=true BRANCHES_JSON="$tmp/pages.json" "$CLEANUP")
+
+expect() {   # <name> <expected line prefix>
+  if awk -v p="$2" '$0 == p || index($0, p " (") == 1 { found = 1 } END { exit !found }' <<<"$out"; then
+    pass=$((pass + 1)); echo "ok   $1"
+  else
+    fail=$((fail + 1)); echo "FAIL $1: no line '$2'"
+  fi
+}
+expect "default branch kept" "keep    main"
+expect "archive kept, even when old" "keep    archive/old"
+expect "open PR kept, even when old" "keep    feat/open-old"
+expect "merged PR deleted at once" "would delete feat/merged"
+expect "closed PR deleted at once" "would delete feat/closed"
+expect "push after merge kept while fresh" "keep    feat/pushed-after-merge"
+expect "reopened PR kept" "keep    feat/reopened"
+expect "stale branch deleted" "would delete wip/stale"
+expect "fresh branch kept" "keep    wip/fresh"
+expect "push after merge deleted once stale" "would delete feat/stale-after-merge"
+expect "summary" "would delete 4 branch(es), 0 failed"
+
+# STALE_DAYS above the branch age keeps the stale ones.
+out=$(REPO=o/r NOW=$NOW DRY_RUN=true STALE_DAYS=60 BRANCHES_JSON="$tmp/pages.json" "$CLEANUP")
+expect "STALE_DAYS=60 keeps a 38-day-old branch" "keep    wip/stale"
+
+if REPO=o/r STALE_DAYS=x BRANCHES_JSON="$tmp/pages.json" "$CLEANUP" >/dev/null 2>&1; then
+  fail=$((fail + 1)); echo "FAIL bad STALE_DAYS accepted"
+else
+  pass=$((pass + 1)); echo "ok   bad STALE_DAYS rejected"
+fi
+
+echo "$pass passed, $fail failed"
+[ "$fail" -eq 0 ]
