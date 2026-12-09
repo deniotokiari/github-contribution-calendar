@@ -10,7 +10,7 @@
 | `agent-judge.yml` | CI finished on a PR, or manual | Agent loop: merges the PR, starts a fix round, or hands it to the owner (rules, no model) |
 | `agent-pr-fix.yml` | Dispatched by the judge, by `agent-events.yml`, or by hand | Agent loop: Claude fixes open review threads, failed CI and conflicts on the PR branch (instructions: the `pr-fix` skill) |
 | `agent-events.yml` | Owner removes `hold`/`needs-human` from an in-scope PR (job `judge`), or submits "Request changes" on one (job `fix`) | Only dispatches: `agent-judge.yml` for the PR, or `agent-pr-fix.yml` with `reason=owner-review`, so the jobs with secrets run from main, not the PR's merge ref |
-| `weekly-review.yml` | Saturdays 04:00 UTC, or manual | Weekly project review: six read-only Claude angles and a triage file bundle issues for the agent loop (`weekly-review` + `queued`), held-back issues for the owner and a summary; then runs the drip |
+| `weekly-review.yml` | Saturdays 04:00 UTC, or manual | Weekly project review (instructions: the `weekly-review` skill): six read-only Claude angles and a triage file bundle issues for the agent loop (`weekly-review` + `queued`), held-back issues for the owner and a summary; then runs the drip |
 | `agent-audit.yml` | Mondays 05:00 UTC, or manual | Weekly audit of the agent loop: metrics, a re-review of every PR it merged by itself, anomalies; posts issues labeled `agent-audit` |
 | `review-eval.yml` | Weekly (Sunday), or manual | Runs the review skill on seeded-bug patches and scores the results (no model in the scoring) |
 | `claude.yml` | `@claude` in issues, PR comments, reviews, by someone with write access | Claude answers, investigates or opens a fix PR |
