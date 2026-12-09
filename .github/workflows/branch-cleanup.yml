@@ -1,0 +1,51 @@
+name: Branch cleanup
+
+# Deletes old branches on the remote once a week: branches whose merged PR has their current head,
+# branches whose PR was closed unmerged more than STALE_DAYS ago, and branches with no PR and no
+# commit for STALE_DAYS. Never main, archive/* or a branch with an
+# open PR (rules: .github/scripts/branch-cleanup.sh). Manual runs default to a dry run that only
+# lists what would go.
+#
+# The script comes from main (agent-prep@main) and there is no checkout: this job can delete
+# branches, so a branch's own copy of the script must never run with its token. Overview:
+# .github/README.md.
+
+on:
+  schedule:
+    - cron: "0 3 * * 0"   # Sundays 03:00 UTC
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: List what would be deleted, delete nothing
+        type: boolean
+        default: true
+      stale_days:
+        description: Days without a commit before a branch with no PR counts as stale
+        type: number
+        default: 14
+
+permissions: {}
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: branch-cleanup
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main
+        with:
+          scripts: "true"
+
+      - name: Delete old branches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+          STALE_DAYS: ${{ inputs.stale_days || 14 }}
+        run: |
+          "$MAIN_SCRIPTS/branch-cleanup.sh"
