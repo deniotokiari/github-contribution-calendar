@@ -1,7 +1,8 @@
 name: Branch cleanup
 
-# Deletes old branches on the remote once a week: branches whose merged or closed PR has their
-# current head, and branches with no commit for STALE_DAYS. Never main, archive/* or a branch with an
+# Deletes old branches on the remote once a week: branches whose merged PR has their current head,
+# branches whose PR was closed unmerged more than STALE_DAYS ago, and branches with no PR and no
+# commit for STALE_DAYS. Never main, archive/* or a branch with an
 # open PR (rules: .github/scripts/branch-cleanup.sh). Manual runs default to a dry run that only
 # lists what would go.
 #

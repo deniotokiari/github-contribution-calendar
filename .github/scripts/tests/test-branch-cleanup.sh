@@ -21,7 +21,10 @@ ref() {
     '{name: $n, target: {oid: $o, committedDate: $d},
       associatedPullRequests: {nodes: [$ARGS.positional[] | fromjson]}}' "$@"
 }
-pr() { jq -nc --argjson n "$1" --arg s "$2" --arg o "$3" '{number: $n, state: $s, headRefOid: $o}'; }
+pr() {   # <number> <state> <head oid> [closedAt]
+  jq -nc --argjson n "$1" --arg s "$2" --arg o "$3" --arg c "${4:-}" \
+    '{number: $n, state: $s, headRefOid: $o, closedAt: (if $c == "" then null else $c end)}'
+}
 
 # Two pages, like gh api graphql --paginate prints them.
 page() { jq -n --argjson nodes "$1" '{data: {repository: {defaultBranchRef: {name: "main"}, refs: {nodes: $nodes}}}}'; }
@@ -29,9 +32,11 @@ page() { jq -n --argjson nodes "$1" '{data: {repository: {defaultBranchRef: {nam
   page "$(jq -s . <(ref main a1 "$OLD") <(ref archive/old a2 "$OLD") \
     <(ref feat/open-old a3 "$OLD" "$(pr 1 OPEN a3)") \
     <(ref feat/merged a4 "$NEW" "$(pr 2 MERGED a4)") \
-    <(ref feat/closed a5 "$NEW" "$(pr 3 CLOSED a5)"))"
+    <(ref feat/closed-old a5 "$NEW" "$(pr 3 CLOSED a5 "$OLD")") \
+    <(ref feat/closed-recent b2 "$OLD" "$(pr 8 CLOSED b2 "$NEW")") \
+    <(ref feat/closed-then-merged b3 "$NEW" "$(pr 9 CLOSED b3 "$NEW")" "$(pr 10 MERGED b3 "$NEW")"))"
   page "$(jq -s . <(ref feat/pushed-after-merge a6 "$NEW" "$(pr 4 MERGED old)") \
-    <(ref feat/reopened a7 "$OLD" "$(pr 5 CLOSED a7)" "$(pr 6 OPEN a7)") \
+    <(ref feat/reopened a7 "$OLD" "$(pr 5 CLOSED a7 "$OLD")" "$(pr 6 OPEN a7)") \
     <(ref wip/stale a8 "$OLD") <(ref wip/fresh a9 "$NEW") \
     <(ref feat/stale-after-merge b1 "$OLD" "$(pr 7 MERGED old)"))"
 } >"$tmp/pages.json"
@@ -49,13 +54,15 @@ expect "default branch kept" "keep    main"
 expect "archive kept, even when old" "keep    archive/old"
 expect "open PR kept, even when old" "keep    feat/open-old"
 expect "merged PR deleted at once" "would delete feat/merged"
-expect "closed PR deleted at once" "would delete feat/closed"
+expect "closed PR deleted after the grace period" "would delete feat/closed-old"
+expect "closed PR kept during the grace period, even when the commit is old" "keep    feat/closed-recent"
+expect "merged PR wins over an earlier closed one" "would delete feat/closed-then-merged"
 expect "push after merge kept while fresh" "keep    feat/pushed-after-merge"
 expect "reopened PR kept" "keep    feat/reopened"
 expect "stale branch deleted" "would delete wip/stale"
 expect "fresh branch kept" "keep    wip/fresh"
 expect "push after merge deleted once stale" "would delete feat/stale-after-merge"
-expect "summary" "would delete 4 branch(es), 0 failed"
+expect "summary" "would delete 5 branch(es), 0 failed"
 
 # STALE_DAYS above the branch age keeps the stale ones.
 out=$(REPO=o/r NOW=$NOW DRY_RUN=true STALE_DAYS=60 BRANCHES_JSON="$tmp/pages.json" "$CLEANUP")

@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # Deletes old branches on the remote (branch-cleanup.yml). Never touches the default branch, `main`,
 # `archive/*`, or a branch that is the head of an open PR. Deletes the rest when either:
-#   - pr-done: a merged or closed PR has the branch's current head commit (nothing was pushed after);
-#   - stale:   the head commit is older than STALE_DAYS.
+#   - merged: a merged PR has the branch's current head commit (nothing was pushed after);
+#   - closed: a PR closed without merging has the current head commit and was closed more than
+#             STALE_DAYS ago (a grace period, so abandoned work can be picked up again);
+#   - stale:  no PR has the current head commit, and that commit is older than STALE_DAYS.
+# Accepted edge case: the stale rule reads the head commit's date, not when the branch was pushed, so
+# a branch cut from an old commit and pushed with no PR counts as stale on the next run.
 #
 #   branch-cleanup.sh
 #
@@ -26,7 +30,7 @@ QUERY='query($owner: String!, $name: String!, $endCursor: String) {
       nodes {
         name
         target { ... on Commit { oid committedDate } }
-        associatedPullRequests(first: 20) { nodes { number state headRefOid } }
+        associatedPullRequests(first: 20) { nodes { number state headRefOid closedAt } }
       }
     }
   }
@@ -47,11 +51,15 @@ plan=$(jq -rs --argjson now "$NOW" --argjson days "$STALE_DAYS" '
   | (.associatedPullRequests.nodes // []) as $prs
   | ((.target.committedDate // null) | if . then fromdateiso8601 else null end) as $at
   | ($prs | map(select(.state == "OPEN")) | first) as $open
-  | ($prs | map(select(.state != "OPEN" and .headRefOid == $oid)) | first) as $done
+  | ($prs | map(select(.headRefOid == $oid)) | map(select(.state == "MERGED")) | first) as $merged
+  | ($prs | map(select(.headRefOid == $oid and .state == "CLOSED")) | first) as $closed
+  | (($closed.closedAt // null) | if . then ($now - fromdateiso8601) / 86400 | floor else null end) as $closed_days
   | if $n == $default or $n == "main" then ["keep", $n, "default branch"]
     elif $n | startswith("archive/") then ["keep", $n, "archived"]
     elif $open then ["keep", $n, "open PR #\($open.number)"]
-    elif $done then ["delete", $n, "PR #\($done.number) \($done.state | ascii_downcase)"]
+    elif $merged then ["delete", $n, "PR #\($merged.number) merged"]
+    elif $closed and ($closed_days == null or $closed_days >= $days) then ["delete", $n, "PR #\($closed.number) closed \($closed_days // "?") days ago"]
+    elif $closed then ["keep", $n, "PR #\($closed.number) closed \($closed_days) days ago, kept for \($days)"]
     elif $at == null then ["keep", $n, "head is not a commit"]
     elif $at < $now - $days * 86400 then ["delete", $n, "stale: last commit \(($now - $at) / 86400 | floor) days ago"]
     else ["keep", $n, "active: last commit \(($now - $at) / 86400 | floor) days ago"]
