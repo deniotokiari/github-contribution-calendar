@@ -13,8 +13,8 @@ Published on Google Play as **Commit Grid Widget**, applicationId `pl.deniotokia
 ## Build setup
 
 The build requires two untracked files:
-- `local.properties` — only needs `sdk.dir` unless `ANDROID_HOME` is set, or Gradle fails with "SDK location not found". The GitHub token and URL are not build inputs: the app reads Remote Config keys `github_token` and `github_url` at runtime (set both in the Firebase console before a release).
-- `app/google-services.json` — Firebase config (Analytics, Crashlytics, Remote Config). Gitignored via `app/.gitignore`. The google-services plugin needs it to configure the build.
+- `local.properties` — only needs `sdk.dir` unless `ANDROID_HOME` is set, or Gradle fails with "SDK location not found". The GitHub token and URL are not build inputs: the app reads Remote Config keys `github_token` and `github_url` at runtime (`github_url` defaults to `https://api.github.com/graphql`; `github_token` has no default, so set it in the Firebase console before a release).
+- `app/google-services.json` — Firebase config (Analytics, Crashlytics, Remote Config). Gitignored via `app/.gitignore`. The google-services plugin needs it to configure the build. Without the real one, `cp ci/placeholder-google-services.json app/google-services.json` builds and tests (what CI does for forks).
 
 ## CI and automation
 
@@ -25,7 +25,7 @@ CI (`ci.yml`) runs `build` (`assembleDebug`), `unit-tests` (`testDebugUnitTest`)
 - Don't weaken, skip or delete tests. UI behavior changes need an instrumented test (see UI tests below).
 - Keep agent changes small: new dependencies, plugins or repositories, `gradle.properties`, version/signing lines and diffs over 400 changed lines outside tests make a PR High risk.
 - Releasing: bump `versionCode`/`versionName` in `app/build.gradle.kts` on main first, then dispatch `release.yml` (steps: the `release` skill).
-- PRs run only the checks their paths need (the `changes` job; table in `.github/README.md`): `*.md`, `design/` or `.github/` (except `ci.yml` and `.github/actions/`) skip Gradle entirely, test-only changes run just that suite, and any main source or build change runs all four. Skipped checks still pass. Run the relevant checks locally: `.venv/bin/pytest -q` in `design/v16/` for design changes (CI never runs it). `.github/` changes get `lint.yml` (actionlint, zizmor, shellcheck), which isn't required.
+- PRs run only the checks their paths need (the `changes` job; table in `.github/README.md`): `*.md`, `design/` or `.github/` (except `ci.yml` and `.github/actions/`) skip Gradle entirely, test-only changes run just that suite, and any main source or build change runs all four. Skipped checks still pass. Run the relevant checks locally: `.venv/bin/pytest -q` in `design/v16/` and `../../v16/.venv/bin/pytest -q` in `design/v17/store/` for design changes (CI never runs them). `.github/` changes get `lint.yml` (actionlint, zizmor, shellcheck), which isn't required.
 
 How it works (workflows, the agent loop and its judge, tokens and the threat model, secrets, labels, owner controls, debugging): `.github/README.md`. Debug CI with `gh run list` and `gh run view <run-id> --log-failed` (the logs need auth).
 
@@ -51,7 +51,7 @@ How it works (workflows, the agent loop and its judge, tokens and the threat mod
 
 ## Architecture
 
-Layered clean architecture under `app/src/main/java/pl/deniotokiari/githubcontributioncalendar/` (`data/`, `domain/`, `ui/`, `core/`), wired with **Koin**: `appModule`, `dataModule`, `domainModule`, `workModule` and `uiModule`, all started in `GitHubContributionCalendarApplication`. The UI is a single `MainActivity` with Compose Navigation (routes in `ui/navigation/`, screens in `ui/compose/`, `LocalNavController` provides the nav controller). Home-screen widgets are Glance; a periodic WorkManager job refreshes them. Logging goes through `core.misc.Logger`: Logcat in debug, Crashlytics in release. Analytics and Crashlytics collection are disabled in debug builds. Firebase Remote Config supplies `years`, `repeat_interval` (hours), `support_email`, `github_url` and `github_token` (no default: it must never be in the APK).
+Layered clean architecture under `app/src/main/java/pl/deniotokiari/githubcontributioncalendar/` (`data/`, `domain/`, `ui/`, `core/`, plus `network/` for the Apollo client and `analytics/`), wired with **Koin**: `appModule`, `dataModule`, `domainModule`, `workModule` and `uiModule`, all started in `GitHubContributionCalendarApplication`. The UI is a single `MainActivity` with Compose Navigation (routes in `ui/navigation/`, screens in `ui/compose/`, `LocalNavController` provides the nav controller). Home-screen widgets are Glance; a periodic WorkManager job refreshes them. Logging goes through `core.misc.Logger`: Logcat in debug, Crashlytics in release. Analytics and Crashlytics collection are disabled in debug builds. Firebase Remote Config supplies `years`, `repeat_interval` (hours), `support_email`, `github_url` and `github_token` (no default: it must never be in the APK).
 
 **The coding rules live in two skills, and they bind like this file** (the PR review enforces them):
 
