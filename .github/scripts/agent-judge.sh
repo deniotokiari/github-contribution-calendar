@@ -205,6 +205,8 @@ path_reasons=$(jq -r --arg author "$author" '
   .[] | .filename as $f
   | if   ($f | test("^\\.github/"))                         then "`\($f)`: CI / repo automation"
     elif ($f == "CLAUDE.md")                                then "`\($f)`: agent and review instructions"
+    elif ($f | test("^\\.claude/"))                          then "`\($f)`: agent skills and settings"
+    elif ($f == ".mcp.json")                                then "`\($f)`: agent MCP servers"
     elif ($f | test("(^|/)AndroidManifest\\.xml$"))          then "`\($f)`: manifest"
     elif ($f | test("(^|/)proguard-rules\\.pro$"))           then "`\($f)`: R8 rules"
     elif ($f | test("^build-logic/"))                       then "`\($f)`: build logic"

@@ -259,7 +259,11 @@ jobs:
                kind `fixed` or `not_changed`, one or two sentences of text).
 
             Never push to main. Don't weaken, skip or delete tests to make them pass.
+          # --setting-sources user: the checkout is the PR's branch, and this workflow_dispatch run
+          # gets none of the action's restore-from-base, so project .claude/ (hooks, skills,
+          # settings) would come from the PR. Main's skills come through agent-prep (MAIN_SKILLS).
           claude_args: |
+            --setting-sources user
             --max-turns 80
             --allowedTools "${{ env.REASON == 'suggest' && 'Read,Edit,Write,Glob,Grep,Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*),Bash(./gradlew:*)' || 'Read,Edit,Write,Glob,Grep,Bash(git:*),Bash(./gradlew:*)' }}"
             --json-schema '${{ steps.prep.outputs.schema }}'

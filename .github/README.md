@@ -59,6 +59,12 @@ the PR (or from the agent's edits mid-run):
   one pending run per group, so a run skipped by `if` in a workflow-level group would cancel a queued one;
 - the judge runs from main via `workflow_run`, the fix agent only via `workflow_dispatch` (also for
   owner reviews), and the review reads main's `CLAUDE.md` and `review-guidelines.md`;
+- agent skills live in `.claude/skills/` (local sessions find them there). A job that uses one gets
+  main's copy through `agent-prep` (`with: skills: "true"`, path in `MAIN_SKILLS`) and its prompt names
+  `$MAIN_SKILLS/<name>/SKILL.md`, never the checkout's copy. On `pull_request`, review and comment
+  events claude-code-action itself restores `.claude/`, `.mcp.json` and `CLAUDE.md` from the base
+  branch before Claude starts; `workflow_dispatch` runs get no such restore, so the fix agent, which
+  checks out the PR branch, passes `--setting-sources user` and loads no project `.claude/` at all;
 - the agents' structured-output schemas live in `.github/schemas/` and come from main through the same
   `agent-prep` action (`with: schema: <name>`, output `steps.prep.outputs.schema`). It fails on a
   missing or invalid schema, and `lint.yml` checks they are valid JSON without single quotes (they go
@@ -216,7 +222,7 @@ with its decision and the facts behind it.
    token. If such a PR still has no review result, it's handed off instead of waiting. (Its risk is
    High by path anyway.)
 3. Risk = the review's risk, raised to High without a model by:
-   - paths: `.github/**`, `CLAUDE.md`, manifest, R8 rules, `build-logic/`, Gradle wrapper,
+   - paths: `.github/**`, `CLAUDE.md`, `.claude/**` (skills, settings), `.mcp.json`, manifest, R8 rules, `build-logic/`, Gradle wrapper,
      `settings.gradle.kts`, `gradle.properties`, GraphQL files, version/signing lines in
      `app/build.gradle.kts`, a Dependabot major update;
    - supply chain: `gradle/libs.versions.toml` (except Dependabot's minor/patch PRs), or a build script

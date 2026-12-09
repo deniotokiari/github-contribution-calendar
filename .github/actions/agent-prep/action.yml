@@ -1,20 +1,28 @@
 name: Prepare an agent job from main
 description: >
   Gives a job that holds a write token main's copy of the agent loop's trusted files, never the PR's:
-  the helper scripts (.github/scripts/, copied to $RUNNER_TEMP/main-scripts, path in MAIN_SCRIPTS)
-  and a structured-output schema (.github/schemas/<name>.json, as the `schema` output for
-  claude_args' --json-schema).
+  the helper scripts (.github/scripts/, copied to $RUNNER_TEMP/main-scripts, path in MAIN_SCRIPTS),
+  a structured-output schema (.github/schemas/<name>.json, as the `schema` output for
+  claude_args' --json-schema) and the agent skills (.claude/skills/, copied to $RUNNER_TEMP/main-skills,
+  path in MAIN_SKILLS).
 
   Use it remotely, pinned to main:
     uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main
   not as ./.github/actions/agent-prep. A remote action is downloaded with its whole repo at main when
   the job starts, and this action reads the scripts and schemas from that download, so neither the PR
-  nor the agent's edits can change them. A change here or to the scripts and schemas is used only once
-  merged.
+  nor the agent's edits can change them. A change here or to the scripts, schemas and skills is used
+  only once merged.
+
+  Point the prompt at "$MAIN_SKILLS/<name>/SKILL.md" (Claude reads it with Read), not at the
+  checkout's .claude/skills/: on PR code that copy is the PR's.
 
 inputs:
   scripts:
     description: '"true": copy main''s .github/scripts/ and set MAIN_SCRIPTS'
+    required: false
+    default: "false"
+  skills:
+    description: '"true": copy main''s .claude/skills/ and set MAIN_SKILLS'
     required: false
     default: "false"
   schema:
@@ -35,8 +43,9 @@ runs:
       shell: bash
       env:
         SCRIPTS: ${{ inputs.scripts }}
+        SKILLS: ${{ inputs.skills }}
         SCHEMA: ${{ inputs.schema }}
-      # Writes only MAIN_SCRIPTS (a path under RUNNER_TEMP) to GITHUB_ENV.
+      # Writes only MAIN_SCRIPTS and MAIN_SKILLS (paths under RUNNER_TEMP) to GITHUB_ENV.
       run: | # zizmor: ignore[github-env]
         root="$GITHUB_ACTION_PATH/../.."
         if [ "$SCRIPTS" = true ]; then
@@ -46,6 +55,17 @@ runs:
           cp -R "$root/scripts/." "$dir/"
           chmod +x "$dir"/*.sh "$dir"/*.py
           echo "MAIN_SCRIPTS=$dir" >> "$GITHUB_ENV"
+          ls "$dir"
+        fi
+        if [ "$SKILLS" = true ]; then
+          # Fails the step when main has no skills: a prompt must never point at a missing file.
+          src="$root/../.claude/skills"
+          [ -d "$src" ] || { echo "::error::main has no .claude/skills/"; exit 1; }
+          dir="$RUNNER_TEMP/main-skills"
+          rm -rf "$dir"
+          mkdir -p "$dir"
+          cp -R "$src/." "$dir/"
+          echo "MAIN_SKILLS=$dir" >> "$GITHUB_ENV"
           ls "$dir"
         fi
         if [ -n "$SCHEMA" ]; then
