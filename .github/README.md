@@ -121,12 +121,23 @@ can merge. The judge checks the same four itself, because `MERGE_TOKEN` bypasses
 write deploy key `release-version-bump` (private key in `RELEASE_BUMP_DEPLOY_KEY`); `GITHUB_TOKEN`
 can't bypass rulesets on a personal repo.
 
-**Docs-only PRs skip Gradle.** A `changes` job lists the PR's files. When every one is Markdown,
-under `design/`, an `.excalidraw` file, `.gitignore`/`LICENSE`, or under `.github/` (except
-`workflows/ci.yml` and `actions/`), `build`, `unit-tests`, `android-test` and `lint` still run and report success, but skip
-their Gradle steps, and the review is told the build was skipped. The review still runs: the judge
-never merges without one. Pushes to `main` and release runs always build. Any doubt (API error, empty
-list, `changes` failed) means a full build. Classification: the `case` in `ci.yml`'s `changes` job.
+**PRs run only the checks they need.** A `changes` job lists the PR's files, and each file turns on
+the checks it can break:
+
+| Changed files | build | unit-tests | android-test | lint |
+|---|---|---|---|---|
+| Markdown, `design/`, `.excalidraw`, `.gitignore`/`LICENSE`, `.github/` (except `workflows/ci.yml` and `actions/`) | | | | |
+| `app/src/test/` | | ✓ | | |
+| `app/src/androidTest/` | | | ✓ | |
+| Anything else: all of `app/src/main/`, GraphQL, `:core:misc`, Gradle and build config, `ci.yml`, `.github/actions/`, unknown paths | ✓ | ✓ | ✓ | ✓ |
+
+The instrumented tests import `ui/`, `data/`, `domain/`, `network/`, `analytics/` and `core/`, so any
+main source change runs the emulator; lint skips test sources and a test-only change doesn't change
+the APK. All four jobs still run and report
+success (they are required checks), but skip their Gradle steps when not needed, and the review is
+told which checks were skipped. The review still runs: the judge never merges without one. Pushes to
+`main` and release runs always run everything. Any doubt (API error, empty list, `changes` failed)
+means all four. Classification: the `case` in `ci.yml`'s `changes` job.
 
 ## PR review
 
