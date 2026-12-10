@@ -105,6 +105,24 @@ class GoldenCompareTest {
     }
 
     @Test
+    fun maskFillsOnlyTheRegions() {
+        val masked = bitmap(10, 10).mask(listOf(Rect(2, 3, 4, 5)))
+
+        assertEquals(GoldenMask.COLOR, masked.getPixel(2, 3))
+        assertEquals(GoldenMask.COLOR, masked.getPixel(3, 4))
+        assertEquals(WHITE, masked.getPixel(4, 5))
+        assertEquals(WHITE, masked.getPixel(1, 3))
+    }
+
+    @Test
+    fun maskHidesDifferencesInsideTheRegion() {
+        val changed = bitmap(10, 10).copy(Bitmap.Config.ARGB_8888, true).apply { setPixel(3, 4, 0xFF000000.toInt()) }
+        val region = listOf(Rect(2, 3, 4, 5))
+
+        assertEquals(0, compareBitmaps(bitmap(10, 10).mask(region), changed.mask(region)).differing)
+    }
+
+    @Test
     fun recordModeNeverFails() {
         assertGolden("does_not_exist", bitmap(), GoldenMode.RECORD)
     }

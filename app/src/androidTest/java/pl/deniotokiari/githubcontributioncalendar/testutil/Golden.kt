@@ -34,6 +34,19 @@ object GoldenTolerance {
 
 enum class GoldenMode { VERIFY, RECORD }
 
+/** Regions that change on their own (such as the app version) are painted over before comparing. */
+object GoldenMask {
+    const val COLOR = 0xFFFF00FF.toInt() // Magenta: easy to spot in a golden, never a theme color.
+}
+
+/** A copy with every region in [regions] (px, right/bottom exclusive) filled with [GoldenMask.COLOR]. */
+fun Bitmap.mask(regions: List<Rect>): Bitmap =
+    copy(Bitmap.Config.ARGB_8888, true).also { copy ->
+        val canvas = Canvas(copy)
+        val paint = Paint().apply { color = GoldenMask.COLOR }
+        regions.forEach { canvas.drawRect(it, paint) }
+    }
+
 data class GoldenDiff(
     val expectedSize: Pair<Int, Int>,
     val actualSize: Pair<Int, Int>,
