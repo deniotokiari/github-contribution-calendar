@@ -25,6 +25,7 @@ junit-version = "1.3.0"
 espresso-core = "3.7.0"
 androidx-test = "1.7.0"
 androidx-test-orchestrator = "1.6.1"
+androidx-test-services = "1.6.0"
 mockk = "1.14.13"
 kotlinx-coroutines = "1.11.0"
 turbine = "1.2.1"
@@ -64,6 +65,8 @@ androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "j
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidx-test" }
 androidx-test-rules = { group = "androidx.test", name = "rules", version.ref = "androidx-test" }
 androidx-test-orchestrator = { group = "androidx.test", name = "orchestrator", version.ref = "androidx-test-orchestrator" }
+androidx-test-services = { group = "androidx.test.services", name = "test-services", version.ref = "androidx-test-services" }
+androidx-test-services-storage = { group = "androidx.test.services", name = "storage", version.ref = "androidx-test-services" }
 ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espresso-core" }
 androidx-espresso-intents = { group = "androidx.test.espresso", name = "espresso-intents", version.ref = "espresso-core" }

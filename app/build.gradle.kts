@@ -27,6 +27,8 @@ android {
         testInstrumentationRunner = "pl.deniotokiari.githubcontributioncalendar.testutil.UiTestRunner"
         // Orchestrator itself is enabled in AndroidApplicationConventionPlugin (testOptions.execution).
         testInstrumentationRunnerArguments["clearPackageData"] = "true"
+        // Golden test output (actual/expected/diff PNGs) goes through Test Storage, which survives clearPackageData.
+        testInstrumentationRunnerArguments["useTestStorageService"] = "true"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -77,8 +79,10 @@ dependencies {
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.ui.test.junit4)
     androidTestImplementation(libs.koin.test)
+    androidTestImplementation(libs.androidx.test.services.storage)
     // Orchestrator: execution mode is set in AndroidApplicationConventionPlugin; this supplies the util APK.
     androidTestUtil(libs.androidx.test.orchestrator)
+    androidTestUtil(libs.androidx.test.services)
 
     implementation(project(":core:misc"))
 }
