@@ -4,6 +4,7 @@ package pl.deniotokiari.githubcontributioncalendar.testutil
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.view.View
@@ -75,6 +76,20 @@ suspend fun renderWidget(
     val remoteViews = AppWidget().compose(context, AppWidgetId(widgetId), size = size)
 
     return inflate(context, remoteViews)
+}
+
+/** [renderWidget], drawn into a bitmap at [size] (in px on this device) for golden screenshots. */
+suspend fun renderWidgetBitmap(
+    widgetId: Int,
+    size: DpSize = DpSize(300.dp, 150.dp),
+    night: Boolean = false,
+): Bitmap {
+    val density =
+        InstrumentationRegistry
+            .getInstrumentation()
+            .targetContext.resources.displayMetrics.density
+    val rendered = renderWidget(widgetId, size, night)
+    return rendered.root.captureBitmap((size.width.value * density).toInt(), (size.height.value * density).toInt())
 }
 
 /**
