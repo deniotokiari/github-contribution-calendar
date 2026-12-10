@@ -213,6 +213,7 @@ jobs:
           path: |
             **/build/outputs/androidTest-results/
             **/build/reports/androidTests/
+            **/build/outputs/managed_device_android_test_additional_output/
           retention-days: 7
 
       # Fork and Dependabot PRs get a read-only token and can't create check runs.

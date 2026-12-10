@@ -213,6 +213,7 @@ path_reasons=$(jq -r --arg author "$author" '
     elif ($f | test("^gradle/wrapper/"))                    then "`\($f)`: Gradle version"
     elif ($f | test("^settings\\.gradle\\.kts$"))            then "`\($f)`: build settings"
     elif ($f | test("^app/src/main/graphql/"))              then "`\($f)`: GraphQL query/schema"
+    elif ($f | test("^app/src/androidTest/assets/goldens/")) then "`\($f)`: golden screenshot (a visual change)"
     elif ($f == "app/build.gradle.kts" and ((.patch // "") | test("(?m)^[-+].*(versionCode|versionName|signing)")))
                                                             then "`\($f)`: version or signing"
     elif ($f == "gradle.properties")                        then "`\($f)`: Gradle properties"

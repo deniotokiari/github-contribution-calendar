@@ -102,6 +102,8 @@ base; set_fx review.json '.risk = "High"'
       expect "review says High: hand off" merge 'decision: handed off$'
 base; echo '[{"filename": "app/src/main/AndroidManifest.xml", "patch": "+x"}]' > "$F/files.json"
       expect "manifest touched (path floor): hand off" merge 'decision: handed off$'
+base; echo '[{"filename": "app/src/androidTest/assets/goldens/widget_data_light.png", "status": "modified"}]' > "$F/files.json"
+      expect "golden screenshot changed (path floor): hand off" merge 'decision: handed off$'
 base; set_fx jobs.json '.jobs[0].conclusion = "failure"'
       expect "red CI: fix round 1" merge 'decision: fix round started$'
 base; set_fx jobs.json '.jobs[0].conclusion = "failure"'
@@ -292,6 +294,10 @@ gap_case "gap script: ui change + removed androidTest" \
   '[{"filename": "app/src/main/java/p/ui/compose/A.kt", "status": "modified"}, {"filename": "app/src/androidTest/java/p/ATest.kt", "status": "removed"}]' "$GAP_FINDING"
 gap_case "gap script: ui change + added androidTest" \
   '[{"filename": "app/src/main/java/p/ui/compose/A.kt", "status": "modified"}, {"filename": "app/src/androidTest/java/p/ATest.kt", "status": "added"}]' '[]'
+gap_case "gap script: ui change + golden screenshot only" \
+  '[{"filename": "app/src/main/java/p/ui/compose/A.kt"}, {"filename": "app/src/androidTest/assets/goldens/home_content_light.png"}]' "$GAP_FINDING"
+gap_case "gap script: ui change + golden screenshot + androidTest" \
+  '[{"filename": "app/src/main/java/p/ui/compose/A.kt"}, {"filename": "app/src/androidTest/assets/goldens/home_content_light.png"}, {"filename": "app/src/androidTest/java/p/ui/golden/ScreenGoldenTest.kt"}]' '[]'
 base; set_fx review.json '.risk = "High"'
       expect "hand-off removes in-progress from the issue" merge 'would run: gh api -X DELETE repos/o/r/issues/3/labels/in-progress'
 base; expect "merge removes in-progress from the issue" merge 'would run: gh api -X DELETE repos/o/r/issues/3/labels/in-progress'

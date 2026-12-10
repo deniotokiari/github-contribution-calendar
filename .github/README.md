@@ -238,8 +238,9 @@ with its decision and the facts behind it.
    High by path anyway.)
 3. Risk = the review's risk, raised to High without a model by:
    - paths: `.github/**`, `CLAUDE.md`, `.claude/**` (skills, settings), `.mcp.json`, manifest, R8 rules, `build-logic/`, Gradle wrapper,
-     `settings.gradle.kts`, `gradle.properties`, GraphQL files, version/signing lines in
-     `app/build.gradle.kts`, a Dependabot major update;
+     `settings.gradle.kts`, `gradle.properties`, GraphQL files, golden screenshots
+     (`app/src/androidTest/assets/goldens/`), version/signing lines in `app/build.gradle.kts`, a
+     Dependabot major update;
    - supply chain: `gradle/libs.versions.toml` (except Dependabot's minor/patch PRs), or a build script
      that adds a dependency, plugin or repository;
    - quality gates: fewer `@Test` methods than before, a deleted test file, a new `@Ignore`/`@Disabled`,
