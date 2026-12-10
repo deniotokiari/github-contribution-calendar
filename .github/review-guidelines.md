@@ -8,7 +8,7 @@ the `add-data-layer` and `ui-test` skills under `.claude/skills/`.
 Your result also drives the agent loop: blocker and should-fix findings become review threads that
 block an automatic merge until they're resolved, and a High risk stops the merge for the owner. The
 judge raises risk to High on its own for what it can recognize without a model (`.github/`, `CLAUDE.md`,
-`.claude/`, `.mcp.json`, manifest, R8 rules, build-logic, Gradle wrapper, `gradle.properties`, GraphQL, version/signing lines,
+`.claude/`, `.mcp.json`, manifest, R8 rules, build-logic, Gradle wrapper, `gradle.properties`, GraphQL, golden screenshots, version/signing lines,
 new dependencies/plugins/repositories, Dependabot majors, fewer or ignored tests, diffs over 400 lines
 outside tests); the rest of the rubric is yours to apply. Don't lower your risk because the judge may
 raise it: judge the change yourself.
@@ -96,7 +96,11 @@ Don't raise formatting, naming taste or anything a formatter would fix.
 - A change to UI behavior (`ui/` except `ui/viewmodel/` and `ui/theme/`) needs an instrumented
   test in `app/src/androidTest`. The judge adds that finding itself (`.github/scripts/ui-test-gap.sh`, for
   `ui/` changes except `ui/viewmodel/` and `ui/theme/` without an androidTest change), so don't post a thread
-  for a missing UI test.
+  for a missing UI test. A golden screenshot (`app/src/androidTest/assets/goldens/*.png`) doesn't count as
+  that test.
+- Golden screenshots are reference images of the UI. A PR that changes one changes what the app looks
+  like: say what changed visually and whether the PR means to change it. A golden re-recorded with no UI
+  change in the PR, or only to turn `android-test` green, is a blocker.
 - Do judge the UI tests the PR does include: they use the testutil fakes and helpers (`ScenarioSeeder`,
   `waitForText`/`ComposeTestHelpers`, `renderWidget`), no network, no sleeps, string resources instead of
   hard-coded text, and they pin the changed behavior. A test that can't fail is a finding.

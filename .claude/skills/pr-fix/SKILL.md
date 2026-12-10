@@ -71,3 +71,6 @@ only works for lines the PR already changed.
 ## Rules
 
 Never push to main. Don't weaken, skip or delete tests to make them pass.
+Never add, re-record or delete golden screenshots (`app/src/androidTest/assets/goldens/`) to make a check
+pass: a failing golden test means the UI changed. Fix the code if the change wasn't meant; if it was,
+change nothing for it and report `needs_human` naming the golden test, so the owner re-records it.

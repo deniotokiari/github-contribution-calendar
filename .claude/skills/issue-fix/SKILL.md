@@ -46,3 +46,6 @@ issue's title, body and the owner's comments.
 ## Rules
 
 Never push to main. Never edit files under `.github/workflows/`. Don't weaken, skip or delete tests.
+Never add, re-record or delete golden screenshots (`app/src/androidTest/assets/goldens/`): they are the
+owner's visual sign-off. If your change alters a golden on purpose, or a golden test fails, say so in the
+PR body (test name and the failure line) and leave the PNGs to the owner.
