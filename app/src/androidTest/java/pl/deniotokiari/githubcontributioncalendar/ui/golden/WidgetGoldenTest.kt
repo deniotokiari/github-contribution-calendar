@@ -14,7 +14,12 @@ import pl.deniotokiari.githubcontributioncalendar.testutil.TestWidgets
 import pl.deniotokiari.githubcontributioncalendar.testutil.assertGolden
 import pl.deniotokiari.githubcontributioncalendar.testutil.renderWidgetBitmap
 
-/** Golden screenshots of every widget state, light and dark. Re-record with scripts/record-goldens.sh. */
+/**
+ * Golden screenshots of the widget states, light and dark. Re-record with scripts/record-goldens.sh.
+ *
+ * Loading and setting-up are left out: their indeterminate spinner is drawn at a timing-dependent frame,
+ * so the pixels differ between runs on CI. AppWidgetRenderTest checks that the spinner is shown.
+ */
 @RunWith(AndroidJUnit4::class)
 class WidgetGoldenTest {
     private val seeder = ScenarioSeeder(InstrumentationRegistry.getInstrumentation().targetContext)
@@ -42,12 +47,6 @@ class WidgetGoldenTest {
 
     @Test
     fun unconfiguredDark() = unconfigured(night = true)
-
-    @Test
-    fun loadingLight() = loading(night = false)
-
-    @Test
-    fun loadingDark() = loading(night = true)
 
     @Test
     fun smallDataLight() = data(night = false, size = SMALL, area = "widget_small_data")
@@ -82,12 +81,6 @@ class WidgetGoldenTest {
                 name("widget_unconfigured", night),
                 renderWidgetBitmap(TestWidgets.UNCONFIGURED, night = night),
             )
-        }
-
-    private fun loading(night: Boolean) =
-        runBlocking {
-            seeder.widget(Fixtures.USER_WITH_DATA, TestWidgets.LOADING, contributions = null, configured = false)
-            assertGolden(name("widget_loading", night), renderWidgetBitmap(TestWidgets.LOADING, night = night))
         }
 
     private fun name(
