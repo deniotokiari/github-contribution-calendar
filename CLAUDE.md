@@ -38,7 +38,10 @@ How it works (workflows, the agent loop and its judge, tokens and the threat mod
 ./gradlew :app:testDebugUnitTest --tests "*ResultTest.someMethod"                                       # single test
 ./gradlew pixel6Api34DebugAndroidTest   # UI tests on a Gradle-managed emulator (needs KVM/HW accel; first run downloads the image; -PuiTest.imageSource=aosp if no ATD image for your CPU)
 ./gradlew ciGroupDebugAndroidTest       # same suite via the `ci` device group (what CI will run)
+scripts/record-goldens.sh               # re-record golden screenshots (pixel6Api34 + swiftshader); review the PNGs, then commit
 ```
+
+Golden screenshot tests (`ui/golden/` in androidTest, helper `testutil/Golden.kt`) compare renders with `app/src/androidTest/assets/goldens/*.png` and run in `android-test`. Record goldens only with `scripts/record-goldens.sh`: it uses the `pixel6Api34` managed device with `-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect`, which renders the same on a Mac and on CI. A failure writes `_actual`, `_expected` and `_diff` PNGs to `app/build/outputs/managed_device_android_test_additional_output/`. A golden change is a visual change: review the images, never re-record just to turn a check green.
 
 `./gradlew ktlintCheck` checks formatting (rules in `.editorconfig`), `./gradlew ktlintFormat` fixes it. There is no ktlint step in CI yet (agents can't edit `.github/workflows/`). Android lint: `./gradlew lintDebug` (a required CI check: run it before pushing).
 
