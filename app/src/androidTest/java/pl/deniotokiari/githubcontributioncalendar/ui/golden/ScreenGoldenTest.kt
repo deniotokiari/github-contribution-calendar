@@ -126,7 +126,7 @@ class ScreenGoldenTest {
         compose.waitForText(str(R.string.short_about))
         // The version changes with every release; masking it keeps the golden valid across version bumps.
         val version = str(R.string.version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
-        capture("about", night, masked = listOf(boundsOfText(version)))
+        capture("about", night, masked = listOf(rowOfText(version)))
     }
 
     private fun config(night: Boolean) {
@@ -162,10 +162,14 @@ class ScreenGoldenTest {
         assertGolden("${area}_${if (night) "dark" else "light"}", if (masked.isEmpty()) image else image.mask(masked))
     }
 
-    /** Bounds (px, in the root the capture comes from) of the node showing [text]. */
-    private fun boundsOfText(text: String): Rect {
+    /**
+     * The full-width row (px, in the root the capture comes from) of the node showing [text], so the mask
+     * doesn't depend on the text's width or alignment.
+     */
+    private fun rowOfText(text: String): Rect {
         val bounds = compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot
-        return Rect(bounds.left.toInt(), bounds.top.toInt(), bounds.right.toInt() + 1, bounds.bottom.toInt() + 1)
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        return Rect(root.left.toInt(), bounds.top.toInt(), root.right.toInt(), bounds.bottom.toInt() + 1)
     }
 
     /** The theme must be the one asked for: per-app night mode is kept by the system between tests. */
