@@ -36,6 +36,7 @@ import pl.deniotokiari.githubcontributioncalendar.testutil.NightMode
 import pl.deniotokiari.githubcontributioncalendar.testutil.ScenarioSeeder
 import pl.deniotokiari.githubcontributioncalendar.testutil.TestWidgets
 import pl.deniotokiari.githubcontributioncalendar.testutil.assertGolden
+import pl.deniotokiari.githubcontributioncalendar.testutil.dispatchNoWindowInsets
 import pl.deniotokiari.githubcontributioncalendar.testutil.launchMainActivity
 import pl.deniotokiari.githubcontributioncalendar.testutil.mask
 import pl.deniotokiari.githubcontributioncalendar.testutil.str
@@ -156,6 +157,7 @@ class ScreenGoldenTest {
         night: Boolean,
         masked: List<Rect> = emptyList(),
     ) {
+        scenario?.onActivity { it.dispatchNoWindowInsets() }
         compose.waitForIdle()
         assertActivityNight(night)
         val image = compose.onRoot().captureToImage().asAndroidBitmap()
