@@ -4,20 +4,30 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.appwidget.AppWidgetManager
 import android.content.Intent
+import android.provider.Settings
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.intent.Intents.intending
-import androidx.test.espresso.intent.matcher.IntentMatchers.isInternal
+import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
 import androidx.test.espresso.intent.rule.IntentsRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
-import org.hamcrest.CoreMatchers.not
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -42,8 +52,11 @@ class AppWidgetConfigurationScreenTest {
 
     @Before
     fun setUp() {
-        // The battery optimization prompt is answered right away.
-        intending(not(isInternal())).respondWith(Instrumentation.ActivityResult(Activity.RESULT_OK, null))
+        // The battery optimization prompt is answered right away. Only that intent: a catch-all stub
+        // would also swallow launchActivityForResult's bootstrap activity.
+        intending(
+            hasAction(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS),
+        ).respondWith(Instrumentation.ActivityResult(Activity.RESULT_OK, null))
     }
 
     @After
@@ -57,7 +70,7 @@ class AppWidgetConfigurationScreenTest {
                 InstrumentationRegistry.getInstrumentation().targetContext,
                 AppWidgetConfigurationActivity::class.java,
             ).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-        scenario = ActivityScenario.launch(intent)
+        scenario = ActivityScenario.launchActivityForResult(intent)
         compose.waitForText(str(R.string.username))
     }
 
@@ -89,5 +102,66 @@ class AppWidgetConfigurationScreenTest {
         val ok = compose.onNodeWithText(str(android.R.string.ok)).getBoundsInRoot()
         val gap = (ok.top - field.bottom).value
         assertTrue("gap between field and buttons is ${gap}dp", gap >= 16f)
+    }
+
+    @Test
+    fun disabledOkSaysAUsernameIsNeeded() {
+        launch(TestWidgets.EMPTY)
+
+        compose
+            .onNodeWithText(str(android.R.string.ok))
+            .assertIsNotEnabled()
+            .assert(
+                SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, str(R.string.enter_username_first)),
+            )
+    }
+
+    @Test
+    fun typingAUsernameEnablesOkAndDropsTheHint() {
+        launch(TestWidgets.EMPTY)
+
+        compose.onNode(hasSetTextAction()).performTextInput("octocat")
+
+        compose
+            .onNodeWithText(str(android.R.string.ok))
+            .assertIsEnabled()
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+    }
+
+    @Test
+    fun keyboardDoneSubmitsTheUsername() {
+        launch(TestWidgets.EMPTY)
+
+        compose.onNode(hasSetTextAction()).performTextInput("octocat")
+        compose.onNode(hasSetTextAction()).performImeAction()
+
+        assertEquals(Activity.RESULT_OK, scenario!!.result.resultCode)
+    }
+
+    @Test
+    fun actionsHaveAtLeast48dpTouchTargets() {
+        launch(TestWidgets.EMPTY)
+
+        listOf(android.R.string.cancel, android.R.string.ok).forEach {
+            compose
+                .onNodeWithText(str(it))
+                .assertHasClickAction()
+                .assertTouchTargetIsAtLeast48dp()
+        }
+    }
+
+    /** The touch target, which Material widens to 48dp around smaller visuals. */
+    private fun SemanticsNodeInteraction.assertTouchTargetIsAtLeast48dp(): SemanticsNodeInteraction {
+        val bounds = fetchSemanticsNode().touchBoundsInRoot
+        val density =
+            InstrumentationRegistry
+                .getInstrumentation()
+                .targetContext.resources.displayMetrics.density
+        val min = 48f * density - 1f
+        assertTrue(
+            "touch target ${bounds.width}x${bounds.height}px, needs 48dp ($min px)",
+            bounds.width >= min && bounds.height >= min,
+        )
+        return this
     }
 }

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -31,6 +33,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.core.net.toUri
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -95,6 +102,21 @@ class AppWidgetConfigurationActivity :
                 shadowElevation = AppSizes.elevation,
             ) {
                 var username by remember { mutableStateOf("") }
+                var okEnabled by remember { mutableStateOf(true) }
+                val canSubmit = username.isNotEmpty() && okEnabled
+
+                fun submit() {
+                    okEnabled = false
+
+                    viewModel.setUpWidget(appWidgetId, username)
+
+                    setResult(
+                        Activity.RESULT_OK,
+                        Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId),
+                    )
+
+                    finish()
+                }
 
                 // Reconfiguring a placed widget: show its current user instead of an empty input.
                 LaunchedEffect(Unit) {
@@ -116,6 +138,16 @@ class AppWidgetConfigurationActivity :
                             username = it.trim()
                         },
                         label = { Text(text = stringResource(R.string.username)) },
+                        singleLine = true,
+                        // A username: no capitals or autocorrect, and the keyboard's Done key submits.
+                        keyboardOptions =
+                            KeyboardOptions(
+                                capitalization = KeyboardCapitalization.None,
+                                autoCorrectEnabled = false,
+                                keyboardType = KeyboardType.Ascii,
+                                imeAction = ImeAction.Done,
+                            ),
+                        keyboardActions = KeyboardActions(onDone = { if (canSubmit) submit() }),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(
@@ -125,8 +157,6 @@ class AppWidgetConfigurationActivity :
                                 .padding(top = AppSpacing.lg),
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        var okEnabled by remember { mutableStateOf(true) }
-
                         TextButton(onClick = {
                             setResult(
                                 Activity.RESULT_CANCELED,
@@ -135,20 +165,16 @@ class AppWidgetConfigurationActivity :
                         }) {
                             Text(text = stringResource(id = android.R.string.cancel))
                         }
+                        val enterUsernameFirst = stringResource(R.string.enter_username_first)
+
                         TextButton(
-                            onClick = {
-                                okEnabled = false
-
-                                viewModel.setUpWidget(appWidgetId, username)
-
-                                setResult(
-                                    Activity.RESULT_OK,
-                                    Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId),
-                                )
-
-                                finish()
-                            },
-                            enabled = username.isNotEmpty() && okEnabled,
+                            onClick = { submit() },
+                            enabled = canSubmit,
+                            // TalkBack says why OK is disabled; the screen has no room for a hint.
+                            modifier =
+                                Modifier.semantics {
+                                    if (username.isEmpty()) stateDescription = enterUsernameFirst
+                                },
                         ) {
                             Text(text = stringResource(id = android.R.string.ok))
                         }
