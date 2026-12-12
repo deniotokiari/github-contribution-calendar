@@ -45,6 +45,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import org.koin.compose.viewmodel.koinViewModel
 import pl.deniotokiari.githubcontributioncalendar.R
@@ -89,9 +92,10 @@ private fun HomeEmpty(onAddWidgetClick: () -> Unit) =
                 contentColor = AppTheme.colors.onPrimaryButton,
             ),
     ) {
+        // Decorative: the button's text already says "Add widget".
         Icon(
             imageVector = Icons.Filled.Add,
-            contentDescription = stringResource(id = R.string.add_widget_button_description),
+            contentDescription = null,
         )
 
         Spacer(modifier = Modifier.width(AppSpacing.labelToGrid))
@@ -144,7 +148,10 @@ private fun HomeItems(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .clickable { onWidgetClick(userName, widgetId) },
+                            .clickable(
+                                onClickLabel = stringResource(id = R.string.open_widget_action),
+                                role = Role.Button,
+                            ) { onWidgetClick(userName, widgetId) },
                 ) {
                     Text(
                         text = userName,
@@ -215,7 +222,10 @@ private fun HomeContent(
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
-            ) { CircularProgressIndicator() }
+            ) {
+                val loading = stringResource(id = R.string.loading)
+                CircularProgressIndicator(modifier = Modifier.semantics { contentDescription = loading })
+            }
     }
 }
 
