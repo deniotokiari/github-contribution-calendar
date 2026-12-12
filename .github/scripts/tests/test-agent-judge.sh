@@ -99,7 +99,7 @@ base; expect "clean in fix mode: would merge" fix 'decision: would merge$'
 base; echo '{"behind_by": 2}' > "$F/compare.json"
       expect "clean but behind: update branch" merge 'decision: updating branch$'
 base; set_fx review.json '.risk = "High"'
-      expect "review says High: hand off" merge 'decision: handed off$'
+      expect "review says High: ready to merge" merge 'decision: ready to merge$'
 base; echo '[{"filename": "app/src/main/AndroidManifest.xml", "patch": "+x"}]' > "$F/files.json"
       expect "manifest touched (no path floor): merge" merge 'decision: merged$'
 base; echo '[{"filename": "app/src/androidTest/assets/goldens/widget_data_light.png", "status": "modified"}]' > "$F/files.json"
@@ -119,9 +119,9 @@ base; thread; set_fx pr.json '.labels = [{"name": "fix-round-3"}]'
 base; set_fx review.json '.unposted = [{"severity": "blocker", "path": "A.kt", "line": 1, "body": "x"}]'
       expect "unposted finding counts as open" merge 'decision: fix round started$'
 base; set_fx pr.json '.user.login = "dependabot[bot]" | .title = "Bump koin from 3.5.6 to 4.0.0"'
-      expect "Dependabot major: hand off" merge 'decision: handed off$'
+      expect "Dependabot major, clean: ready to merge" merge 'decision: ready to merge$'
 base; set_fx pr.json '.user.login = "dependabot[bot]" | .title = "Bump okio from 0.3.1 to 0.4.0"'
-      expect "Dependabot 0.x minor counts as major" merge 'decision: handed off$'
+      expect "Dependabot 0.x minor counts as major" merge 'decision: ready to merge$'
 base; set_fx pr.json '.user.login = "dependabot[bot]" | .title = "Bump okio from 3.9.0 to 3.9.1"'
       expect "Dependabot patch, clean: merge" merge 'decision: merged$'
 base; thread; echo '[{"filename": ".github/workflows/ci.yml", "patch": "+x"}]' > "$F/files.json"
@@ -142,7 +142,7 @@ base; set_fx jobs.json '.jobs[1].status = "in_progress" | .jobs[1].conclusion = 
       expect "CI still running: wait" merge 'CI not finished'
 base; seq 1 20 | jq -s 'map({number: .})' > "$F/merged.json"
       printf '%s\n' '[{"id": 1, "user": {"login": "github-actions[bot]"}, "body": "<!-- claude-judge -->\n<!-- judge-state {\"key\":\"x\",\"action\":\"merged\"} -->"}]' > "$F/comments.json"
-      expect "24 h merge cap reached: hand off" merge 'decision: handed off$'
+      expect "24 h merge cap reached: wait" merge 'decision: waiting: merge cap$'
 base; set_fx jobs.json '.jobs[2].conclusion = "failure"'
       expect "android-test failed: fix round" merge 'decision: fix round started$'
 base; set_fx jobs.json '.jobs[2].status = "in_progress" | .jobs[2].conclusion = null'
@@ -169,12 +169,12 @@ base; jq -n '[{id: 9, user: {login: "someone"}, body: "<!-- claude-pr-review -->
       touch "$F/no-digest"
       expect "digest posted by an outsider: wait" merge 'decision: waiting: review unavailable$'
 
-# Merge cap (default 4 per 24 h).
+# Merge cap (default 20 per 24 h): at the cap the PR waits for the sweep.
 merged_by_loop() {   # <n>: n PRs merged in the last 24 h, each with a "merged" judge state
   seq 1 "$1" | jq -s 'map({number: .})' > "$F/merged.json"
   printf '%s\n' '[{"id": 1, "user": {"login": "github-actions[bot]"}, "body": "<!-- claude-judge -->\n<!-- judge-state {\"key\":\"x\",\"action\":\"merged\"} -->"}]' > "$F/comments.json"
 }
-base; merged_by_loop 20; expect "20 loop merges in 24 h: hand off" merge 'decision: handed off$'
+base; merged_by_loop 20; expect "20 loop merges in 24 h: wait" merge 'decision: waiting: merge cap$'
 base; merged_by_loop 19; expect "19 loop merges in 24 h: merge" merge 'decision: merged$'
 
 # Build and dependency changes have no path floor: the review rates them.
@@ -193,31 +193,31 @@ base; files '[{"filename": "build.gradle.kts", "patch": "+repositories { maven(\
 base; files '[{"filename": "app/build.gradle.kts", "patch": "+        minSdk = 26"}]'
       expect "build script change without a dependency: merge" merge 'decision: merged$'
 base; files '[{"filename": "app/build.gradle.kts", "patch": "+        versionCode = 18"}]'
-      expect "versionCode changed: hand off" merge 'decision: handed off$'
+      expect "versionCode changed: ready to merge" merge 'decision: ready to merge$'
 base; files '[{"filename": "gradle.properties", "patch": "+org.gradle.jvmargs=-Xmx6g"}]'
       expect "gradle.properties: merge" merge 'decision: merged$'
 
 # Agent config: instructions, skills, settings and MCP servers are High risk.
 base; files '[{"filename": "CLAUDE.md", "patch": "+x"}]'
-      expect "CLAUDE.md: hand off" merge 'decision: handed off$'
+      expect "CLAUDE.md: ready to merge" merge 'decision: ready to merge$'
 base; files '[{"filename": ".claude/skills/pr-review/SKILL.md", "patch": "+x"}]'
-      expect "a skill: hand off" merge 'decision: handed off$'
+      expect "a skill: ready to merge" merge 'decision: ready to merge$'
 base; files '[{"filename": ".claude/settings.json", "patch": "+x"}]'
-      expect ".claude/settings.json: hand off" merge 'decision: handed off$'
+      expect ".claude/settings.json: ready to merge" merge 'decision: ready to merge$'
 base; files '[{"filename": ".mcp.json", "patch": "+x"}]'
-      expect ".mcp.json: hand off" merge 'decision: handed off$'
+      expect ".mcp.json: ready to merge" merge 'decision: ready to merge$'
 base; files '[{"filename": "app/src/main/java/claude/A.kt", "patch": "+x"}]'
       expect "a path that only mentions claude: merge" merge 'decision: merged$'
 
 # Quality gates: fewer tests, deleted test files, @Ignore. No size limit.
 base; files '[{"filename": "app/src/test/java/p/ATest.kt", "patch": "-    @Test\n-    fun a() {}"}]'
-      expect "a @Test removed: hand off" merge 'decision: handed off$'
+      expect "a @Test removed: ready to merge" merge 'decision: ready to merge$'
 base; files '[{"filename": "app/src/test/java/p/ATest.kt", "patch": "-    @Test\n-    fun a() {}\n+    @Test\n+    fun b() {}"}]'
       expect "a @Test renamed (one out, one in): merge" merge 'decision: merged$'
 base; files '[{"filename": "app/src/test/java/p/ATest.kt", "status": "removed"}]'
-      expect "test file deleted: hand off" merge 'decision: handed off$'
+      expect "test file deleted: ready to merge" merge 'decision: ready to merge$'
 base; files '[{"filename": "app/src/test/java/p/ATest.kt", "patch": "+    @Ignore(\"flaky\")"}]'
-      expect "@Ignore added: hand off" merge 'decision: handed off$'
+      expect "@Ignore added: ready to merge" merge 'decision: ready to merge$'
 base; files '[{"filename": "app/src/main/java/p/A.kt", "additions": 300, "deletions": 150, "patch": "+x"}]'
       expect "450 changed lines: merge" merge 'decision: merged$'
 
@@ -264,7 +264,7 @@ base; set_fx pr.json '.body = "Fixes #3, fixes #4"'; set_fx review.json '.risk =
 base; set_fx review.json '.risk = "High"'
       expect_not "comment mode leaves in-progress" comment 'labels/in-progress'
 base; set_fx pr.json '.body = ""'; set_fx review.json '.risk = "High"'
-      expect "hand-off with no linked issue still hands off" merge 'decision: handed off$'
+      expect "ready with no linked issue" merge 'decision: ready to merge$'
 base; set_fx pr.json '.body = "" | .head.ref = "feature/x"'; set_fx review.json '.risk = "High"'
       expect_not "hand-off with no linked issue touches no issue label" merge 'labels/in-progress'
 base; set_fx pr.json '.body = ""'; set_fx review.json '.risk = "High"'
@@ -273,6 +273,66 @@ base; set_fx pr.json '.body = ""'; set_fx review.json '.risk = "High"'
       expect_not "branch-only issue does not get needs-human" merge 'issues/3/labels .*labels\[\]=needs-human'
 base; set_fx review.json '.risk = "High"'
       expect_count "body and branch issue: one in-progress removal" merge 'issues/3/labels/in-progress' 1
+# Hand-offs label only the PR, never its issues.
+stuck() { thread; set_fx pr.json '.labels = [{"name": "fix-round-3"}]'; }   # round cap: a real hand-off
+base; stuck; expect "hand-off labels the PR" merge 'issues/7/labels -f labels\[\]=needs-human'
+base; stuck; expect_not "hand-off doesn't label the linked issue" merge 'issues/3/labels -f labels\[\]=needs-human'
+base; stuck; expect "hand-off still clears in-progress on the issue" merge 'DELETE repos/o/r/issues/3/labels/in-progress'
+
+# Clean but High risk: ready-to-merge, not needs-human.
+base; set_fx review.json '.risk = "High"'
+      expect "ready: adds ready-to-merge" merge 'issues/7/labels -f labels\[\]=ready-to-merge'
+base; set_fx review.json '.risk = "High"'
+      expect_not "ready: no needs-human" merge 'labels\[\]=needs-human'
+base; set_fx review.json '.risk = "High"'
+      expect "ready, bot PR: assigns the owner" merge 'issues/7/assignees -f assignees\[\]=owner'
+base; set_fx review.json '.risk = "High"'; set_fx pr.json '.user.login = "owner"'
+      expect_not "ready, owner's PR: no assignment" merge 'assignees'
+base; set_fx review.json '.risk = "High"'
+      expect "ready in comment mode: would mark" comment 'decision: would mark ready to merge$'
+base; set_fx review.json '.risk = "High"'
+      expect_not "ready in comment mode: no label" comment 'labels\[\]=ready-to-merge'
+base; thread; set_fx pr.json '.labels = [{"name": "ready-to-merge"}]'
+      expect "a new finding takes ready-to-merge away" merge 'DELETE repos/o/r/issues/7/labels/ready-to-merge'
+base; set_fx review.json '.risk = "High"'; set_fx pr.json '.labels = [{"name": "ready-to-merge"}]'
+      expect_not "still ready: label stays" merge 'DELETE repos/o/r/issues/7/labels/ready-to-merge'
+
+# The owner's Approve on the current head merges a clean High-risk PR.
+approved() { jq -n --arg h "${1:-$HEAD}" '[{user: {login: "owner"}, state: "APPROVED", commit_id: $h}]' > "$F/reviews.json"; }
+base; set_fx review.json '.risk = "High"'; approved
+      expect "owner approved this head, High: merge" merge 'decision: merged$'
+base; set_fx review.json '.risk = "High"'; approved
+      expect "approved merge says so on the issue" merge 'approved by @owner'
+base; set_fx review.json '.risk = "High"'; approved 2222222222222222222222222222222222222222
+      expect "owner approved an older head: ready" merge 'decision: ready to merge$'
+base; set_fx review.json '.risk = "High"'; approved; echo '{"behind_by": 3}' > "$F/compare.json"
+      expect "approved but behind: merge without an update" merge 'decision: merged$'
+base; set_fx review.json '.risk = "High"'; approved; merged_by_loop 20
+      expect "approved at the merge cap: merge" merge 'decision: merged$'
+base; set_fx review.json '.risk = "High"'; approved; set_fx jobs.json '.jobs[0].conclusion = "failure"'
+      expect "approved but red CI: fix round" merge 'decision: fix round started$'
+base; approved; files '[{"filename": ".github/workflows/ci.yml", "patch": "+x"}]'
+      expect "approved workflow PR: ready, not merged" merge 'decision: ready to merge$'
+base; set_fx review.json '.risk = "High"'; approved
+      expect "approved in fix mode: would merge" fix 'decision: would merge$'
+base; set_fx pr.json '.user.login = "dependabot[bot]" | .title = "Bump koin from 3.5.6 to 4.0.0"'; approved
+      expect "Dependabot major approved: merge" merge 'decision: merged$'
+base; set_fx pr.json '.user.login = "dependabot[bot]" | .title = "Bump koin from 3.5.6 to 4.0.0"'
+      set_fx jobs.json '.jobs[0].conclusion = "failure"'
+      expect "Dependabot major, red CI: hand off" merge 'decision: handed off$'
+
+# A UI test timeout, when android-test is the only failed job: one free re-run.
+base; set_fx jobs.json '.jobs[2].conclusion = "failure"'
+      printf '%s\n' "AppWidgetConfigurationScreenTest > typedUsernameSurvivesRecreation[pixel6Api34] FAILED" \
+        "    androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 15000 ms" > "$F/failed.log"
+      expect "UI test timeout, only android-test red: re-run" merge 'decision: re-running flaky CI$'
+base; set_fx jobs.json '.jobs[2].conclusion = "failure" | .jobs[1].conclusion = "failure"'
+      echo "androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied" > "$F/failed.log"
+      expect "UI test timeout plus red unit tests: fix round" merge 'decision: fix round started$'
+base; set_fx jobs.json '.jobs[2].conclusion = "failure"'; set_fx runs.json '.workflow_runs[0].run_attempt = 2'
+      echo "androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied" > "$F/failed.log"
+      expect "UI test timeout on attempt 2: fix round" merge 'decision: fix round started$'
+
 base; expect "mode off: nothing" off "mode 'off': nothing to do"
 
 echo "$pass passed, $fail failed"

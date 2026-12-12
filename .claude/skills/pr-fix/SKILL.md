@@ -41,9 +41,16 @@ the `MODE` (`fix` or `suggest`) and these files:
   anything under `app/src/main/java/**/ui/` or `app/src/androidTest/`, also run
   `./gradlew ciGroupDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect`;
   it must pass.
+- If a check can't run here (network errors, 429s, a denied command, the turn budget), still commit
+  and push your fix. Say in `reason` which checks didn't run. That alone is not `needs_human`: the push
+  re-runs CI, the review and the judge, and they verify it. Push only changes you believe are right.
 - **Deliver:** commit with a message that names what was fixed, then push once, at the end:
-  `git push origin HEAD:<BRANCH>`. Never force-push. If the push is rejected (someone else pushed), stop
-  and report `needs_human`.
+  `git push origin HEAD:<BRANCH>`. Never force-push. Check that the push succeeded: `git status` should
+  no longer show your branch ahead of `origin/<BRANCH>`. If the push is rejected (someone else
+  pushed), stop and report `needs_human`.
+- After a push, `needs_human` doesn't stop the loop: your `reason` is posted as a note and the judge
+  decides on the new head. Without a push, `needs_human` hands the PR to the owner. Use it only for
+  what CI and the review can't settle: a decision, a golden re-record, a console setting.
 - If the only fix needs a change under `.github/workflows/`, a secret, or a Firebase or Play console
   setting, change nothing and report `needs_human` with what is needed. Never edit files under
   `.github/workflows/`: the push would be rejected.

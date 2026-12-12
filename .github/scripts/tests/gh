@@ -6,7 +6,8 @@
 # Fixture files (all optional, defaults in brackets): pr.json, reviews.json [[]], files.json [[]],
 # comments.json [[]], jobs.json (CI run jobs), runs.json, artifacts.json, compare.json, threads.json (GraphQL
 # response), review.json (the review artifact), failed.log [empty], merged.json [[]] (gh pr list
-# --state merged), issue-list.json [[]] (gh issue list).
+# --state merged), open.json [[]] (gh pr list --state open), issue-list.json [[]] (gh issue list).
+# comments-<n>.json, when present, answers for issue/PR <n> instead of comments.json.
 set -euo pipefail
 : "${FIXTURES:?}"
 
@@ -41,7 +42,9 @@ case "$cmd" in
       repos/*/pulls/*/reviews) out "$(fx reviews.json)" ;;
       repos/*/pulls/*/files) out "$(fx files.json)" ;;
       repos/*/pulls/*) out "$(fx pr.json)" ;;
-      repos/*/issues/*/comments) out "$(fx comments.json)" ;;
+      repos/*/issues/*/comments)
+        n=${path#repos/*/issues/}; n=${n%%/*}
+        if [ -f "$FIXTURES/comments-$n.json" ]; then out "$(fx "comments-$n.json")"; else out "$(fx comments.json)"; fi ;;
       repos/*/commits/*/pulls) out "$(fx commit-pulls.json)" ;;
       repos/*/actions/workflows/ci.yml/runs*) out "$(fx runs.json)" ;;
       repos/*/actions/runs/*/jobs*) out "$(fx jobs.json '{"jobs":[]}')" ;;
@@ -54,7 +57,7 @@ case "$cmd" in
     mkdir -p "$dir"; cp "$FIXTURES/review.json" "$dir/review.json" ;;
   "run view") fx failed.log "" ;;
   "pr list")
-    if [ "$state" = merged ]; then out "$(fx merged.json)"; else out "[]"; fi ;;
+    case "$state" in merged) out "$(fx merged.json)" ;; open) out "$(fx open.json)" ;; *) out "[]" ;; esac ;;
   "issue list") out "$(fx issue-list.json)" ;;
   *) echo "fake gh: unexpected command: $cmd" >&2; exit 1 ;;
 esac

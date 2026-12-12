@@ -5,11 +5,11 @@
 | Workflow | Trigger | What it does |
 |---|---|---|
 | `ci.yml` (**CI**) | PRs, push to `main`, called by `release.yml` | `build` (`assembleDebug`), `unit-tests` (`testDebugUnitTest`), `android-test` (`ciGroupDebugAndroidTest` on a Gradle Managed Device, API 34 emulator with KVM; uploads `android-test-results`) and `lint` (`lintDebug`, uploads `lint-report`) in parallel, all four required; on PRs from this repo, a `review` job runs Claude after them |
-| `agent-issue.yml` | Owner opens an issue, or adds `auto-fix`; or dispatched (by the drip) | Agent loop: Claude turns the issue into a fix PR, or declines with `needs-human` (instructions: the `issue-fix` skill) |
+| `agent-issue.yml` | Owner opens an issue, adds `auto-fix`, or comments on a `needs-info` issue; or dispatched (by the drip) | Agent loop: Claude turns the issue into a fix PR, asks a question (`needs-info`), or declines with `needs-human` (instructions: the `issue-fix` skill) |
 | `agent-issue-drip.yml` | Daily 06:00 UTC, an agent PR closed, manual, or `workflow_call` | Agent loop: dispatches `agent-issue.yml` for queued weekly-review bundle issues while agent slots are free; closes a bundle as not planned when its agent PR was closed unmerged |
-| `agent-judge.yml` | CI finished on a PR, or manual | Agent loop: merges the PR, starts a fix round, or hands it to the owner (rules, no model) |
+| `agent-judge.yml` | CI finished on a PR, manual, or every 2 h (job `sweep`) | Agent loop: merges the PR, starts a fix round, marks it `ready-to-merge`, or hands it to the owner (rules, no model). The sweep decides again on PRs waiting for the merge cap or for mergeability |
 | `agent-pr-fix.yml` | Dispatched by the judge, by `agent-events.yml`, or by hand | Agent loop: Claude fixes open review threads, failed CI and conflicts on the PR branch (instructions: the `pr-fix` skill) |
-| `agent-events.yml` | Owner removes `hold`/`needs-human` from an in-scope PR (job `judge`), or submits "Request changes" on one (job `fix`) | Only dispatches: `agent-judge.yml` for the PR, or `agent-pr-fix.yml` with `reason=owner-review`, so the jobs with secrets run from main, not the PR's merge ref |
+| `agent-events.yml` | Owner removes `hold`/`needs-human` from an in-scope PR (job `judge`), submits "Request changes" (job `fix`) or approves (job `approve`); any PR merged (job `merged`) | Dispatches `agent-judge.yml` for the PR, or `agent-pr-fix.yml` with `reason=owner-review`, so the jobs with secrets run from main, not the PR's merge ref. `merged` only removes labels: `needs-human`/`ready-to-merge` from the PR, `needs-human`/`in-progress` from its issues |
 | `weekly-review.yml` | Saturdays 04:00 UTC, or manual | Weekly project review (instructions: the `weekly-review` skill): six read-only Claude angles and a triage file bundle issues for the agent loop (`weekly-review` + `queued`), held-back issues for the owner and a summary; then runs the drip |
 | `agent-audit.yml` | Mondays 05:00 UTC, or manual | Weekly audit of the agent loop (instructions: the `agent-audit` skill): metrics, a re-review of every PR it merged by itself, anomalies; posts issues labeled `agent-audit` |
 | `review-eval.yml` | Weekly (Sunday), or manual | Runs the review skill on seeded-bug patches and scores the results (no model in the scoring) |
@@ -203,12 +203,18 @@ bumped. A red CI on a Dependabot PR usually means that, not a broken library.
 ## Agent loop
 
 Takes work from "issue opened" to "merged on main" without the owner, only for work the owner
-started or approved, and hands off with `needs-human` when it can't finish.
+started or approved. Two labels mean "the owner's turn", and they are different:
+
+- `ready-to-merge`: the PR is clean but High risk (agent config, release lines, quality gates, or the
+  review's call). It's the intended human gate, not a failure. On a bot's PR, **Approve** it and the
+  judge merges that head; your own PR you merge yourself.
+- `needs-human`: the loop is stuck (round cap, a fix agent that can't go on, a failed merge, a
+  declined issue). Only the PR gets it, never its "Fixes #n" issue.
 
 ```
 issue (owner's, or labeled auto-fix) ─▶ agent-issue ─▶ PR (claude/issue-<n>, label agent)
 PR (owner's, claude[bot]'s, Dependabot's) ─▶ CI: build, unit-tests, android-test, lint, review ─▶ agent-judge
-agent-judge ─▶ merge │ update branch (re-runs CI) │ agent-pr-fix (push re-runs CI) │ needs-human
+agent-judge ─▶ merge │ update branch (re-runs CI) │ agent-pr-fix (push re-runs CI) │ ready-to-merge │ needs-human
 ```
 
 **Mode.** Repo variable `AGENT_LOOP_MODE` (Settings → Secrets and variables → Actions → Variables):
@@ -226,7 +232,8 @@ Optional repo variable `AGENT_DAILY_CLAUDE_RUNS` (default 40): the daily Claude 
 with its decision and the facts behind it.
 
 1. Skip: closed, draft, fork, author not the owner/`claude[bot]`/`dependabot[bot]`, labeled `hold` or
-   `needs-human`, CI not finished, or the owner's "Request changes" is on the current head. CI status
+   `needs-human`, CI not finished, or the owner's "Request changes" is on the current head. (The
+   owner's Approve on the current head is noted for step 8.) CI status
    comes from the jobs of the head's CI run (`ci_jobs` in `lib.sh`), not from check runs by name, which
    any token with `checks: write` could create.
 2. No valid review result for the current head → wait. Nothing is merged or fixed without one. Valid
@@ -245,21 +252,30 @@ with its decision and the facts behind it.
    floor: the review's risk decides.
 4. Open findings = unresolved blocking threads (bot findings, and owner threads from "Request changes")
    plus findings the review couldn't post as a thread.
-5. Dependabot major → hand off. Not clean and changes `.github/workflows/` → hand off, and start
+5. Dependabot major and not clean → hand off (a clean one goes to step 8). Not clean and changes `.github/workflows/` → hand off, and start
    the fix agent in **suggest mode**: the Claude App token can't push workflow files, so the agent
    edits without committing and `.github/scripts/post-suggestions.py` posts its edits as one-click
    suggested changes on the PR. Edits outside the PR's diff go in one comment to apply by hand.
    Commit them with "Commit suggestion" (or batch them into one commit).
-6. CI failed with an infrastructure-looking log on the first attempt → re-run the failed jobs once
-   (`looks_flaky` in `lib.sh`).
+6. CI failed on the first attempt with an infrastructure-looking log (`looks_flaky` in `lib.sh`), or
+   only android-test failed and on a UI test timeout or a dead instrumentation run (`looks_ui_flaky`)
+   → re-run the failed jobs once.
 7. Clean (CI green, no open findings, mergeable) and not High: behind main → update the branch with
    `MERGE_TOKEN` (CI runs again); else merge (merge commit, `--match-head-commit`, deletes `claude/*`
-   branches), unless 20 PRs were auto-merged in the last 24 h (`MERGE_CAP`) → hand off.
-8. Clean but High → hand off ("waiting for you").
+   branches), unless 20 PRs were auto-merged in the last 24 h (`MERGE_CAP`) → "waiting: merge cap";
+   the scheduled sweep (`agent-judge-sweep.sh`, every 2 h) decides again later.
+8. Clean but High → merge if the owner approved the current head (no branch update and no merge cap:
+   a human decided; not for workflow changes, which `MERGE_TOKEN` can't merge). Otherwise
+   `ready-to-merge`: the owner is assigned on a bot's PR, and the label goes away on the next decision
+   that isn't "ready to merge".
 9. Not clean → next fix round (`fix-round-N` label, cap 3), or hand off at the cap. Dependabot PRs get
    no rounds: hand off.
 
-A hand-off adds `needs-human` to the PR and its "Fixes #n" issue, assigns the owner and says why. It also removes `in-progress` from that issue. Known gaps: merging an agent PR by hand leaves `in-progress` on the closed issue (`is:open` hides it), and restarting a handed-off PR doesn't add it back.
+A hand-off adds `needs-human` to the PR only, assigns the owner and says why. It also removes `in-progress` from the PR's issue. Any merge, by the loop or by hand, clears the loop's labels (`agent-events.yml`, job `merged`). Known gap: restarting a handed-off PR doesn't add `in-progress` back.
+
+The fix agent hands off only when it pushed nothing. After a push, a `needs_human` from the agent is
+posted as a note and the judge decides on the new head (`pr-fix-finish.sh`). When the agent committed
+on the runner but nothing reached the branch, the hand-off says so.
 
 **Main is not fixed automatically.** Every PR needs `build`, `unit-tests`, `android-test` and `lint`
 green before it merges, so main should stay green. If CI on main fails anyway, nothing reacts by
@@ -281,8 +297,9 @@ active (queued or in progress) `agent-issue.yml` runs. It removes `queued` first
 60 s, then a warning) until its dispatched runs show in the run list, so the next drip counts them.
 If the agent loop is full when a dispatched bundle's run starts, the gate puts `queued` back (no
 comment); the cap backstop only applies once the PRs exist, which is why the drip counts runs. Other
-dispatch stops (issue closed, `needs-human`, a PR already open, `@claude`, not eligible) don't re-add
-`queued`. Dispatch needs `AGENT_LOOP_MODE` `comment`/`fix`/`merge`; rejection runs in every mode. If
+dispatch stops (issue closed, `needs-human`, `needs-info`, a PR already open, `@claude`, not eligible) don't re-add
+`queued`. A bundle whose agent run fails (not a decline or a question) goes back in the queue once,
+marked in its comment; a second failure hands it off. Dispatch needs `AGENT_LOOP_MODE` `comment`/`fix`/`merge`; rejection runs in every mode. If
 the loop was turned off while a bundle was dispatched, re-add `queued` after turning it back on.
 When a bundle's agent PR is closed without merging, the drip closes the issue as not planned; a PR
 closed by `GITHUB_TOKEN` fires no event, so that case isn't auto-rejected. Re-queue a bundle: reopen
@@ -298,7 +315,9 @@ a rejected one first, then add `queued`.
 | `weekly-review-summary` | The weekly review's summary issue |
 | `queued` | Weekly-review bundle waiting for a free agent slot; the drip removes it on dispatch |
 | `fix-round-1` … `fix-round-3` | Fix rounds done on the PR |
-| `needs-human` | The loop stopped; the owner must act |
+| `needs-human` | The loop is stuck; the owner must act. PRs and declined issues only, never a PR's linked issue |
+| `ready-to-merge` | Clean but High risk: the owner approves (bot PRs: the judge then merges) or merges |
+| `needs-info` | The issue agent asked a question; the owner's next comment starts it again |
 | `in-progress` | Issue the agent loop is working on: added when the issue agent starts, removed on merge, hand-off or an agent PR closed unmerged. List them with `is:open label:in-progress` |
 | `hold` | Owner's stop switch for one PR |
 
@@ -313,6 +332,9 @@ a rejected one first, then add `queued`.
   review result; remove `fix-round-*` labels to give more rounds).
 - Ask for suggestions on a workflow PR again (for example after your own push):
   `gh workflow run agent-pr-fix.yml -f pr=<n> -f reason=suggest`.
+- Merge a `ready-to-merge` bot PR: **Approve** it (`agent-events.yml`, job `approve`, runs the judge,
+  which merges a clean PR approved on its current head).
+- Answer a `needs-info` issue: comment on it; the issue agent starts again with your comment.
 - Retry a declined issue: remove `needs-human` and `auto-fix`, then add `auto-fix` again.
 
 **Weekly audit** (`agent-audit.yml`). `.github/scripts/agent-audit-collect.sh` gathers the week:
@@ -364,7 +386,7 @@ failed angle doesn't stop the run.
 
 Dedupe: issue bodies carry hidden bundle and finding ids. The triage reuses the ids of known issues,
 and the publisher drops anything whose id or finding ids match an open issue or one rejected (closed as
-not planned, or closed while labeled `needs-human`) in the last 90 days, and duplicates within one
+not planned, or a held-back item closed while still labeled `needs-human`) in the last 90 days, and duplicates within one
 triage. Re-running publish is safe (it re-checks existing issues). Owner controls:
 
 - Reject a bundle or held-back item: close it as not planned (closing its agent PR unmerged does the same).

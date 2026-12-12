@@ -98,7 +98,8 @@ rm -f "$out/pr.json" "$out/prs.base.json"
   gh issue list -R "$REPO" --state open --label needs-human --json number,title,url,createdAt,updatedAt --jq '.[] | . + {kind: "issue"}'
 } | jq -s . > "$out/needs_human.json"
 jq --arg stale "$stale" '[ .[] | select(.state == "OPEN" and .updatedAt < $stale
-      and ((.labels | index("needs-human")) | not) and ((.labels | index("hold")) | not)) ]' \
+      and ((.labels | index("needs-human")) | not) and ((.labels | index("hold")) | not)
+      and ((.labels | index("ready-to-merge")) | not)) ]' \
   <(gh pr list -R "$REPO" --state open -L 100 --json number,title,url,author,updatedAt,labels,state \
       | jq "$norm"' [ .[] | .author = (.author.login | norm) | .labels = [.labels[].name]
                | select(.author == "'"$OWNER"'" or .author == "claude[bot]" or .author == "dependabot[bot]") ]') \

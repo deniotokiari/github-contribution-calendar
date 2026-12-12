@@ -45,7 +45,7 @@ expect_not() { check "$1" "$2" true; }
 
 base; expect "needs_human: hands off" 'Handed off: needs a decision'
 base; expect "needs_human: removes in-progress from the linked issue" 'DELETE repos/o/r/issues/3/labels/in-progress'
-base; expect "needs_human: adds needs-human to the linked issue" 'issues/3/labels -f labels\[\]=needs-human'
+base; expect_not "needs_human: doesn't label the linked issue" 'issues/3/labels -f labels\[\]=needs-human'
 base; expect "needs_human: adds needs-human to the PR" 'issues/7/labels -f labels\[\]=needs-human'
 base; jq '.body = "Fixes #3, closes #4"' "$F/pr.json" > "$F/p" && mv "$F/p" "$F/pr.json"
       expect "needs_human: clears every linked issue" 'issues/4/labels/in-progress'
@@ -63,6 +63,17 @@ base; STRUCTURED='{"replies": [], "needs_human": false, "reason": "x"}'
       expect "no progress: hands off and clears in-progress" 'DELETE repos/o/r/issues/3/labels/in-progress'
 base; STRUCTURED='{"replies": [], "needs_human": false, "reason": "x"}'; START=2222222222222222222222222222222222222222
       expect_not "pushed a fix: no hand-off, label stays" 'in-progress|Handed off'
+base; START=2222222222222222222222222222222222222222
+      expect_not "pushed and needs_human: no hand-off" 'Handed off|labels\[\]=needs-human'
+base; START=2222222222222222222222222222222222222222
+      expect "pushed and needs_human: the note goes in a comment" 'Fix agent pushed 1111111.*left a note'
+base; STRUCTURED='{"replies": [], "needs_human": false, "reason": "pushed it"}'
+      git_repo=$(mktemp -d); git -C "$git_repo" init -q; git -C "$git_repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m a
+      START=$(git -C "$git_repo" rev-parse HEAD); git -C "$git_repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m b
+      jq --arg h "$START" '.head.sha = $h' "$F/pr.json" > "$F/p" && mv "$F/p" "$F/pr.json"
+      export GITHUB_WORKSPACE=$git_repo
+      expect "commits that never reached the branch: hand off saying so" 'Handed off: nothing reached the branch. The agent made 1 commit'
+      unset GITHUB_WORKSPACE; rm -rf "$git_repo"
 base; REASON=suggest; CLAUDE_OUTCOME=failure STRUCTURED=''
       expect "suggest mode: agent failed, only a note" 'Fix agent \(suggest mode\)'
 base; REASON=suggest; CLAUDE_OUTCOME=failure STRUCTURED=''
