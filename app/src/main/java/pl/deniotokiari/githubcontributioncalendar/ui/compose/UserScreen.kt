@@ -27,6 +27,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import pl.deniotokiari.githubcontributioncalendar.R
@@ -81,22 +84,28 @@ fun UserScreen(
                             config = uiState.config,
                         )
 
-                        ConfigLabel(text = stringResource(id = R.string.block_size))
+                        val blockSize = stringResource(id = R.string.block_size)
+                        ConfigLabel(text = blockSize)
                         ConfigSlider(
+                            label = blockSize,
                             value = uiState.config.blockSize.value,
                             range = WidgetConfiguration.BLOCK_SIZE_MIN..WidgetConfiguration.BLOCK_SIZE_MAX,
                             onValueChange = viewModel::updateBlockSize,
                         )
 
-                        ConfigLabel(text = stringResource(id = R.string.padding))
+                        val padding = stringResource(id = R.string.padding)
+                        ConfigLabel(text = padding)
                         ConfigSlider(
+                            label = padding,
                             value = uiState.config.padding.value,
                             range = WidgetConfiguration.PADDING_MIN..WidgetConfiguration.PADDING_MAX,
                             onValueChange = viewModel::updatePadding,
                         )
 
-                        ConfigLabel(text = stringResource(id = R.string.opacity))
+                        val opacity = stringResource(id = R.string.opacity)
+                        ConfigLabel(text = opacity)
                         ConfigSlider(
+                            label = opacity,
                             value = uiState.config.opacity.value,
                             range = WidgetConfiguration.OPACITY_MIN..WidgetConfiguration.OPACITY_MAX,
                             onValueChange = viewModel::updateOpacity,
@@ -120,10 +129,12 @@ private fun ConfigLabel(text: String) =
 /**
  * An integer slider over [range], one step per value. The state follows [value]
  * when it changes from outside (e.g. the config loads), and drags report whole
- * numbers through [onValueChange], only when the whole number changes.
+ * numbers through [onValueChange], only when the whole number changes. TalkBack reads [label]
+ * and the whole number, not a percentage of the range.
  */
 @Composable
 private fun ConfigSlider(
+    label: String,
     value: Int,
     range: IntRange,
     onValueChange: (Int) -> Unit,
@@ -141,6 +152,11 @@ private fun ConfigSlider(
 
     Slider(
         state = state,
+        modifier =
+            Modifier.semantics {
+                contentDescription = label
+                stateDescription = value.toString()
+            },
         colors =
             SliderDefaults.colors(
                 thumbColor = MaterialTheme.colorScheme.primary,

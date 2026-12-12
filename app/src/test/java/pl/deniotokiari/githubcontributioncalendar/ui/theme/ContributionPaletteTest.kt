@@ -23,4 +23,14 @@ class ContributionPaletteTest {
 
         assertEquals(listOf(seasonal, dark[2]), ContributionPalette.forTheme(listOf(seasonal, light[2]), dark = true))
     }
+
+    @Test
+    fun `active days skip the empty level`() {
+        assertEquals(3, ContributionPalette.activeDays(listOf(light[0], light[1], light[0], light[3], light[4])))
+    }
+
+    @Test
+    fun `no colors means no active days`() {
+        assertEquals(0, ContributionPalette.activeDays(emptyList()))
+    }
 }

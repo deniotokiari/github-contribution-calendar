@@ -84,6 +84,7 @@ fun AboutScreen(viewModel: AboutViewModel = koinViewModel()) {
                     user = "",
                     colors = colors,
                     config = WidgetConfiguration.default(),
+                    contentDescription = stringResource(id = R.string.blocks_description),
                     modifier =
                         Modifier
                             .fillMaxWidth()
