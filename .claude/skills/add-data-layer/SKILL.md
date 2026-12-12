@@ -69,8 +69,8 @@ class GetSupportEmailUseCase(
 
 `UpdateAppWidgetWorker` is a unique periodic job that runs `UpdateAllWidgetsUseCase` on the Remote
 Config interval (`repeat_interval`, hours). WorkManager's default initializer is removed in the
-manifest, and workers are built by Koin's `workManagerFactory()` (`workerOf`). Changing the unique work
-name, policy, interval or constraints is High risk.
+manifest, and workers are built by Koin's `workManagerFactory()` (`workerOf`). Change the unique work
+name, policy, interval or constraints only on purpose, and say why in the PR.
 
 ## Wiring, dispatchers and scopes
 

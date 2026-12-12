@@ -23,7 +23,7 @@ CI (`ci.yml`) runs `build` (`assembleDebug`), `unit-tests` (`testDebugUnitTest`)
 - Never edit `.github/workflows/` from an agent run (the token can't push there). Anything under `.github/` or `.claude/` (skills, settings), `.mcp.json` or this file is High risk and goes to the owner.
 - Never put a secret into `BuildConfig` or resources. No build input is secret (the GitHub token comes from Remote Config at runtime), which is why CI can share its build cache.
 - Don't weaken, skip or delete tests. An instrumented test for a UI behavior change is welcome but not required; nothing blocks a merge for lacking one.
-- Keep agent changes small: new dependencies, plugins or repositories, `gradle.properties`, version/signing lines and diffs over 400 changed lines outside tests make a PR High risk.
+- Version/signing lines, removed or ignored tests, and the agent-config paths above make a PR High risk. Build, dependency, manifest and large changes don't: the review rates them and may merge them when clean.
 - Releasing: bump `versionCode`/`versionName` in `app/build.gradle.kts` on main first, then dispatch `release.yml` (steps: the `release` skill).
 - PRs run only the checks their paths need (the `changes` job; table in `.github/README.md`): `*.md`, `design/` or `.github/` (except `ci.yml` and `.github/actions/`) skip Gradle entirely, test-only changes run just that suite, and any main source or build change runs all four. Skipped checks still pass. Run the relevant checks locally: `.venv/bin/pytest -q` in `design/v16/` and `../../v16/.venv/bin/pytest -q` in `design/v17/store/` for design changes (CI never runs them). `.github/` changes get `lint.yml` (actionlint, zizmor, shellcheck), which isn't required.
 

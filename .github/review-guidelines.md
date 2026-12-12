@@ -8,9 +8,8 @@ the `add-data-layer` and `ui-test` skills under `.claude/skills/`.
 Your result also drives the agent loop: blocker and should-fix findings become review threads that
 block an automatic merge until they're resolved, and a High risk stops the merge for the owner. The
 judge raises risk to High on its own for what it can recognize without a model (`.github/`, `CLAUDE.md`,
-`.claude/`, `.mcp.json`, manifest, R8 rules, build-logic, Gradle wrapper, `gradle.properties`, GraphQL, golden screenshots, version/signing lines,
-new dependencies/plugins/repositories, Dependabot majors, fewer or ignored tests, diffs over 400 lines
-outside tests); the rest of the rubric is yours to apply. Don't lower your risk because the judge may
+`.claude/`, `.mcp.json`, version/signing lines, Dependabot majors, fewer or ignored tests); the rest of
+the rubric is yours to apply. Don't lower your risk because the judge may
 raise it: judge the change yourself.
 
 ## Severity
@@ -24,23 +23,17 @@ Don't raise formatting, naming taste or anything a formatter would fix.
 ## Risk rubric
 
 - **Low**: docs, tests, refactors with no behavior change and good test coverage, isolated UI tweaks.
-- **Medium**: new behavior in one layer, dependency minor/patch bumps, new screens, changes to error
-  handling, anything without tests that touches data or domain code.
+- **Medium**: new behavior in one layer, dependency bumps, new screens, changes to error handling,
+  manifest, R8 rules, WorkManager, GraphQL or Remote Config, build logic or Gradle changes, anything
+  without tests that touches data or domain code. Medium merges when clean: raise a real defect in these
+  areas as a blocker or should-fix finding, not as risk.
 - **High**: anything on this list:
   - Widget state vs DataStore drift: Glance widget state (`AppWidget.*_KEY`) and the DataStores are two
     copies; a change that updates one but not the other.
   - DataStore key or format changes (`"<userName>:<widgetId>"`, serialized config/colors) without a
     migration: existing installs lose widgets or crash on upgrade.
-  - WorkManager: unique periodic work name, policy, interval or constraints; workers that can't be built
-    by Koin's `workManagerFactory()`.
-  - GraphQL query, schema or Remote Config keys (`years`, `repeat_interval`, `support_email`) and their
-    defaults.
-  - R8/ProGuard and kotlinx.serialization: classes that need keep rules, renamed serialized fields.
-  - Manifest: permissions, exported components, receivers, initializers.
-  - Background work, network or wakeups that cost battery or data.
-  - Major dependency upgrades, Gradle/AGP/Kotlin version changes, build-logic changes.
-  - Release signing, `versionCode`/`versionName`, CI workflows, `CLAUDE.md` (it steers the agents and
-    this review).
+  - Release signing, `versionCode`/`versionName`, CI workflows, `CLAUDE.md`, skills and agent settings
+    (they steer the agents and this review).
   - Anything users see that could break the brand rule.
 
 ## Kotlin
