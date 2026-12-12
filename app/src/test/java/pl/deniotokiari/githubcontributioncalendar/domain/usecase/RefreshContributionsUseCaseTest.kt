@@ -68,7 +68,7 @@ class RefreshContributionsUseCaseTest {
         }
 
     @Test
-    fun `given one widget's fetch fails, when invoked, then the other widgets are still refreshed`() =
+    fun `given one widget's fetch fails, when invoked, then the other widgets are still refreshed and the error is returned`() =
         runTest {
             // Given
             coEvery { widgetDataSource.getAllGlanceIds() } returns Success(listOf(octoId, monaId))
@@ -81,8 +81,9 @@ class RefreshContributionsUseCaseTest {
             val result = useCase(null)
 
             // Then
-            assertEquals(Success(Count(1)), result)
+            assertSame(failure, (result as Failed).value.throwable)
             coVerify(exactly = 0) { widgetDataSource.updateWidget(octoId) }
+            coVerify { widgetDataSource.updateWidget(monaId) }
         }
 
     @Test
