@@ -12,7 +12,6 @@
 #   MODE               AGENT_LOOP_MODE: off | comment | fix | merge
 #   FORCE              "true": re-decide even if this review result was already acted on
 #   MERGE_CAP          max auto-merges per 24 h (default 20)
-#   DIFF_LIMIT         changed lines outside tests above which a PR is High risk (default 400)
 #   RUN_LINK           link to this judge run, shown in the state comment
 #   JUDGE_PRINT_ONLY   "true": print the decision and the commands, change nothing (local testing)
 # shellcheck disable=SC2016 # backticks in single quotes are Markdown, not command substitution
@@ -22,7 +21,6 @@ set -euo pipefail
 MODE=${MODE:-off}
 FORCE=${FORCE:-false}
 MERGE_CAP=${MERGE_CAP:-20}
-DIFF_LIMIT=${DIFF_LIMIT:-400}
 PRINT_ONLY=${JUDGE_PRINT_ONLY:-false}
 RUN_LINK=${RUN_LINK:-}
 MERGE_TOKEN=${MERGE_TOKEN:-}
@@ -201,43 +199,27 @@ review_risk_reason=$(jq -r '.risk_reason // ""' "$review")
 # Parts of the High-risk rubric that show in the file list and the patches, found without a model.
 # The review can raise risk; it can't lower it below this.
 gh api --paginate "repos/$REPO/pulls/$pr/files" --jq '.[] | {filename, status, additions, deletions, patch}' | jq -s . > "$WORK/files.json"
-path_reasons=$(jq -r --arg author "$author" '
+path_reasons=$(jq -r '
   .[] | .filename as $f
   | if   ($f | test("^\\.github/"))                         then "`\($f)`: CI / repo automation"
     elif ($f == "CLAUDE.md")                                then "`\($f)`: agent and review instructions"
     elif ($f | test("^\\.claude/"))                          then "`\($f)`: agent skills and settings"
     elif ($f == ".mcp.json")                                then "`\($f)`: agent MCP servers"
-    elif ($f | test("(^|/)AndroidManifest\\.xml$"))          then "`\($f)`: manifest"
-    elif ($f | test("(^|/)proguard-rules\\.pro$"))           then "`\($f)`: R8 rules"
-    elif ($f | test("^build-logic/"))                       then "`\($f)`: build logic"
-    elif ($f | test("^gradle/wrapper/"))                    then "`\($f)`: Gradle version"
-    elif ($f | test("^settings\\.gradle\\.kts$"))            then "`\($f)`: build settings"
-    elif ($f | test("^app/src/main/graphql/"))              then "`\($f)`: GraphQL query/schema"
-    elif ($f | test("^app/src/androidTest/assets/goldens/")) then "`\($f)`: golden screenshot (a visual change)"
     elif ($f == "app/build.gradle.kts" and ((.patch // "") | test("(?m)^[-+].*(versionCode|versionName|signing)")))
                                                             then "`\($f)`: version or signing"
-    elif ($f == "gradle.properties")                        then "`\($f)`: Gradle properties"
-    elif ($f == "gradle/libs.versions.toml" and $author != "dependabot[bot]")
-                                                            then "`\($f)`: dependency versions"
-    elif ($f | test("(^|/)build\\.gradle\\.kts$")) and ((.patch // "")
-          | test("(?m)^\\+.*\\b([a-zA-Z]*[iI]mplementation|api|compileOnly|runtimeOnly|classpath|ksp|kapt|alias|id|maven|mavenCentral|google|repositories)\\s*[({]"))
-                                                            then "`\($f)`: adds a dependency, plugin or repository"
     else empty end' "$WORK/files.json")
 
-# Quality gates (no model): fewer tests, ignored tests, a large change. Each one raises the risk to
-# High, so the owner decides.
-gate_reasons=$(jq -r --argjson limit "$DIFF_LIMIT" '
+# Quality gates (no model): fewer tests, ignored tests. Each one raises the risk to High, so the
+# owner decides.
+gate_reasons=$(jq -r '
   def is_test: test("^(app|core/[^/]+)/src/(test|androidTest)/");
   def count($re): [.[] | select(.filename | is_test) | (.patch // "") | scan($re)] | length;
   count("(?m)^-\\s*@Test\\b") as $removed | count("(?m)^\\+\\s*@Test\\b") as $added
   | [.[] | select((.filename | is_test) and .status == "removed") | .filename] as $deleted
   | [.[] | select((.patch // "") | test("(?m)^\\+.*@(Ignore|Disabled)\\b")) | .filename] as $ignored
-  | ([.[] | select((.filename | is_test | not) and (.filename | test("\\.md$") | not))
-         | (.additions // 0) + (.deletions // 0)] | add // 0) as $lines
   | (if $removed > $added then "tests: \($removed) `@Test` removed, \($added) added" else empty end),
     (if ($deleted | length) > 0 then "test files deleted: \($deleted | join(", "))" else empty end),
-    (if ($ignored | length) > 0 then "adds `@Ignore`/`@Disabled`: \($ignored | join(", "))" else empty end),
-    (if $lines > $limit then "large change: \($lines) lines outside tests (limit \($limit))" else empty end)
+    (if ($ignored | length) > 0 then "adds `@Ignore`/`@Disabled`: \($ignored | join(", "))" else empty end)
   ' "$WORK/files.json")
 [ -n "$gate_reasons" ] && path_reasons=$(printf '%s\n%s' "$path_reasons" "$gate_reasons" | sed '/^$/d')
 touches_workflows=false

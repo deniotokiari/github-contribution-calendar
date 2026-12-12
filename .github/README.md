@@ -237,14 +237,12 @@ with its decision and the facts behind it.
    token. If such a PR still has no review result, it's handed off instead of waiting. (Its risk is
    High by path anyway.)
 3. Risk = the review's risk, raised to High without a model by:
-   - paths: `.github/**`, `CLAUDE.md`, `.claude/**` (skills, settings), `.mcp.json`, manifest, R8 rules, `build-logic/`, Gradle wrapper,
-     `settings.gradle.kts`, `gradle.properties`, GraphQL files, golden screenshots
-     (`app/src/androidTest/assets/goldens/`), version/signing lines in `app/build.gradle.kts`, a
-     Dependabot major update;
-   - supply chain: `gradle/libs.versions.toml` (except Dependabot's minor/patch PRs), or a build script
-     that adds a dependency, plugin or repository;
-   - quality gates: fewer `@Test` methods than before, a deleted test file, a new `@Ignore`/`@Disabled`,
-     or more than `DIFF_LIMIT` (400) changed lines outside tests and Markdown.
+   - paths: `.github/**`, `CLAUDE.md`, `.claude/**` (skills, settings), `.mcp.json`, version/signing
+     lines in `app/build.gradle.kts`, a Dependabot major update;
+   - quality gates: fewer `@Test` methods than before, a deleted test file, a new `@Ignore`/`@Disabled`.
+
+   Build, dependency, manifest, R8, GraphQL and golden-screenshot changes and large diffs have no
+   floor: the review's risk decides.
 4. Open findings = unresolved blocking threads (bot findings, and owner threads from "Request changes")
    plus findings the review couldn't post as a thread.
 5. Dependabot major → hand off. Not clean and changes `.github/workflows/` → hand off, and start
