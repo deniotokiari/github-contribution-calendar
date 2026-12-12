@@ -1,5 +1,6 @@
 package pl.deniotokiari.githubcontributioncalendar.ui.widget
 
+import android.os.Build
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -11,6 +12,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import pl.deniotokiari.githubcontributioncalendar.R
@@ -148,6 +150,36 @@ class AppWidgetRenderTest {
             assertTrue(
                 "expected dark levels, got ${colors.hex()}",
                 colors.isNotEmpty() && colors.all { it in DARK_LEVELS },
+            )
+        }
+
+    // The system theme can change after the last render, and nothing re-renders the widget then
+    // (issue #164): the host has to pick the palette by its own night mode.
+    @Test
+    fun hostSwitchedToNightShowsTheDarkLevelsWithoutARerender() =
+        runBlocking {
+            assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+            seeder.widget(Fixtures.USER_WITH_DATA, TestWidgets.WITH_DATA, Contributions(Fixtures.COLORS))
+
+            val colors = renderWidget(TestWidgets.WITH_DATA, night = false, hostNight = true).imageRgbColors()
+
+            assertTrue(
+                "expected dark levels, got ${colors.hex()}",
+                colors.isNotEmpty() && colors.all { it in DARK_LEVELS },
+            )
+        }
+
+    @Test
+    fun hostSwitchedToLightShowsTheApiColorsWithoutARerender() =
+        runBlocking {
+            assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+            seeder.widget(Fixtures.USER_WITH_DATA, TestWidgets.WITH_DATA, Contributions(Fixtures.COLORS))
+
+            val colors = renderWidget(TestWidgets.WITH_DATA, night = true, hostNight = false).imageRgbColors()
+
+            assertTrue(
+                "expected light levels, got ${colors.hex()}",
+                colors.isNotEmpty() && colors.all { it in LIGHT_LEVELS },
             )
         }
 

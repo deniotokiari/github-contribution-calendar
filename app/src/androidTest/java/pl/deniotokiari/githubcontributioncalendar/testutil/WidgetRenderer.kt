@@ -65,17 +65,20 @@ class RenderedWidget(
  * Runs [AppWidget]'s composition for [widgetId] (as the host would on an update) and applies the
  * resulting RemoteViews into a FrameLayout. Composition errors are rethrown and fail the test; the
  * layout-id check in callers is a defensive guard in case Glance ever swallows them.
+ *
+ * [night] is the theme the app renders in; [hostNight] the theme of the host applying the views.
+ * They differ when the system theme changes after the last render.
  */
 suspend fun renderWidget(
     widgetId: Int,
     size: DpSize = DpSize(300.dp, 150.dp),
     night: Boolean = false,
+    hostNight: Boolean = night,
 ): RenderedWidget {
-    val instrumentation = InstrumentationRegistry.getInstrumentation()
-    val context = instrumentation.targetContext.withNightMode(night)
-    val remoteViews = AppWidget().compose(context, AppWidgetId(widgetId), size = size)
+    val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
+    val remoteViews = AppWidget().compose(targetContext.withNightMode(night), AppWidgetId(widgetId), size = size)
 
-    return inflate(context, remoteViews)
+    return inflate(targetContext.withNightMode(hostNight), remoteViews)
 }
 
 /** [renderWidget], drawn into a bitmap at [size] (in px on this device) for golden screenshots. */
