@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Rect
+import android.provider.Settings
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -16,12 +17,11 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.intent.Intents.intending
-import androidx.test.espresso.intent.matcher.IntentMatchers.isInternal
+import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
 import androidx.test.espresso.intent.rule.IntentsRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
-import org.hamcrest.Matchers.not
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -58,8 +58,12 @@ class ScreenGoldenTest {
 
     @Before
     fun setUp() {
-        // External intents (battery optimization prompt, email, browser) are answered right away.
-        intending(not(isInternal())).respondWith(Instrumentation.ActivityResult(Activity.RESULT_OK, null))
+        // Stub only the battery optimization prompt (config screen), answered right away. A catch-all
+        // such as not(isInternal()) also stubs androidx.test's EmptyActivity, which
+        // ActivityScenario.close() launches, and each test then waits out its 45 s timeout.
+        intending(
+            hasAction(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS),
+        ).respondWith(Instrumentation.ActivityResult(Activity.RESULT_OK, null))
     }
 
     @After
