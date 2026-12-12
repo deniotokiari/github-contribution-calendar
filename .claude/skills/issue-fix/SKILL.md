@@ -32,8 +32,10 @@ issue's title, body and the owner's comments.
    `CLAUDE.md`): `../add-data-layer/SKILL.md` and `../ui-test/SKILL.md`.
 3. **Verify:** `./gradlew assembleDebug testDebugUnitTest lintDebug`. All must pass. If you changed
    anything under `app/src/main/java/**/ui/` or `app/src/androidTest/`, also run
-   `./gradlew ciGroupDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect`;
-   it must pass.
+   `./gradlew compileDebugAndroidTestKotlin`; it must pass. Don't run instrumented tests
+   (`ciGroupDebugAndroidTest`, `pixel6Api34DebugAndroidTest` or any other `*AndroidTest` task): this
+   job has no emulator, and the PR's `android-test` check runs them. Say in the PR body that they were
+   compiled, not run.
 4. **Deliver.** Commit, push the branch once, and open a PR against main with
    `gh pr create --label agent`. The body has, in order:
    - `Fixes #<ISSUE>`;

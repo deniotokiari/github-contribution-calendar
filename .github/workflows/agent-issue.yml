@@ -146,13 +146,14 @@ jobs:
           # Claude App token, and the code it runs could read it.
           persist-credentials: false
 
-      # Same environment as ci.yml so Claude can run Gradle.
+      # Same environment as ci.yml so Claude can run Gradle. No emulator: the agent compiles the
+      # instrumented tests but doesn't run them (an emulator run outlasts the job's budget); the PR's
+      # android-test check runs them, and agent-pr-fix.yml handles a failure.
       - name: Set up Android build environment
         if: steps.gate.outputs.go == 'true'
         uses: ./.github/actions/setup-android-env
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
-          emulator: "true"
 
       - name: Fix with Claude
         id: claude
