@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import pl.deniotokiari.githubcontributioncalendar.core.Result
 import pl.deniotokiari.githubcontributioncalendar.core.catchingData
@@ -105,12 +106,16 @@ class GitHubLocalDataSource(
         }
 
     fun contributions(userName: UserName): Flow<Result<Contributions, DataError>> =
-        dataStore.data.map {
-            catchingData {
-                Contributions.fromLocalModel(it[stringPreferencesKey(userName.value)])
-                    ?: throw Exception("No contributions for ${userName.value}")
+        // All users share one DataStore: only re-emit when this user's own entry changes.
+        dataStore.data
+            .map { it[stringPreferencesKey(userName.value)] }
+            .distinctUntilChanged()
+            .map { stored ->
+                catchingData {
+                    Contributions.fromLocalModel(stored)
+                        ?: throw Exception("No contributions for ${userName.value}")
+                }
             }
-        }
 
     suspend fun addContributions(
         userName: UserName,

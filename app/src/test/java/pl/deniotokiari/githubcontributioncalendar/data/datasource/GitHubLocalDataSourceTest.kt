@@ -6,9 +6,12 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -71,6 +74,27 @@ class GitHubLocalDataSourceTest {
 
             // Then
             assertEquals(Success(Contributions(listOf("#a", "#b"))), result)
+        }
+
+    @Test
+    fun `given another user write, when contributions, then the flow does not re-emit`() =
+        runTest {
+            // Given
+            every { dataStore.data } returns
+                flowOf(
+                    preferencesOf(octoKey to "#a"),
+                    preferencesOf(octoKey to "#a", monaKey to "#c"),
+                    preferencesOf(octoKey to "#b", monaKey to "#c"),
+                )
+
+            // When
+            val result = dataSource.contributions(UserName("octo")).toList()
+
+            // Then
+            assertEquals(
+                listOf(Success(Contributions(listOf("#a"))), Success(Contributions(listOf("#b")))),
+                result,
+            )
         }
 
     @Test
