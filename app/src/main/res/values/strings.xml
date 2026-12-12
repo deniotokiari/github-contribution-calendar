@@ -17,6 +17,7 @@
     <string name="widget_tap_to_set_up">Tap to set up</string>
     <string name="widget_error">Reduce widget size</string>
     <string name="username">Username</string>
+    <string name="enter_username_first">Enter a username first</string>
     <string name="add_widget_on_home_screen">You should add widget via home screen</string>
     <string name="blocks_description">Contribution blocks</string>
     <string name="widget_description">Your contribution calendar as a grid of colored blocks</string>
