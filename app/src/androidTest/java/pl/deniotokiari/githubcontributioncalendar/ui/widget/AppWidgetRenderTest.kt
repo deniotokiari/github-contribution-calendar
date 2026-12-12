@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -104,6 +105,33 @@ class AppWidgetRenderTest {
             }
         }
 
+    // All users share one DataStore: another user's write must not redraw this widget.
+    @Test
+    fun unrelatedDataStoreWriteDoesNotRerender() =
+        runBlocking {
+            seeder.widget(Fixtures.USER_WITH_DATA, TestWidgets.WITH_DATA, Contributions(Fixtures.COLORS))
+            val renders = Channel<RenderedWidget>(Channel.UNLIMITED)
+            val session = launch { renderWidgetSession(TestWidgets.WITH_DATA).collect { renders.send(it) } }
+
+            try {
+                val first = withTimeout(TIMEOUT_MS) { renders.receive() }
+                assertTrue(first.hasContentDescription(summary))
+
+                seeder.widget(
+                    Fixtures.USER_EMPTY,
+                    TestWidgets.EMPTY,
+                    Contributions(Fixtures.COLORS),
+                    configured = false,
+                    identity = false,
+                )
+                delay(SETTLE_MS)
+
+                assertTrue(renders.tryReceive().isFailure)
+            } finally {
+                session.cancel()
+            }
+        }
+
     @Test
     fun identityWithoutConfigShowsLoading() =
         runBlocking {
@@ -191,6 +219,7 @@ class AppWidgetRenderTest {
 
     private companion object {
         const val TIMEOUT_MS = 10_000L
+        const val SETTLE_MS = 2_000L
         val LIGHT_LEVELS = setOf(0xebedf0, 0x9be9a8, 0x40c463, 0x30a14e, 0x216e39)
         val DARK_LEVELS = setOf(0x161b22, 0x0e4429, 0x006d32, 0x26a641, 0x39d353)
     }
