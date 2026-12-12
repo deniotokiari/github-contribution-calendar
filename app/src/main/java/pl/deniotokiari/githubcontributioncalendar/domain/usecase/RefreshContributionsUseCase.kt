@@ -29,7 +29,8 @@ import pl.deniotokiari.githubcontributioncalendar.domain.model.toDomain
 /**
  * Refreshes contributions once per user (the repository stores them) and re-renders every widget of that user.
  * Params: the users to refresh, or null for every user that has a widget.
- * Returns the number of widgets updated with non-empty data.
+ * Returns the number of widgets updated with non-empty data, or the first failure when any user's refresh
+ * failed (the other users are still updated).
  */
 class RefreshContributionsUseCase(
     private val widgetRepository: WidgetRepository,
@@ -72,9 +73,10 @@ class RefreshContributionsUseCase(
                     )
                 }
 
-                // Nothing updated while something failed: report it so the worker can retry.
+                // Every user was attempted. If any failed, report the first failure so the worker retries
+                // (the refresh is idempotent); the users that succeeded are already updated.
                 val failure = firstFailure
-                if (count == 0 && failure != null) failure else Count(count).success()
+                failure ?: Count(count).success()
             }.mapFailure { it.toDomain() }
 
     private suspend fun refreshUser(
@@ -101,7 +103,7 @@ class RefreshContributionsUseCase(
             }
 
             val failure = firstFailure
-            if (updated == 0 && failure != null) failure else Success(updated)
+            failure ?: Success(updated)
         }
 
     private companion object {
