@@ -2,11 +2,14 @@ package pl.deniotokiari.githubcontributioncalendar.domain.usecase
 
 import pl.deniotokiari.githubcontributioncalendar.core.Failed
 import pl.deniotokiari.githubcontributioncalendar.core.Result
+import pl.deniotokiari.githubcontributioncalendar.core.Success
 import pl.deniotokiari.githubcontributioncalendar.core.UseCase
 import pl.deniotokiari.githubcontributioncalendar.core.flatMap
 import pl.deniotokiari.githubcontributioncalendar.core.fold
+import pl.deniotokiari.githubcontributioncalendar.core.mapFailure
 import pl.deniotokiari.githubcontributioncalendar.core.mapSuccess
 import pl.deniotokiari.githubcontributioncalendar.core.success
+import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
 import pl.deniotokiari.githubcontributioncalendar.data.repository.AppConfigurationRepository
 import pl.deniotokiari.githubcontributioncalendar.data.repository.ContributionsRepository
 import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetRepository
@@ -18,6 +21,7 @@ class SetUpWidgetUseCase(
     private val widgetRepository: WidgetRepository,
     private val contributionsRepository: ContributionsRepository,
     private val appConfigurationRepository: AppConfigurationRepository,
+    private val removeWidgetDataUseCase: RemoveWidgetDataUseCase,
 ) : UseCase<WidgetIdentifiers, Result<Unit, DomainError>> {
     override suspend fun invoke(params: WidgetIdentifiers): Result<Unit, DomainError> =
         widgetRepository
@@ -27,12 +31,26 @@ class SetUpWidgetUseCase(
                 // that the worker and the retry action can recover.
                 val configuration = widgetRepository.defaultConfiguration()
 
-                widgetRepository
-                    .setWidgetIdentity(
-                        glanceId = glanceId,
-                        userName = params.userName,
-                        widgetId = params.widgetId,
-                    ).flatMap {
+                // Reconfigured to another user: first drop the old user's configuration and, if no other
+                // widget uses that user, its cached contributions. Done before any write, so a failure
+                // changes nothing and a retry still sees the old user.
+                val previousUser = (widgetRepository.getUserName(glanceId) as? Success)?.value
+                val cleaned: Result<Unit, DomainError> =
+                    if (previousUser != null && previousUser != params.userName) {
+                        removeWidgetDataUseCase(WidgetIdentifiers(previousUser, params.widgetId))
+                    } else {
+                        Success(Unit)
+                    }
+
+                cleaned
+                    .mapFailure { DataError(it.throwable) }
+                    .flatMap {
+                        widgetRepository.setWidgetIdentity(
+                            glanceId = glanceId,
+                            userName = params.userName,
+                            widgetId = params.widgetId,
+                        )
+                    }.flatMap {
                         widgetRepository.addConfiguration(params.userName, params.widgetId, configuration)
                     }.mapSuccess { glanceId }
             }.flatMap { glanceId ->
