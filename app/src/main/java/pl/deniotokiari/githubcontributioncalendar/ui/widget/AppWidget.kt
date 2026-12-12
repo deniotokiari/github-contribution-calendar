@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.toArgb
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -63,6 +64,7 @@ import pl.deniotokiari.githubcontributioncalendar.ui.activity.MainActivity
 import pl.deniotokiari.githubcontributioncalendar.ui.theme.AppTextSize
 import pl.deniotokiari.githubcontributioncalendar.ui.theme.ContributionPalette
 import pl.deniotokiari.githubcontributioncalendar.ui.theme.DarkTokens
+import pl.deniotokiari.githubcontributioncalendar.ui.theme.LightContributionLevels
 import pl.deniotokiari.githubcontributioncalendar.ui.theme.LightTokens
 import kotlin.math.roundToInt
 
@@ -200,6 +202,7 @@ class AppWidget :
         widgetId: Int,
         config: WidgetConfiguration,
         colors: List<Int>,
+        activeDays: Int,
         bitmapRepository: BitmapRepository,
     ) {
         val blockSize = config.blockSize
@@ -247,7 +250,13 @@ class AppWidget :
 
         Image(
             provider = ImageProvider(bitmap),
-            contentDescription = glanceString(id = R.string.blocks_description),
+            contentDescription =
+                glanceString(
+                    id = R.string.widget_blocks_summary,
+                    userName,
+                    activeDays,
+                    colors.size,
+                ),
             modifier =
                 GlanceModifier
                     .fillMaxSize()
@@ -326,6 +335,8 @@ class AppWidget :
                 widgetId = widgetId,
                 config = config,
                 colors = ContributionPalette.forTheme(contributions.asIntColors(), context.isNightMode()),
+                // Level 0 is the first light level; the API colors are light-palette values.
+                activeDays = contributions.asIntColors().count { it != LightContributionLevels.first().toArgb() },
                 bitmapRepository = get(),
             )
         }
