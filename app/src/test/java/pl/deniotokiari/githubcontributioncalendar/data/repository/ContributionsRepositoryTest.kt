@@ -92,19 +92,19 @@ class ContributionsRepositoryTest {
         }
 
     @Test
-    fun `given caching fails, when updateContributions, then the fetched contributions are still returned`() =
+    fun `given caching fails, when updateContributions, then the write error is returned`() =
         runTest {
-            // Given: current behavior, the failed save is ignored.
+            // Given
+            val error = DataError(java.io.IOException("disk full"))
             every { remote.getDateRangesFor(Year(1), any()) } returns Success(ranges)
             coEvery { remote.getUserContributions(user, ranges) } returns Success(contributions)
-            coEvery { local.addContributions(user, contributions) } returns
-                Failed(DataError(java.io.IOException("disk full")))
+            coEvery { local.addContributions(user, contributions) } returns Failed(error)
 
             // When
             val result = repository.updateContributions(user, Year(1))
 
             // Then
-            assertEquals(Success(contributions), result)
+            assertEquals(Failed(error), result)
         }
 
     @Test

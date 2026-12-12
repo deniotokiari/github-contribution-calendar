@@ -52,6 +52,14 @@ class ModelsTest {
     }
 
     @Test
+    fun `given a malformed entry, when Contributions fromLocalModel, then it returns null`() {
+        // Then
+        assertNull(Contributions.fromLocalModel("#000000,notacolor"))
+        assertNull(Contributions.fromLocalModel("#000000,,#ffffff"))
+        assertNull(Contributions.fromLocalModel("#a"))
+    }
+
+    @Test
     fun `given hex colors, when asIntColors, then each is parsed by Color parseColor`() {
         // Given
         mockkStatic(Color::class)
