@@ -22,5 +22,7 @@
     <string name="blocks_description">Contribution blocks</string>
     <string name="widget_blocks_summary">Contribution calendar for %1$s: %2$d of %3$d days with contributions. Tap to open.</string>
     <string name="widget_description">Your contribution calendar as a grid of colored blocks</string>
+    <string name="open_widget_action">open widget settings</string>
+    <string name="loading">Loading</string>
     <string name="email_client_not_found">Failed to find email client</string>
 </resources>
