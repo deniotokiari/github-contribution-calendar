@@ -85,9 +85,9 @@ class GitHubLocalDataSourceTest {
             // Given
             every { dataStore.data } returns
                 flowOf(
-                    preferencesOf(octoKey to "#a"),
-                    preferencesOf(octoKey to "#a", monaKey to "#c"),
-                    preferencesOf(octoKey to "#b", monaKey to "#c"),
+                    preferencesOf(octoKey to "#aaaaaa"),
+                    preferencesOf(octoKey to "#aaaaaa", monaKey to "#cccccc"),
+                    preferencesOf(octoKey to "#bbbbbb", monaKey to "#cccccc"),
                 )
 
             // When
@@ -95,7 +95,7 @@ class GitHubLocalDataSourceTest {
 
             // Then
             assertEquals(
-                listOf(Success(Contributions(listOf("#a"))), Success(Contributions(listOf("#b")))),
+                listOf(Success(Contributions(listOf("#aaaaaa"))), Success(Contributions(listOf("#bbbbbb")))),
                 result,
             )
         }
