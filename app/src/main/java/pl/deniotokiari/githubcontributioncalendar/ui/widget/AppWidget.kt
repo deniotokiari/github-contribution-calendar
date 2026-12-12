@@ -4,6 +4,11 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.drawable.Icon
+import android.os.Build
+import android.widget.RemoteViews
+import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -23,6 +28,7 @@ import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.CircularProgressIndicator
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
@@ -193,6 +199,11 @@ class AppWidget :
         }
     }
 
+    /**
+     * The grid is one bitmap, so its colors are fixed when it's drawn, and nothing re-renders the
+     * widget when the system theme changes. On API 31+ both the light and the dark bitmap go to the
+     * host, which picks one by its own night mode. Older hosts get the palette of the current theme.
+     */
     @GlanceComposable
     @Composable
     private fun Content(
@@ -223,13 +234,16 @@ class AppWidget :
                     colorsSize = colors.size,
                 ).successOrNull()
                 ?.let { it.blocksCount > 0 } == true
-        val bitmap =
+        val context = LocalContext.current
+        val dayNight = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+        fun draw(dark: Boolean): Bitmap? =
             if (hasBlocks) {
                 bitmapRepository
                     .getBitmap(
                         width = width,
                         height = height,
-                        colors = colors,
+                        colors = ContributionPalette.forTheme(colors, dark),
                         blockSize = blockSize.value,
                         padding = padding.value,
                         opacity = config.opacity.value,
@@ -238,7 +252,11 @@ class AppWidget :
                 null
             }
 
-        if (bitmap == null) {
+        val night = context.isNightMode()
+        val bitmap = draw(dark = if (dayNight) false else night)
+        val darkBitmap = if (dayNight) draw(dark = true) else null
+
+        if (bitmap == null || (dayNight && darkBitmap == null)) {
             // Data is present (the caller checked), so a retry can't help: the widget is too small
             // or the bitmap can't be built.
             TooSmall()
@@ -246,29 +264,56 @@ class AppWidget :
             return
         }
 
-        Image(
-            provider = ImageProvider(bitmap),
-            contentDescription =
-                glanceString(
-                    id = R.string.widget_blocks_summary,
-                    userName,
-                    activeDays,
-                    colors.size,
-                ),
-            modifier =
-                GlanceModifier
-                    .fillMaxSize()
-                    .clickable(
-                        actionStartActivity<MainActivity>(
-                            parameters =
-                                actionParametersOf(
-                                    DESTINATION_USER_KEY to userName,
-                                    DESTINATION_WIDGET_ID_KEY to widgetId,
-                                ),
-                        ),
+        val description =
+            glanceString(
+                id = R.string.widget_blocks_summary,
+                userName,
+                activeDays,
+                colors.size,
+            )
+        val modifier =
+            GlanceModifier
+                .fillMaxSize()
+                .clickable(
+                    actionStartActivity<MainActivity>(
+                        parameters =
+                            actionParametersOf(
+                                DESTINATION_USER_KEY to userName,
+                                DESTINATION_WIDGET_ID_KEY to widgetId,
+                            ),
                     ),
-        )
+                )
+
+        if (darkBitmap != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            AndroidRemoteViews(
+                remoteViews = dayNightGrid(context, light = bitmap, dark = darkBitmap, description = description),
+                modifier = modifier,
+            )
+        } else {
+            Image(
+                provider = ImageProvider(bitmap),
+                contentDescription = description,
+                modifier = modifier,
+            )
+        }
     }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun dayNightGrid(
+        context: Context,
+        light: Bitmap,
+        dark: Bitmap,
+        description: String,
+    ): RemoteViews =
+        RemoteViews(context.packageName, R.layout.widget_grid).apply {
+            setIcon(
+                R.id.widget_grid_image,
+                "setImageIcon",
+                Icon.createWithBitmap(light),
+                Icon.createWithBitmap(dark),
+            )
+            setContentDescription(R.id.widget_grid_image, description)
+        }
 
     override suspend fun provideGlance(
         context: Context,
@@ -288,7 +333,7 @@ class AppWidget :
             } else if (widgetId == null) {
                 Loading()
             } else {
-                Configured(context = context, username = username, widgetId = widgetId)
+                Configured(username = username, widgetId = widgetId)
             }
         }
     }
@@ -296,7 +341,6 @@ class AppWidget :
     @GlanceComposable
     @Composable
     private fun Configured(
-        context: Context,
         username: String,
         widgetId: Int,
     ) {
@@ -332,7 +376,8 @@ class AppWidget :
                 userName = username,
                 widgetId = widgetId,
                 config = config,
-                colors = ContributionPalette.forTheme(contributions.asIntColors(), context.isNightMode()),
+                // Light-palette API colors; Content maps them per theme.
+                colors = contributions.asIntColors(),
                 activeDays = ContributionPalette.activeDays(contributions.asIntColors()),
                 bitmapRepository = get(),
             )
