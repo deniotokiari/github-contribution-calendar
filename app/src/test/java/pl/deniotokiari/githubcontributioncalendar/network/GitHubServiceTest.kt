@@ -23,12 +23,13 @@ import pl.deniotokiari.githubcontributioncalendar.data.datasource.AppConfigurati
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.GitHubRemoteDataSource
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
+import pl.deniotokiari.githubcontributioncalendar.data.model.DateRange
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.service.github.QueryUserContributionQuery
 import java.time.LocalDateTime
 
 class GitHubServiceTest {
-    private val range = LocalDateTime.of(2026, 1, 1, 0, 0) to LocalDateTime.of(2026, 12, 5, 0, 0)
+    private val range = DateRange(LocalDateTime.of(2026, 1, 1, 0, 0), LocalDateTime.of(2026, 12, 5, 0, 0))
 
     @Test
     fun `given a calendar with several weeks, when queried, then days are flattened into one color list`() =

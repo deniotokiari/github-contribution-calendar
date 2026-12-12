@@ -21,6 +21,7 @@ import pl.deniotokiari.githubcontributioncalendar.core.Failed
 import pl.deniotokiari.githubcontributioncalendar.core.Success
 import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
+import pl.deniotokiari.githubcontributioncalendar.data.model.UserContributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.testutil.givenEditsApplyTo
 import pl.deniotokiari.githubcontributioncalendar.testutil.givenStored
@@ -45,8 +46,8 @@ class GitHubLocalDataSourceTest {
             // Then
             assertEquals(
                 setOf(
-                    "octo" to Contributions(listOf("#aaaaaa", "#bbbbbb")),
-                    "mona" to Contributions(listOf("#cccccc")),
+                    UserContributions(UserName("octo"), Contributions(listOf("#aaaaaa", "#bbbbbb"))),
+                    UserContributions(UserName("mona"), Contributions(listOf("#cccccc"))),
                 ),
                 (result as Success).value.toSet(),
             )
@@ -62,7 +63,10 @@ class GitHubLocalDataSourceTest {
             val result = dataSource.allContributions().first()
 
             // Then
-            assertEquals(listOf("octo" to Contributions(listOf("#aaaaaa", "#bbbbbb"))), (result as Success).value)
+            assertEquals(
+                listOf(UserContributions(UserName("octo"), Contributions(listOf("#aaaaaa", "#bbbbbb")))),
+                (result as Success).value,
+            )
             verify(exactly = 1) { logger.error(any()) }
         }
 

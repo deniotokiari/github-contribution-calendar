@@ -13,6 +13,8 @@ import pl.deniotokiari.githubcontributioncalendar.core.mapSuccess
 import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
+import pl.deniotokiari.githubcontributioncalendar.data.model.DateRange
+import pl.deniotokiari.githubcontributioncalendar.data.model.UserContributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.Year
 import pl.deniotokiari.githubcontributioncalendar.network.GitHubService
@@ -27,11 +29,11 @@ interface GitHubRemoteDataSource {
     fun getDateRangesFor(
         years: Year,
         now: LocalDateTime = LocalDateTime.now(),
-    ): Result<List<Pair<LocalDateTime, LocalDateTime>>, DataError>
+    ): Result<List<DateRange>, DataError>
 
     suspend fun getUserContributions(
         userName: UserName,
-        dateRanges: List<Pair<LocalDateTime, LocalDateTime>>,
+        dateRanges: List<DateRange>,
     ): Result<Contributions, DataError>
 }
 
@@ -47,22 +49,22 @@ class ApolloGitHubRemoteDataSource(
     override fun getDateRangesFor(
         years: Year,
         now: LocalDateTime,
-    ): Result<List<Pair<LocalDateTime, LocalDateTime>>, DataError> =
+    ): Result<List<DateRange>, DataError> =
         catchingData {
             val lastFrom = now.minusDays(DAYS_PER_RANGE - 1).with(LocalTime.MIN)
 
-            Array<Pair<LocalDateTime, LocalDateTime>>(years.value) {
+            Array<DateRange>(years.value) {
                 val age = (years.value - it - 1).toLong()
                 val from = lastFrom.minusDays(DAYS_PER_RANGE * age)
                 val to = if (age == 0L) now else from.plusDays(DAYS_PER_RANGE).minusNanos(1)
 
-                Pair(from, to)
+                DateRange(from, to)
             }
         }.mapSuccess { it.toList() }
 
     override suspend fun getUserContributions(
         userName: UserName,
-        dateRanges: List<Pair<LocalDateTime, LocalDateTime>>,
+        dateRanges: List<DateRange>,
     ): Result<Contributions, DataError> =
         catchingData {
             // On a fresh install the first fetch may not have landed yet. Never send an unauthenticated request.
@@ -87,15 +89,17 @@ class GitHubLocalDataSource(
     private val dataStore: DataStore<Preferences>,
     private val logger: Logger,
 ) {
-    fun allContributions(): Flow<Result<List<Pair<String, Contributions>>, DataError>> =
+    fun allContributions(): Flow<Result<List<UserContributions>, DataError>> =
         dataStore.data.map { prefs ->
             catchingData {
                 // Parse entry by entry: one malformed entry must not hide the valid ones.
                 prefs.asMap().mapNotNull { (key, item) ->
                     try {
-                        key.name to (
-                            Contributions.fromLocalModel(item as? String)
-                                ?: throw Exception("Invalid contributions, key: ${key.name}")
+                        UserContributions(
+                            userName = UserName(key.name),
+                            contributions =
+                                Contributions.fromLocalModel(item as? String)
+                                    ?: throw Exception("Invalid contributions, key: ${key.name}"),
                         )
                     } catch (e: Exception) {
                         logger.error(e)

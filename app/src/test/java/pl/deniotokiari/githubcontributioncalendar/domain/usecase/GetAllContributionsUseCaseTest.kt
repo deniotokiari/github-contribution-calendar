@@ -12,6 +12,7 @@ import pl.deniotokiari.githubcontributioncalendar.core.Failed
 import pl.deniotokiari.githubcontributioncalendar.core.Success
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
+import pl.deniotokiari.githubcontributioncalendar.data.model.UserContributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.repository.ContributionsRepository
 
@@ -30,13 +31,13 @@ class GetAllContributionsUseCaseTest {
         runTest {
             // Given
             every { repository.allContributions() } returns
-                flowOf(Success(listOf("octo" to octoColors, "mona" to monaColors)))
+                flowOf(Success(listOf(UserContributions(octo, octoColors), UserContributions(mona, monaColors))))
 
             // When
             val result = useCase(Unit).first()
 
             // Then
-            assertEquals(Success(listOf(octo to octoColors, mona to monaColors)), result)
+            assertEquals(Success(listOf(UserContributions(octo, octoColors), UserContributions(mona, monaColors))), result)
         }
 
     @Test

@@ -16,7 +16,7 @@ import pl.deniotokiari.githubcontributioncalendar.core.successOrNull
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
-import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
+import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetUser
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetAllContributionsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetAllWidgetsConfigurationsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.ReconcileWidgetsUseCase
@@ -62,7 +62,7 @@ class HomeViewModel(
                 // null: configurations could not be read, so keep whatever is on screen.
                 configurationsResult.fold(
                     success = { items ->
-                        items.associate { (userName, widgetId, config) -> (widgetId to userName) to config }
+                        items.associate { (userName, widgetId, config) -> WidgetUser(widgetId, userName) to config }
                     },
                     failed = { error ->
                         logger.error(error.throwable)
@@ -116,7 +116,7 @@ class HomeViewModel(
         data object Empty : UiState
 
         data class Content(
-            val configurations: Map<Pair<WidgetId, UserName>, WidgetConfiguration>,
+            val configurations: Map<WidgetUser, WidgetConfiguration>,
             val contributions: Map<UserName, Contributions>,
             val refreshing: Boolean,
         ) : UiState
