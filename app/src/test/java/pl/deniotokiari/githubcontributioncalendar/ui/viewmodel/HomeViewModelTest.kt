@@ -24,6 +24,7 @@ import pl.deniotokiari.githubcontributioncalendar.core.Success
 import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.StoredWidgetConfiguration
+import pl.deniotokiari.githubcontributioncalendar.data.model.UserContributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
@@ -60,7 +61,7 @@ class HomeViewModelTest {
         every { getAllWidgetsConfigurationsUseCase(Unit) } returns flowOf(Success(items.toList()))
     }
 
-    private fun givenContributions(vararg items: Pair<UserName, Contributions>) {
+    private fun givenContributions(vararg items: UserContributions) {
         every { getAllContributionsUseCase(Unit) } returns flowOf(Success(items.toList()))
     }
 
@@ -98,7 +99,10 @@ class HomeViewModelTest {
                 StoredWidgetConfiguration(octo, WidgetId(12), config),
                 StoredWidgetConfiguration(mona, WidgetId(7), config),
             )
-            givenContributions(octo to octoColors, mona to Contributions(listOf("#c")))
+            givenContributions(
+                UserContributions(octo, octoColors),
+                UserContributions(mona, Contributions(listOf("#c"))),
+            )
 
             // When
             val viewModel = createViewModel()
@@ -124,7 +128,7 @@ class HomeViewModelTest {
                 StoredWidgetConfiguration(octo, WidgetId(12), config),
                 StoredWidgetConfiguration(mona, WidgetId(7), config),
             )
-            givenContributions(octo to octoColors)
+            givenContributions(UserContributions(octo, octoColors))
 
             // When
             val viewModel = createViewModel()
@@ -158,7 +162,7 @@ class HomeViewModelTest {
         runTest(mainDispatcherRule.dispatcher) {
             // Given
             givenConfigurations()
-            givenContributions(octo to octoColors)
+            givenContributions(UserContributions(octo, octoColors))
 
             // When
             val viewModel = createViewModel()
@@ -213,8 +217,8 @@ class HomeViewModelTest {
             // Given
             givenConfigurations(StoredWidgetConfiguration(octo, WidgetId(12), config))
             val contributions =
-                MutableStateFlow<Result<List<Pair<UserName, Contributions>>, DomainError>>(
-                    Success(listOf(octo to octoColors)),
+                MutableStateFlow<Result<List<UserContributions>, DomainError>>(
+                    Success(listOf(UserContributions(octo, octoColors))),
                 )
             every { getAllContributionsUseCase(Unit) } returns contributions
             val viewModel = createViewModel()
@@ -257,7 +261,7 @@ class HomeViewModelTest {
                     Success(listOf(StoredWidgetConfiguration(octo, WidgetId(12), config))),
                 )
             every { getAllWidgetsConfigurationsUseCase(Unit) } returns configurations
-            givenContributions(octo to octoColors)
+            givenContributions(UserContributions(octo, octoColors))
             val viewModel = createViewModel()
             advanceUntilIdle()
             val before = viewModel.uiState.value
@@ -277,7 +281,7 @@ class HomeViewModelTest {
         runTest(mainDispatcherRule.dispatcher) {
             // Given
             givenConfigurations(StoredWidgetConfiguration(octo, WidgetId(12), config))
-            givenContributions(octo to octoColors)
+            givenContributions(UserContributions(octo, octoColors))
             val viewModel = createViewModel()
             advanceUntilIdle()
             var refreshingDuringUpdate = false
@@ -301,7 +305,7 @@ class HomeViewModelTest {
         runTest(mainDispatcherRule.dispatcher) {
             // Given
             givenConfigurations(StoredWidgetConfiguration(octo, WidgetId(12), config))
-            givenContributions(octo to octoColors)
+            givenContributions(UserContributions(octo, octoColors))
             coEvery { refreshContributionsUseCase(null) } coAnswers {
                 kotlinx.coroutines.delay(1_000)
                 Success(Count(1))
@@ -324,7 +328,7 @@ class HomeViewModelTest {
         runTest(mainDispatcherRule.dispatcher) {
             // Given
             givenConfigurations(StoredWidgetConfiguration(octo, WidgetId(12), config))
-            givenContributions(octo to octoColors)
+            givenContributions(UserContributions(octo, octoColors))
             coEvery { refreshContributionsUseCase(null) } returns Failed(DomainError(failure))
             val viewModel = createViewModel()
             advanceUntilIdle()

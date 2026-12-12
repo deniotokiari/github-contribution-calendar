@@ -6,6 +6,7 @@ import pl.deniotokiari.githubcontributioncalendar.core.Success
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.GitHubRemoteDataSource
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
+import pl.deniotokiari.githubcontributioncalendar.data.model.DateRange
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.Year
 import java.time.LocalDateTime
@@ -14,11 +15,11 @@ class FakeGitHubRemoteDataSource : GitHubRemoteDataSource {
     override fun getDateRangesFor(
         years: Year,
         now: LocalDateTime,
-    ): Result<List<Pair<LocalDateTime, LocalDateTime>>, DataError> = Success(listOf(now.minusDays(365) to now))
+    ): Result<List<DateRange>, DataError> = Success(listOf(DateRange(now.minusDays(365), now)))
 
     override suspend fun getUserContributions(
         userName: UserName,
-        dateRanges: List<Pair<LocalDateTime, LocalDateTime>>,
+        dateRanges: List<DateRange>,
     ): Result<Contributions, DataError> =
         when (userName.value) {
             Fixtures.USER_WITH_DATA -> Success(Contributions(Fixtures.COLORS))

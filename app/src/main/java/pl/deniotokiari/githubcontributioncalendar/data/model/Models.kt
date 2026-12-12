@@ -1,6 +1,7 @@
 package pl.deniotokiari.githubcontributioncalendar.data.model
 
 import android.graphics.Color
+import java.time.LocalDateTime
 
 @JvmInline
 value class DataError(
@@ -46,6 +47,21 @@ value class Contributions(
         }
     }
 }
+
+data class DateRange(
+    val from: LocalDateTime,
+    val to: LocalDateTime,
+)
+
+data class UserContributions(
+    val userName: UserName,
+    val contributions: Contributions,
+)
+
+data class WidgetUser(
+    val widgetId: WidgetId,
+    val userName: UserName,
+)
 
 @JvmInline
 value class Padding(
