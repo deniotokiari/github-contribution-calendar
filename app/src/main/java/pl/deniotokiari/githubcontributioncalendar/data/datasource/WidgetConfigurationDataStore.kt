@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import pl.deniotokiari.githubcontributioncalendar.core.Result
 import pl.deniotokiari.githubcontributioncalendar.core.catchingData
@@ -52,12 +53,15 @@ class WidgetConfigurationDataStore(
         userName: UserName,
         widgetId: WidgetId,
     ): Flow<Result<WidgetConfiguration, DataError>> =
-        dataStore.data.map {
-            catchingData {
-                WidgetConfiguration.fromLocalModel(it[configurationKey(userName, widgetId)])
-                    ?: throw Exception("No valid configuration for ${userName.value}:${widgetId.value}")
+        dataStore.data
+            .map { it[configurationKey(userName, widgetId)] }
+            .distinctUntilChanged()
+            .map { stored ->
+                catchingData {
+                    WidgetConfiguration.fromLocalModel(stored)
+                        ?: throw Exception("No valid configuration for ${userName.value}:${widgetId.value}")
+                }
             }
-        }
 
     suspend fun addConfiguration(
         userName: UserName,

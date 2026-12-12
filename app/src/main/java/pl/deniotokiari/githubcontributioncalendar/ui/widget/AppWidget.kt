@@ -253,8 +253,14 @@ class AppWidget :
             }
 
         val night = context.isNightMode()
-        val bitmap = draw(dark = if (dayNight) false else night)
-        val darkBitmap = if (dayNight) draw(dark = true) else null
+        val bitmap =
+            remember(hasBlocks, width, height, colors, blockSize, padding, config.opacity, night, dayNight) {
+                draw(dark = if (dayNight) false else night)
+            }
+        val darkBitmap =
+            remember(hasBlocks, width, height, colors, blockSize, padding, config.opacity, dayNight) {
+                if (dayNight) draw(dark = true) else null
+            }
 
         if (bitmap == null || (dayNight && darkBitmap == null)) {
             // Data is present (the caller checked), so a retry can't help: the widget is too small
@@ -363,6 +369,7 @@ class AppWidget :
         val loadedContributions by contributionsFlow.collectAsState(initial = null)
         val config = loadedConfig?.value
         val contributions = loadedContributions?.value
+        val colors = remember(contributions) { contributions?.asIntColors().orEmpty() }
 
         if (loadedContributions == null || config == null) {
             Loading()
@@ -377,8 +384,8 @@ class AppWidget :
                 widgetId = widgetId,
                 config = config,
                 // Light-palette API colors; Content maps them per theme.
-                colors = contributions.asIntColors(),
-                activeDays = ContributionPalette.activeDays(contributions.asIntColors()),
+                colors = colors,
+                activeDays = remember(colors) { ContributionPalette.activeDays(colors) },
                 bitmapRepository = get(),
             )
         }
