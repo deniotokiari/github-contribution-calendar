@@ -5,6 +5,7 @@
       "type": "string",
       "enum": [
         "pr",
+        "needs_info",
         "decline"
       ]
     },

@@ -89,6 +89,8 @@ jq -s . <(kissue 13 closed completed 2026-12-01T00:00:00Z "$BOT" "" $'<!-- weekl
         <(kissue 15 closed completed 2026-12-01T00:00:00Z "$BOT" "needs-human" $'<!-- weekly-review-id: z -->\n<!-- weekly-review-kind: held -->') > "$D/k5.json"
 check "rejected: not_planned or needs-human when closed" "false true true" "$(wr_known "$D/k5.json" | jq -r '[.[].rejected] | map(tostring) | join(" ")')"
 check "needs_human flag and held kind" "true held" "$(wr_known "$D/k5.json" | jq -r '.[2] | "\(.needs_human) \(.kind)"')"
+jq -s . <(kissue 16 closed completed 2026-12-01T00:00:00Z "$BOT" "weekly-review,needs-human" $'<!-- weekly-review-id: w -->\n<!-- weekly-review-kind: bundle -->') > "$D/k5b.json"
+check "bundle closed as completed with needs-human: not rejected" false "$(wr_known "$D/k5b.json" | jq -r '.[0].rejected')"
 
 # known item <id> <open> <rejected> <closed_at> [finding_id...]
 kitem() {

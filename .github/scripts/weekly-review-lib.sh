@@ -34,7 +34,9 @@ wr_rejected_issue() {
 # Known weekly-review issues, from <issues.json> (open and closed issues {number, state, state_reason,
 # closed_at, author, labels: [{name}], body, title}). Only issues authored by github-actions[bot] with a
 # weekly-review-id marker count. Prints [{number, id, title, kind, finding_ids, open, rejected,
-# closed_at, needs_human}]. rejected = closed as not_planned, or closed while labeled needs-human.
+# closed_at, needs_human}]. rejected = closed as not_planned, or a held item closed while still
+# labeled needs-human (the owner never queued it). A bundle closed with needs-human was done, not
+# rejected: hand-offs used to copy the label onto the bundle from its PR.
 wr_known() {
   jq -c '
     [.[] | select(.author == "github-actions[bot]")
@@ -47,7 +49,7 @@ wr_known() {
       | {number, id: $idm.id, title, kind: ($km.k // "bundle"),
          finding_ids: [$b | scan("<!-- weekly-review-finding: ([a-z0-9-]+) -->") | .[0]],
          open: (.state == "open"),
-         rejected: ($closed and (.state_reason == "not_planned" or $nh)),
+         rejected: ($closed and (.state_reason == "not_planned" or ($nh and ($km.k // "bundle") == "held"))),
          closed_at, needs_human: $nh}]' "$1"
 }
 

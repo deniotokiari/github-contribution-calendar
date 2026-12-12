@@ -101,3 +101,10 @@ marker_comment() {
 looks_flaky() {
   grep -qiE 'Could not (resolve|download|GET|HEAD)|Connection (reset|refused|timed out)|Read timed out|ETIMEDOUT|ECONNRESET|50[234] (Bad Gateway|Service Unavailable|Gateway Time)|lost communication with the server|runner has received a shutdown signal|Unable to (download|resolve) action|Unable to start Android emulator for|Emulator process exited unexpectedly|Unable to find device serial for|Gradle was not able to complete device setup for|error: device offline'
 }
+
+# Does an android-test log (stdin) show a UI test that timed out or an instrumentation run that died,
+# rather than a failed assertion? The judge re-runs android-test once for these when it is the only
+# failed job: on the shared CI emulator they are usually timing, not the code. Exit status 0 = flaky.
+looks_ui_flaky() {
+  grep -qE 'ComposeTimeoutException|IdlingResourceTimeoutException|AppNotIdleException|Test run failed to complete|Instrumentation run failed due to'
+}

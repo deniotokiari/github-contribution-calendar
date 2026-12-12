@@ -6,7 +6,9 @@
 #   threads, and stop. The PR is already handed off; never push, never hand off again.
 # - Fix round / owner review / manual: reply "Fixed in <sha>" (only when something was pushed) or
 #   "Not changed"; then wait for CI on the push, re-run only the review when the agent only
-#   replied "Not changed", or hand off (needs-human, owner assigned, a comment).
+#   replied "Not changed", or hand off (needs-human on the PR only, owner assigned, a comment).
+#   A push is progress even when the agent asks for a human: CI, the review and the judge decide
+#   on it, and the agent's note goes in a comment.
 #
 #   pr-fix-finish.sh
 #
@@ -36,11 +38,8 @@ hand_off() {
   pr_info=$(gh api "repos/$REPO/pulls/$PR" --jq '[.head.ref // "", (.body // "")] | @json') || pr_info='["",""]'
   ref=$(jq -r '.[0]' <<<"$pr_info" 2>/dev/null) || ref=""
   body=$(jq -r '.[1]' <<<"$pr_info" 2>/dev/null) || body=""
+  # Only the PR: its "Fixes #n" issue would count the same item twice.
   act gh api "repos/$REPO/issues/$PR/labels" -f 'labels[]=needs-human' >/dev/null
-  while IFS= read -r issue; do
-    [ -n "$issue" ] || continue
-    act gh api "repos/$REPO/issues/$issue/labels" -f 'labels[]=needs-human' >/dev/null || true
-  done < <(linked_issues "$body")
   for issue in $({ linked_issues "$body"; branch_issue "$ref"; } | sort -u); do
     remove_label "$issue" in-progress
   done
@@ -108,12 +107,26 @@ if [ "$valid" = true ]; then
   not_changed=$(jq '[.replies[] | select(.kind == "not_changed")] | length' <<<"$out")
 fi
 
+# Commits the agent made on the runner that never reached the branch (a failed or skipped push).
+# START is the PR head the agent started from; the workspace is the PR branch checkout.
+unpushed=0
+if [ "$pushed" != true ]; then
+  unpushed=$(git -C "${GITHUB_WORKSPACE:-.}" rev-list --count "$START..HEAD" 2>/dev/null) || unpushed=0
+fi
+lost=""
+[ "$unpushed" -gt 0 ] && lost=" The agent made $unpushed commit(s) on the runner that never reached the branch (the push failed or was skipped): see the run's transcript."
+
 if [ "$CLAUDE_OUTCOME" != success ] || [ "$valid" != true ]; then
-  hand_off "the fix agent failed or returned no result (outcome: $CLAUDE_OUTCOME)."
-elif [ "$(jq -r .needs_human <<<"$out")" = true ]; then
-  hand_off "$(jq -r .reason <<<"$out")"
+  hand_off "the fix agent failed or returned no result (outcome: $CLAUDE_OUTCOME).$lost"
 elif [ "$pushed" = true ]; then
+  if [ "$(jq -r .needs_human <<<"$out")" = true ]; then
+    comment "$(printf '**Fix agent pushed %s** and left a note; the loop goes on (CI, the review and the judge run on the push):\n\n%s\n\n[Run](%s)' "${now:0:7}" "$(jq -r .reason <<<"$out")" "$RUN_LINK")"
+  fi
   echo "Pushed ${now:0:7}: CI, the review and the judge run on it."
+elif [ "$(jq -r .needs_human <<<"$out")" = true ]; then
+  hand_off "$(jq -r .reason <<<"$out")$lost"
+elif [ "$unpushed" -gt 0 ]; then
+  hand_off "nothing reached the branch.$lost Agent's note: $(jq -r .reason <<<"$out")"
 elif [ "$not_changed" -gt 0 ]; then
   # Nothing to rebuild: re-run only the review so it can weigh the replies. The re-run's
   # completion fires workflow_run again, so the judge follows by itself.

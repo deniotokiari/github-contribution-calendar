@@ -73,6 +73,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: .github/scripts/tests/test-agent-judge.sh
 
+      - name: Judge sweep tests
+        if: ${{ !cancelled() }}
+        run: .github/scripts/tests/test-agent-judge-sweep.sh
+
+      # The fix agent's hand-off decisions run against fixtures too.
+      - name: Fix agent finish tests
+        if: ${{ !cancelled() }}
+        run: .github/scripts/tests/test-pr-fix-finish.sh
+
       # ci.yml's `changes` job runs main's copy, so a rule change is tested here before it applies.
       - name: CI change classifier tests
         if: ${{ !cancelled() }}

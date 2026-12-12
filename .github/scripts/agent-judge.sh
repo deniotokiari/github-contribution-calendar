@@ -14,6 +14,9 @@
 #   MERGE_CAP          max auto-merges per 24 h (default 20)
 #   RUN_LINK           link to this judge run, shown in the state comment
 #   JUDGE_PRINT_ONLY   "true": print the decision and the commands, change nothing (local testing)
+#
+# Labels it sets: `needs-human` (the loop is stuck: only the PR gets it, never its issues),
+# `ready-to-merge` (clean but High risk: the owner's gate, not a failure), `fix-round-N`.
 # shellcheck disable=SC2016 # backticks in single quotes are Markdown, not command substitution
 set -euo pipefail
 
@@ -56,6 +59,10 @@ write_state() {
   body=$(printf '%s\n<!-- judge-state %s -->\n### Agent judge\n\n**Decision:** %s\n\n%s\n\n---\n<sub>Head %s · mode `%s`%s</sub>\n' \
     "$MARKER" "$state" "$action" "$text" "${head:0:7}" "$MODE" "${RUN_LINK:+ · [run]($RUN_LINK)}")
   log "decision: $action"
+  # `ready-to-merge` holds only while that is the decision: a new push or finding takes it away.
+  if [ "$action" != "ready to merge" ] && [ "$MODE" != comment ] && grep -qx ready-to-merge <<<"$labels"; then
+    remove_label "$pr" ready-to-merge
+  fi
   if [ "$PRINT_ONLY" = true ]; then printf '%s\n' "$body" >&2; return; fi
   id=$(jq -r '.id // empty' <<<"$STATE_COMMENT")
   if [ -n "$id" ]; then
@@ -66,18 +73,40 @@ write_state() {
 }
 
 # ---------------------------------------------------------------- hand-off
+# The loop is stuck and the owner must act. Only the PR is labeled: its "Fixes #n" issue would only
+# count the same item twice (and a weekly-review bundle closed while labeled reads as rejected).
 hand_off() {
   local reason=$1
   if [ "$MODE" = comment ]; then write_state "would hand off" "$reason"; return; fi
   act gh api "repos/$REPO/issues/$pr/labels" -f 'labels[]=needs-human' >/dev/null
   act gh api "repos/$REPO/issues/$pr/assignees" -f "assignees[]=$OWNER" >/dev/null
-  for issue in $(linked_issues "$pr_body"); do
-    act gh api "repos/$REPO/issues/$issue/labels" -f 'labels[]=needs-human' >/dev/null || true
-  done
   for issue in $({ linked_issues "$pr_body"; branch_issue "$branch"; } | sort -u); do
     remove_label "$issue" in-progress
   done
   write_state "handed off" "@$OWNER $reason"
+}
+
+# Clean but High risk: the owner's review is the gate, not a failure, so `ready-to-merge` instead of
+# `needs-human`. On a bot's PR the owner's Approve on this head lets the judge merge it; the owner's
+# own PR (GitHub doesn't let you approve your own) the owner merges.
+ready() {
+  local how
+  if [ "$author" = "$OWNER" ]; then
+    how="Your PR: merge it when you're happy with it."
+  elif [ "$touches_workflows" = true ]; then
+    how="It changes \`.github/workflows/\`, which \`MERGE_TOKEN\` can't merge: review and merge it yourself."
+  else
+    how="Review it and **Approve**: the judge then merges this head. Or merge it yourself."
+  fi
+  if [ "$MODE" = comment ]; then write_state "would mark ready to merge" "$how"$'\n\n'"$1"; return; fi
+  act gh api "repos/$REPO/issues/$pr/labels" -f 'labels[]=ready-to-merge' >/dev/null
+  if [ "$author" != "$OWNER" ]; then
+    act gh api "repos/$REPO/issues/$pr/assignees" -f "assignees[]=$OWNER" >/dev/null
+  fi
+  for issue in $({ linked_issues "$pr_body"; branch_issue "$branch"; } | sort -u); do
+    remove_label "$issue" in-progress
+  done
+  write_state "ready to merge" "$how"$'\n\n'"$1"
 }
 
 # ---------------------------------------------------------------- token expiry
@@ -133,6 +162,9 @@ if [ "$owner_review" = "CHANGES_REQUESTED $head" ]; then
   log "owner requested changes on this commit; the fix agent handles it"
   exit 0
 fi
+# The owner approved this exact commit: a clean PR merges even when High risk (step 3).
+owner_approved=false
+[ "$owner_review" = "APPROVED $head" ] && owner_approved=true
 
 # ---------------------------------------------------------------- facts: CI
 # From the jobs of this head's CI run, not from check runs by name: the build and test jobs run PR
@@ -276,9 +308,10 @@ clean=false
 [ "$ci_ok" = true ] && [ "$open" -eq 0 ] && [ "$mergeable" = true ] && clean=true
 
 # ---------------------------------------------------------------- decision
-# 1. Things the fix agent can't do: hand off without spending a round.
-if [ "$dep_major" = true ]; then
-  hand_off "Dependabot major update: High risk by the rubric, needs your review."$'\n\n'"$facts"
+# 1. Things the fix agent can't do: hand off without spending a round. (A clean Dependabot major
+# goes to step 4 like any clean High-risk PR.)
+if [ "$dep_major" = true ] && [ "$clean" != true ]; then
+  hand_off "Dependabot major update, not clean: High risk by the rubric, and the loop runs no fix rounds on Dependabot PRs."$'\n\n'"$facts"
   exit 0
 fi
 # A PR that changes workflows: the fix agent can't push there, so it runs in suggest mode instead
@@ -291,10 +324,17 @@ if [ "$clean" != true ] && [ "$touches_workflows" = true ]; then
   exit 0
 fi
 
-# 2. Flaky CI: one free re-run of the failed jobs before a fix round is spent.
+# 2. Flaky CI: one free re-run of the failed jobs before a fix round is spent. Infrastructure-looking
+# logs in any job, or a UI test that timed out when android-test is the only failed job.
 if [ "$ci_ok" != true ] && [ "$run_attempt" = 1 ]; then
   failed_log=$(gh run view "$run_id" -R "$REPO" --log-failed 2>/dev/null | tail -c 300000 || true)
+  flaky_why=""
   if looks_flaky <<<"$failed_log"; then
+    flaky_why="The failure looks like infrastructure (network, download, runner, emulator)"
+  elif [ "$build" = success ] && [ "$tests" = success ] && [ "$lint" = success ] && looks_ui_flaky <<<"$failed_log"; then
+    flaky_why="Only android-test failed, on a UI test timeout or a dead instrumentation run (usually the shared emulator, not the code)"
+  fi
+  if [ -n "$flaky_why" ]; then
     if [ "$MODE" = comment ]; then
       write_state "would re-run flaky CI" "$facts"
       exit 0
@@ -302,42 +342,13 @@ if [ "$ci_ok" != true ] && [ "$run_attempt" = 1 ]; then
     # The re-run's completion fires workflow_run again (attempt 2), which runs the judge: no need
     # to wait for it here or dispatch the judge by hand.
     act gh run rerun "$run_id" -R "$REPO" --failed
-    write_state "re-running flaky CI" "The failure looks like infrastructure (network, download, runner, emulator), so the failed jobs run once more before a fix round. The judge runs again when they finish."$'\n\n'"$facts"
+    write_state "re-running flaky CI" "$flaky_why, so the failed jobs run once more before a fix round. The judge runs again when they finish."$'\n\n'"$facts"
     exit 0
   fi
 fi
 
-# 3. Clean.
-if [ "$clean" = true ] && [ "$risk" != High ]; then
-  # The ruleset doesn't require up-to-date branches: test on current main before merging.
-  # Update with MERGE_TOKEN so the push starts CI (review and judge follow). Not a fix round.
-  if [ "$behind" -gt 0 ]; then
-    if [ "$MODE" = comment ]; then write_state "would update the branch" "$facts"; exit 0; fi
-    [ -n "$MERGE_TOKEN" ] || { hand_off "Clean but behind \`$base\`, and \`MERGE_TOKEN\` is not set."$'\n\n'"$facts"; exit 0; }
-    if ! out=$(GH_TOKEN="$MERGE_TOKEN" act gh api -X PUT "repos/$REPO/pulls/$pr/update-branch" -f expected_head_sha="$head" 2>&1); then
-      hand_off "Clean but behind \`$base\`, and updating the branch failed: \`$out\`"$'\n\n'"$facts"
-      exit 0
-    fi
-    write_state "updating branch" "Clean but behind \`$base\`: merged \`$base\` in. CI, the review and the judge run again."$'\n\n'"$facts"
-    exit 0
-  fi
-
-  # Global circuit breaker: a loop across PRs (fix PR → merge → new fix PR) isn't bounded by the
-  # per-PR round cap.
-  since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-24H +%Y-%m-%dT%H:%M:%SZ)
-  merged_count=0
-  for n in $(gh pr list -R "$REPO" --state merged --search "merged:>=$since" --json number --jq '.[].number'); do
-    ids=$(gh api "repos/$REPO/issues/$n/comments" \
-      --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$MARKER\")) and (.body | contains(\"\\\"action\\\":\\\"merged\\\"\"))) | .id")
-    if [ -n "$ids" ]; then
-      merged_count=$((merged_count + 1))
-    fi
-  done
-  if [ "$merged_count" -ge "$MERGE_CAP" ]; then
-    hand_off "Clean, but the loop already merged $merged_count PRs in the last 24 h (cap $MERGE_CAP). Merge it yourself, or wait and run \`gh workflow run agent-judge.yml -f pr=$pr\`."$'\n\n'"$facts"
-    exit 0
-  fi
-
+# Merge this head with MERGE_TOKEN and tidy up. $1: why, for the issue comments.
+merge_pr() {
   if [ "$MODE" != merge ]; then write_state "would merge" "$facts"; exit 0; fi
   [ -n "$MERGE_TOKEN" ] || { hand_off "Clean, but \`MERGE_TOKEN\` is not set."$'\n\n'"$facts"; exit 0; }
   # --match-head-commit: a push after this run's facts were read makes the merge fail.
@@ -356,15 +367,55 @@ if [ "$clean" = true ] && [ "$risk" != High ]; then
   done
   for issue in $(linked_issues "$pr_body"); do
     act gh api "repos/$REPO/issues/$issue/comments" \
-      -f body="Merged in #$pr by the agent loop: CI green, no open blocking findings, risk $risk.${RUN_LINK:+ [Judge run]($RUN_LINK)}" \
+      -f body="Merged in #$pr by the agent loop: $1.${RUN_LINK:+ [Judge run]($RUN_LINK)}" \
       >/dev/null || true
   done
   exit 0
+}
+
+# 3. Clean.
+if [ "$clean" = true ] && [ "$risk" != High ]; then
+  # The ruleset doesn't require up-to-date branches: test on current main before merging.
+  # Update with MERGE_TOKEN so the push starts CI (review and judge follow). Not a fix round.
+  if [ "$behind" -gt 0 ]; then
+    if [ "$MODE" = comment ]; then write_state "would update the branch" "$facts"; exit 0; fi
+    [ -n "$MERGE_TOKEN" ] || { hand_off "Clean but behind \`$base\`, and \`MERGE_TOKEN\` is not set."$'\n\n'"$facts"; exit 0; }
+    if ! out=$(GH_TOKEN="$MERGE_TOKEN" act gh api -X PUT "repos/$REPO/pulls/$pr/update-branch" -f expected_head_sha="$head" 2>&1); then
+      hand_off "Clean but behind \`$base\`, and updating the branch failed: \`$out\`"$'\n\n'"$facts"
+      exit 0
+    fi
+    write_state "updating branch" "Clean but behind \`$base\`: merged \`$base\` in. CI, the review and the judge run again."$'\n\n'"$facts"
+    exit 0
+  fi
+
+  # Global circuit breaker: a loop across PRs (fix PR → merge → new fix PR) isn't bounded by the
+  # per-PR round cap. At the cap the PR waits (no hand-off): agent-judge.yml's scheduled sweep
+  # decides again once older merges leave the 24 h window.
+  since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-24H +%Y-%m-%dT%H:%M:%SZ)
+  merged_count=0
+  for n in $(gh pr list -R "$REPO" --state merged --search "merged:>=$since" --json number --jq '.[].number'); do
+    ids=$(gh api "repos/$REPO/issues/$n/comments" \
+      --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$MARKER\")) and (.body | contains(\"\\\"action\\\":\\\"merged\\\"\"))) | .id")
+    if [ -n "$ids" ]; then
+      merged_count=$((merged_count + 1))
+    fi
+  done
+  if [ "$merged_count" -ge "$MERGE_CAP" ]; then
+    write_state "waiting: merge cap" "Clean, but the loop already merged $merged_count PRs in the last 24 h (cap $MERGE_CAP). The scheduled sweep decides again later; merge it yourself to skip the wait."$'\n\n'"$facts"
+    exit 0
+  fi
+
+  merge_pr "CI green, no open blocking findings, risk $risk"
 fi
 
-# 4. Clean but High risk: the owner decides.
+# 4. Clean but High risk: the owner's gate. Their Approve on this head merges it (no branch update:
+# the approval is for this commit, like the owner clicking Merge; no merge cap: a human decided).
+# MERGE_TOKEN can't merge workflow changes, so those stay with the owner.
 if [ "$clean" = true ]; then
-  hand_off "Clean, waiting for you: High risk."$'\n\n'"$facts"
+  if [ "$owner_approved" = true ] && [ "$touches_workflows" != true ]; then
+    merge_pr "CI green, no open blocking findings, risk $risk, approved by @$OWNER"
+  fi
+  ready "Clean, High risk."$'\n\n'"$facts"
   exit 0
 fi
 
