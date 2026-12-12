@@ -3,6 +3,11 @@ package pl.deniotokiari.githubcontributioncalendar.ui.screen
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -109,5 +114,32 @@ class AboutScreenTest {
         compose.onNodeWithContentDescription(str(R.string.back_button_description)).performClick()
         compose.waitForText(str(R.string.add_widget))
         compose.onNodeWithText(str(R.string.app_name)).assertIsDisplayed()
+    }
+
+    @Test
+    fun titleIsHeading() {
+        openAbout()
+        compose
+            .onNodeWithText(str(R.string.about))
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+    }
+
+    @Test
+    fun backButtonIsLabelledAndClickable() {
+        openAbout()
+        compose
+            .onNodeWithContentDescription(str(R.string.back_button_description))
+            .assertHasClickAction()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+    }
+
+    @Test
+    fun contactActionIsButton() {
+        openAbout()
+        compose.waitForText(str(R.string.contact_via_email))
+        compose
+            .onNodeWithText(str(R.string.contact_via_email))
+            .assertHasClickAction()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
     }
 }
