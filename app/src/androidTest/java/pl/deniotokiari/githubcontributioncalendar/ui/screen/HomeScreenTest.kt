@@ -1,8 +1,15 @@
 package pl.deniotokiari.githubcontributioncalendar.ui.screen
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -15,6 +22,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -170,5 +178,64 @@ class HomeScreenTest {
         assertUserScreenShown()
         Espresso.pressBack()
         assertBackOnHomeListingUser()
+    }
+
+    @Test
+    fun topBarTitleIsAHeading() {
+        launch()
+        compose.waitForText(str(R.string.app_name))
+        compose.onNodeWithText(str(R.string.app_name)).assert(isHeading())
+    }
+
+    @Test
+    fun topBarActionsAreLabeledAndAtLeast48dp() {
+        launch()
+        compose.waitForText(str(R.string.add_widget))
+        listOf(R.string.about_button_description, R.string.add_widget_button_description).forEach {
+            compose
+                .onNodeWithContentDescription(str(it))
+                .assertHasClickAction()
+                .assertTouchTargetIsAtLeast48dp()
+        }
+    }
+
+    @Test
+    fun emptyHomeAddWidgetButtonIsReadOnce() {
+        launch()
+        compose.waitForText(str(R.string.add_widget))
+        val button = compose.onNodeWithText(str(R.string.add_widget)).fetchSemanticsNode()
+        val descriptions = button.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }
+        assertEquals("the icon must not repeat the button text", emptyList<String>(), descriptions)
+    }
+
+    @Test
+    fun widgetItemIsAButtonThatAnnouncesItsActionAndUser() {
+        seedUserWithData()
+        launch()
+        waitForUserOnHome(Fixtures.USER_WITH_DATA)
+        compose
+            .onAllNodesWithText(Fixtures.USER_WITH_DATA)[0]
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(
+                SemanticsMatcher("click label is open_widget_action") {
+                    it.config.getOrElseNullable(SemanticsActions.OnClick) { null }?.label ==
+                        str(R.string.open_widget_action)
+                },
+            )
+    }
+
+    /** The touch target, which Material widens to 48dp around smaller visuals. */
+    private fun SemanticsNodeInteraction.assertTouchTargetIsAtLeast48dp(): SemanticsNodeInteraction {
+        val bounds = fetchSemanticsNode().touchBoundsInRoot
+        val density =
+            InstrumentationRegistry
+                .getInstrumentation()
+                .targetContext.resources.displayMetrics.density
+        val min = 48f * density - 1f
+        assertTrue(
+            "touch target ${bounds.width}x${bounds.height}px, needs 48dp ($min px)",
+            bounds.width >= min && bounds.height >= min,
+        )
+        return this
     }
 }
