@@ -21,11 +21,9 @@ import androidx.test.espresso.intent.Intents.intending
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasData
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasExtra
-import androidx.test.espresso.intent.matcher.IntentMatchers.isInternal
 import androidx.test.espresso.intent.rule.IntentsRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.hamcrest.CoreMatchers.allOf
-import org.hamcrest.CoreMatchers.not
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -51,7 +49,10 @@ class AboutScreenTest {
 
     @Before
     fun setUp() {
-        intending(not(isInternal())).respondWith(Instrumentation.ActivityResult(Activity.RESULT_OK, null))
+        // Stub only the support email intent. A catch-all such as not(isInternal()) also stubs
+        // androidx.test's EmptyActivity, which ActivityScenario.close() launches, and each test then
+        // waits out ActivityScenario's 45 s timeout.
+        intending(hasAction(Intent.ACTION_SENDTO)).respondWith(Instrumentation.ActivityResult(Activity.RESULT_OK, null))
     }
 
     @After
