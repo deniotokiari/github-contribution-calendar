@@ -77,7 +77,8 @@ class AppWidgetConfigurationActivity :
             return
         }
 
-        if (viewModel.isIgnoringBatteryOptimizations()) {
+        if (savedInstanceState != null || viewModel.isIgnoringBatteryOptimizations()) {
+            // Recreated (rotation, process death): the prompt was already shown, don't ask again.
             viewModel.trackIsIgnoringBatteryOptimizations()
 
             setContent { MainContent() }
