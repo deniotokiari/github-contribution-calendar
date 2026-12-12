@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.intent.Intents
 import androidx.test.espresso.intent.Intents.intending
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
 import androidx.test.espresso.intent.rule.IntentsRule
@@ -102,6 +103,38 @@ class AppWidgetConfigurationScreenTest {
         val ok = compose.onNodeWithText(str(android.R.string.ok)).getBoundsInRoot()
         val gap = (ok.top - field.bottom).value
         assertTrue("gap between field and buttons is ${gap}dp", gap >= 16f)
+    }
+
+    @Test
+    fun invalidWidgetIdFinishesWithoutBatteryPromptOrDialog() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val intent =
+            Intent(instrumentation.targetContext, AppWidgetConfigurationActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        // ActivityScenario waits for RESUMED, which an activity that finishes in onCreate never reaches.
+        val activity = instrumentation.startActivitySync(intent)
+
+        instrumentation.waitForIdleSync()
+
+        assertTrue(activity.isFinishing)
+        assertTrue(
+            Intents.getIntents().none { it.action == Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS },
+        )
+        compose.onNodeWithText(str(R.string.username)).assertDoesNotExist()
+    }
+
+    @Test
+    fun typedUsernameSurvivesRecreation() {
+        launch(TestWidgets.EMPTY)
+
+        compose.onNodeWithText(str(R.string.username)).performTextInput("typeduser")
+        compose.waitForText("typeduser")
+
+        scenario!!.recreate()
+
+        compose.waitForText(str(R.string.username))
+        compose.waitForText("typeduser")
     }
 
     @Test
