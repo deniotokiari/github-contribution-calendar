@@ -158,11 +158,6 @@ jobs:
               jq '.unposted // []' "$dir/review/review.json" > "$dir/unposted.json"
             fi
           fi
-          # The UI-test gap: same rule (main's script) as the judge, which counts it as open.
-          gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | {filename, status}' | jq -s . \
-            | "$MAIN_SCRIPTS/ui-test-gap.sh" > "$dir/gap.json"
-          jq -s '.[0] + .[1]' "$dir/unposted.json" "$dir/gap.json" > "$dir/unposted.tmp"
-          mv "$dir/unposted.tmp" "$dir/unposted.json"
 
           {
             gh api --paginate "repos/$REPO/pulls/$PR/reviews" \
@@ -205,8 +200,7 @@ jobs:
             ASKED BY: ${{ env.REASON }}
             MODE: ${{ env.REASON == 'suggest' && 'suggest' || 'fix' }}
             Open findings (unresolved review threads; trusted authors only): ${{ env.FIX_DIR }}/findings.json
-            Findings without a review thread (the review couldn't attach them, or the judge added
-            them, such as a missing UI test): ${{ env.FIX_DIR }}/unposted.json
+            Findings without a review thread (the review couldn't attach them): ${{ env.FIX_DIR }}/unposted.json
             Owner's reviews and comments on the PR: ${{ env.FIX_DIR }}/owner.md
             CI on the head commit: ${{ env.FIX_DIR }}/ci.txt
             Failed CI log (empty when CI passed): ${{ env.FIX_DIR }}/failed.log

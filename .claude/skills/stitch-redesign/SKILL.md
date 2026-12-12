@@ -21,5 +21,5 @@ description: Use when working on the in-app redesign mockups in Google Stitch (S
 ## Turning mockups into code
 
 Token values come from `DESIGN.md`, implemented in `ui/theme/`. Widget blocks keep the API's
-contribution colors, mapped light→dark in code for the dark theme. A UI behavior change needs an
-instrumented test (see the `ui-test` skill).
+contribution colors, mapped light→dark in code for the dark theme. Instrumented tests are optional
+(see the `ui-test` skill).

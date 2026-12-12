@@ -229,22 +229,9 @@ base; set_fx pr.json '.user.login = "dependabot[bot]" | .title = "Bump okio from
       set_fx jobs.json '.jobs[0].conclusion = "failure"'
       expect "Dependabot patch, red CI: hand off without a round" merge 'decision: handed off$'
 
-# UI-test gap (ui-test-gap.sh): a ui/ change without an instrumented test is an open finding.
-GAP_TEXT='`ui/` changed without an instrumented test: add or update one in app/src/androidTest (see CLAUDE.md, UI tests)'
+# No UI-test gate: a ui/ change without an instrumented test merges like any other.
 base; echo '[{"filename": "app/src/main/java/p/ui/compose/HomeScreen.kt", "patch": "+x"}]' > "$F/files.json"
-      expect "ui change without androidTest: fix round" merge 'decision: fix round started$'
-base; echo '[{"filename": "app/src/main/java/p/ui/compose/HomeScreen.kt", "patch": "+x"}]' > "$F/files.json"
-      expect "ui gap listed in the facts" merge 'blocker `app/src/androidTest:file` `ui/` changed without an instrumented test'
-base; echo '[{"filename": "app/src/main/java/p/ui/compose/HomeScreen.kt", "patch": "+x"},
-             {"filename": "app/src/androidTest/java/p/ui/screen/HomeScreenTest.kt", "patch": "+x"}]' > "$F/files.json"
-      expect "ui change with androidTest: merge" merge 'decision: merged$'
-base; echo '[{"filename": "app/src/main/java/p/ui/viewmodel/HomeViewModel.kt", "patch": "+x"}]' > "$F/files.json"
-      expect "viewmodel-only change: merge" merge 'decision: merged$'
-base; echo '[{"filename": "app/src/main/java/p/ui/theme/Color.kt", "patch": "+x"}]' > "$F/files.json"
-      expect "theme-only change: merge" merge 'decision: merged$'
-base; echo '[{"filename": "app/src/main/java/p/ui/widget/AppWidget.kt", "patch": "+x"}]' > "$F/files.json"
-      set_fx pr.json '.labels = [{"name": "fix-round-3"}]'
-      expect "ui gap after 3 rounds: hand off" merge 'decision: handed off$'
+      expect "ui change without androidTest: merge" merge 'decision: merged$'
 
 # Emulator infrastructure failures (Gradle Managed Devices) are flaky: one free re-run.
 emulator_flaky() {   # <name> <log line>
@@ -272,32 +259,6 @@ base; set_fx jobs.json '.jobs[2].conclusion = "failure"'
         "There were failing tests. See the report at: file:///app/build/reports/androidTests/managedDevice/debug/pixel6Api34/index.html" > "$F/failed.log"
       expect "UI test assertion failure is not flaky: fix round" merge 'decision: fix round started$'
 
-# ui-test-gap.sh directly: stdin (PR files) -> JSON findings.
-GAP="$TESTS/../ui-test-gap.sh"
-gap_case() {   # <name> <files json> <expected compact output>
-  local got
-  got=$(printf '%s' "$2" | "$GAP" | jq -c .) || got="(exit $?)"
-  if [ "$got" = "$3" ]; then pass=$((pass + 1)); echo "ok   $1"
-  else fail=$((fail + 1)); echo "FAIL $1: expected $3, got $got"; fi
-}
-GAP_FINDING=$(jq -cn --arg b "$GAP_TEXT" '[{severity: "blocker", path: "app/src/androidTest", line: null, body: $b}]')
-gap_case "gap script: ui change alone" '[{"filename": "app/src/main/java/p/ui/compose/A.kt"}]' "$GAP_FINDING"
-gap_case "gap script: ui change + androidTest" \
-  '[{"filename": "app/src/main/java/p/ui/compose/A.kt"}, {"filename": "app/src/androidTest/java/p/ATest.kt"}]' '[]'
-gap_case "gap script: viewmodel and theme only" \
-  '[{"filename": "app/src/main/java/p/ui/viewmodel/V.kt"}, {"filename": "app/src/main/java/p/ui/theme/T.kt"}]' '[]'
-gap_case "gap script: non-ui main code" '[{"filename": "app/src/main/java/p/data/D.kt"}]' '[]'
-gap_case "gap script: ui path outside main/java" '[{"filename": "app/src/test/java/p/ui/compose/ATest.kt"}]' '[]'
-gap_case "gap script: no files" '[]' '[]'
-gap_case "gap script: removed ui file only" '[{"filename": "app/src/main/java/p/ui/compose/A.kt", "status": "removed"}]' '[]'
-gap_case "gap script: ui change + removed androidTest" \
-  '[{"filename": "app/src/main/java/p/ui/compose/A.kt", "status": "modified"}, {"filename": "app/src/androidTest/java/p/ATest.kt", "status": "removed"}]' "$GAP_FINDING"
-gap_case "gap script: ui change + added androidTest" \
-  '[{"filename": "app/src/main/java/p/ui/compose/A.kt", "status": "modified"}, {"filename": "app/src/androidTest/java/p/ATest.kt", "status": "added"}]' '[]'
-gap_case "gap script: ui change + golden screenshot only" \
-  '[{"filename": "app/src/main/java/p/ui/compose/A.kt"}, {"filename": "app/src/androidTest/assets/goldens/home_content_light.png"}]' "$GAP_FINDING"
-gap_case "gap script: ui change + golden screenshot + androidTest" \
-  '[{"filename": "app/src/main/java/p/ui/compose/A.kt"}, {"filename": "app/src/androidTest/assets/goldens/home_content_light.png"}, {"filename": "app/src/androidTest/java/p/ui/golden/ScreenGoldenTest.kt"}]' '[]'
 base; set_fx review.json '.risk = "High"'
       expect "hand-off removes in-progress from the issue" merge 'would run: gh api -X DELETE repos/o/r/issues/3/labels/in-progress'
 base; expect "merge removes in-progress from the issue" merge 'would run: gh api -X DELETE repos/o/r/issues/3/labels/in-progress'

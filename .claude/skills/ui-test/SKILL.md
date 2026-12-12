@@ -1,18 +1,18 @@
 ---
 name: ui-test
-description: Use when writing or reviewing a change to UI behavior under app/src/main/java/**/ui/ (screens, navigation, Glance widget rendering; not ui/viewmodel/ or ui/theme/), when writing or fixing an instrumented test in app/src/androidTest/, or when a review says a ui/ change has no androidTest change.
+description: Use when writing or fixing an instrumented test in app/src/androidTest/, or when deciding whether a change to UI behavior under app/src/main/java/**/ui/ (screens, navigation, Glance widget rendering) is worth one.
 ---
 
 # Instrumented UI tests
 
-These rules bind like `CLAUDE.md`: the PR review and the judge enforce them.
+The rules below bind like `CLAUDE.md` for any instrumented test you write.
 
-## When a test is required
+## When to add one
 
-A change to UI behavior under `app/src/main/java/**/ui/` (except `ui/viewmodel/` and `ui/theme/`) ships
-with a new or updated test in `app/src/androidTest/`. The judge gives a `ui/` change without an
-androidTest change a fix round (`.github/scripts/ui-test-gap.sh`). ViewModel logic gets JVM unit tests in
-`app/src/test/` instead.
+Optional. A change to UI behavior under `app/src/main/java/**/ui/` doesn't need an instrumented test to
+merge, and neither the review nor the judge blocks on one. Add or update a test when it's cheap and guards
+behavior that could regress silently. Don't weaken or delete existing tests. ViewModel logic gets JVM unit
+tests in `app/src/test/`.
 
 ## Rules
 

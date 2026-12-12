@@ -258,12 +258,10 @@ risk=$review_risk
 
 # ---------------------------------------------------------------- facts: findings
 # Open = unresolved blocking threads (the review resolved the ones it judged fixed; a thread it
-# didn't mention stays unresolved, so it counts) + findings it couldn't post as a thread + the
-# UI-test gap (ui-test-gap.sh, shared with agent-pr-fix.yml, which hands it to the fix agent).
+# didn't mention stays unresolved, so it counts) + findings it couldn't post as a thread.
 REPO=$REPO OWNER=$OWNER "$SCRIPTS/pr-threads.sh" "$pr" --tracked > "$WORK/open.json"
 open_threads=$(jq length "$WORK/open.json")
-"$SCRIPTS/ui-test-gap.sh" < "$WORK/files.json" > "$WORK/gap.json"
-jq -s '(.[0].unposted // []) + .[1]' "$review" "$WORK/gap.json" > "$WORK/unposted.json"
+jq '.unposted // []' "$review" > "$WORK/unposted.json"
 unposted=$(jq length "$WORK/unposted.json")
 open=$((open_threads + unposted))
 

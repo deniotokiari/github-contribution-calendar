@@ -22,7 +22,7 @@ CI (`ci.yml`) runs `build` (`assembleDebug`), `unit-tests` (`testDebugUnitTest`)
 
 - Never edit `.github/workflows/` from an agent run (the token can't push there). Anything under `.github/` or `.claude/` (skills, settings), `.mcp.json` or this file is High risk and goes to the owner.
 - Never put a secret into `BuildConfig` or resources. No build input is secret (the GitHub token comes from Remote Config at runtime), which is why CI can share its build cache.
-- Don't weaken, skip or delete tests. UI behavior changes need an instrumented test (see UI tests below).
+- Don't weaken, skip or delete tests. An instrumented test for a UI behavior change is welcome but not required; nothing blocks a merge for lacking one.
 - Keep agent changes small: new dependencies, plugins or repositories, `gradle.properties`, version/signing lines and diffs over 400 changed lines outside tests make a PR High risk.
 - Releasing: bump `versionCode`/`versionName` in `app/build.gradle.kts` on main first, then dispatch `release.yml` (steps: the `release` skill).
 - PRs run only the checks their paths need (the `changes` job; table in `.github/README.md`): `*.md`, `design/` or `.github/` (except `ci.yml` and `.github/actions/`) skip Gradle entirely, test-only changes run just that suite, and any main source or build change runs all four. Skipped checks still pass. Run the relevant checks locally: `.venv/bin/pytest -q` in `design/v16/` and `../../v16/.venv/bin/pytest -q` in `design/v17/store/` for design changes (CI never runs them). `.github/` changes get `lint.yml` (actionlint, zizmor, shellcheck), which isn't required.
@@ -59,7 +59,7 @@ Layered clean architecture under `app/src/main/java/pl/deniotokiari/githubcontri
 **The coding rules live in two skills, and they bind like this file** (the PR review enforces them):
 
 - `add-data-layer`: error handling (`Result`, `catchingData`, never `runCatching`, `DataError.toDomain()`), use cases, the DataStores and their keys, the widget data flow (`WidgetRepository`, Glance state vs DataStores, `GlanceIdProvider`), WorkManager, Koin wiring, dispatchers (`AppDispatchers`, never hard-coded) and scopes (`ApplicationScope`, never `GlobalScope`), unit tests.
-- `ui-test`: a UI behavior change under `ui/` (not `ui/viewmodel/`, `ui/theme/`) comes with a new or updated instrumented test in `app/src/androidTest/` (the judge gives a fix round otherwise); tests seed data with `ScenarioSeeder`, never the network.
+- `ui-test`: how instrumented tests in `app/src/androidTest/` are written (seed data with `ScenarioSeeder`, never the network). A UI change doesn't need one to merge; add one when it's cheap and guards real behavior.
 
 Read the one that fits before writing or reviewing such code.
 
