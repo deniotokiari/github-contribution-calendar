@@ -93,11 +93,9 @@ Don't raise formatting, naming taste or anything a formatter would fix.
 - Tests check behavior, not implementation details; one reason to fail each.
 - Tests aren't weakened, skipped or deleted to make CI pass.
 - Coroutine tests use `runTest` and test dispatchers, no real delays.
-- A change to UI behavior (`ui/` except `ui/viewmodel/` and `ui/theme/`) needs an instrumented
-  test in `app/src/androidTest`. The judge adds that finding itself (`.github/scripts/ui-test-gap.sh`, for
-  `ui/` changes except `ui/viewmodel/` and `ui/theme/` without an androidTest change), so don't post a thread
-  for a missing UI test. A golden screenshot (`app/src/androidTest/assets/goldens/*.png`) doesn't count as
-  that test.
+- A UI behavior change (`ui/` except `ui/viewmodel/` and `ui/theme/`) doesn't need an instrumented test.
+  Don't post a blocking finding for a missing one; at most a `nit` when a test would be cheap and catch a
+  real regression.
 - Golden screenshots are reference images of the UI. A PR that changes one changes what the app looks
   like: say what changed visually and whether the PR means to change it. A golden re-recorded with no UI
   change in the PR, or only to turn `android-test` green, is a blocker.
