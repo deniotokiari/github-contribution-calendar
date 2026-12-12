@@ -26,7 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +67,7 @@ class AppWidgetConfigurationActivity :
 
         if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
             finish()
+            return
         }
 
         if (viewModel.isIgnoringBatteryOptimizations()) {
@@ -94,7 +95,7 @@ class AppWidgetConfigurationActivity :
                 shape = MaterialTheme.shapes.small,
                 shadowElevation = AppSizes.elevation,
             ) {
-                var username by remember { mutableStateOf("") }
+                var username by rememberSaveable { mutableStateOf("") }
 
                 // Reconfiguring a placed widget: show its current user instead of an empty input.
                 LaunchedEffect(Unit) {
@@ -125,7 +126,7 @@ class AppWidgetConfigurationActivity :
                                 .padding(top = AppSpacing.lg),
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        var okEnabled by remember { mutableStateOf(true) }
+                        var okEnabled by rememberSaveable { mutableStateOf(true) }
 
                         TextButton(onClick = {
                             setResult(
