@@ -4,21 +4,18 @@
 #
 #   weekly-review-collect.sh <out-dir>
 #
-# Env: REPO, GH_TOKEN, MAX_BUNDLES (non-negative integer: how many bundle issues may be open at once).
+# Env: REPO, GH_TOKEN.
 # Writes to <out-dir>: issues.json (weekly-review issues, open and closed, in wr_known's input shape),
-# known.json (wr_known, minus items closed more than 90 days ago), slots, last_sha (from the newest
+# known.json (wr_known, minus items closed more than 90 days ago), last_sha (from the newest
 # weekly-review-summary issue by github-actions[bot]; empty if none), changes.txt (git log since
 # last_sha, subjects only; empty if there is no last_sha or git doesn't know it), suggestions.json
 # (consider items from the "Claude review" comments of PRs merged since last_sha's commit, or the
-# last 7 days; up to HEAD's commit time; [] if none). Prints slots=N and suggestions=N.
+# last 7 days; up to HEAD's commit time; [] if none). Prints suggestions=N.
 # shellcheck disable=SC2016 # jq programs in single quotes
 set -euo pipefail
 
 out=${1:?usage: weekly-review-collect.sh <out-dir>}
-: "${REPO:?}" "${MAX_BUNDLES:?}"
-case $MAX_BUNDLES in
-  '' | *[!0-9]*) echo "MAX_BUNDLES must be a non-negative integer, got '$MAX_BUNDLES'" >&2; exit 1 ;;
-esac
+: "${REPO:?}"
 mkdir -p "$out"
 
 # shellcheck source=weekly-review-lib.sh
@@ -35,8 +32,6 @@ rm -f "$out/gh-issues.json"
 wr_known "$out/issues.json" > "$out/known-all.json"
 wr_known_recent "$out/known-all.json" "$now" > "$out/known.json"
 rm -f "$out/known-all.json"
-
-wr_review_slots "$MAX_BUNDLES" "$out/known.json" > "$out/slots"
 
 # Newest summary issue (open or closed) written by the workflow; anyone can label an issue.
 gh issue list -R "$REPO" --label weekly-review-summary --state all -L 30 --json number,author,body,createdAt \
@@ -78,5 +73,4 @@ jq -s '.' "$out/pr-comments.ndjson" > "$out/pr-comments.json"
 wr_consider_items "$out/pr-comments.json" 40 > "$out/suggestions.json"
 rm -f "$out/gh-prs.json" "$out/pr-comments.ndjson" "$out/pr-comments.json"
 
-echo "slots=$(cat "$out/slots")"
 echo "suggestions=$(jq length "$out/suggestions.json")"

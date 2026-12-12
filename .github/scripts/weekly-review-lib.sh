@@ -59,23 +59,21 @@ wr_known_recent() {
     | [.[] | select(.open or .closed_at == null or ($n - (.closed_at | fromdateiso8601)) <= 90 * 86400)]' "$1"
 }
 
-# Filter a triage result: <triage.json> <known.json (wr_known output)> <slots> <now_iso>. Drops bundles
-# and held_back items whose id or finding_ids match a known item that is open, or rejected within 90
-# days of now; then drops bundles and held_back items whose id or finding_ids overlap an earlier kept
-# item of the same triage (bundles first, reason "duplicate in this triage"); then cuts bundles to
-# <slots> and held_back to 3 (overflow reason "over cap"). Prints the triage JSON with bundles,
-# held_back and dropped [{id, title, reason}]. Order is kept.
+# Filter a triage result: <triage.json> <known.json (wr_known output)> <now_iso>. Drops bundles and
+# held_back items whose id or finding_ids match a known item that is open, or rejected within 90 days of
+# now; then drops bundles and held_back items whose id or finding_ids overlap an earlier kept item of
+# the same triage (bundles first, reason "duplicate in this triage"). There is no cap: every new item
+# is filed, and the drip limits how many bundles the agent works on at once. Prints the triage JSON
+# with bundles, held_back and dropped [{id, title, reason}]. Order is kept.
 wr_filter_triage() {
-  jq -c --slurpfile known "$2" --argjson slots0 "$3" --arg now "$4" '
+  jq -c --slurpfile known "$2" --arg now "$3" '
     ($now | fromdateiso8601) as $n
-    | ([$slots0, 0] | max) as $slots
     | [$known[0][]
         | select(.open or (.rejected and .closed_at != null and ($n - (.closed_at | fromdateiso8601)) <= 90 * 86400))
         | .id, .finding_ids[]] as $block
     | def ikeys: [.id] + (.finding_ids // []);
       def hit: ikeys | any(. as $i | $block | index($i) != null);
       def gone(r): {id, title, reason: r};
-      def cut($cap): {keep: .[:$cap], over: [.[$cap:][] | gone("over cap")]};
       (reduce ((.bundles | map(select(hit | not)) | map({k: "b", v: .}))
                + (.held_back | map(select(hit | not)) | map({k: "h", v: .})))[] as $x
          ({seen: [], b: [], h: [], dup: []};
@@ -83,19 +81,9 @@ wr_filter_triage() {
           | if ($ks | any(. as $i | $st.seen | index($i) != null))
             then .dup += [$x.v | gone("duplicate in this triage")]
             else .seen += $ks | .[$x.k] += [$x.v] end)) as $u
-    | ($u.b | cut($slots)) as $b
-    | ($u.h | cut(3)) as $h
     | .dropped = ([.bundles[], .held_back[] | select(hit) | gone("already known (open or recently rejected)")]
-                  + $u.dup + $b.over + $h.over)
-    | .bundles = $b.keep | .held_back = $h.keep' "$1"
-}
-
-# Free review slots: max(0, <max> - open weekly-review issues without needs-human, of any kind), from
-# <known.json> (wr_known output). Items handed to the owner (needs-human) don't hold a slot.
-wr_review_slots() {
-  jq -r --argjson max "$1" '
-    [.[] | select(.open and (.needs_human | not))] | length as $used
-    | [$max - $used, 0] | max' "$2"
+                  + $u.dup)
+    | .bundles = $u.b | .held_back = $u.h' "$1"
 }
 
 # gh bot authors come as {is_bot: true, login: "app/<name>"}; the REST API and the markers use "<name>[bot]".
@@ -190,7 +178,6 @@ wr_summary_body() {
     + "\(.summary_markdown)\n"
     + section("Filed"; [$filed[0][] | "- #\(.number) \(.title) (\(.kind))"])
     + section("Failed to file"; [(.failed // [])[] | "- \(.title) (\(.kind))"])
-    + section("Next candidates"; [(.next_candidates // [])[] | "- \(.title): \(.why)"])
     + section("Dropped"; [(.dropped // [])[] | "- \(.title) (`\(.id)`): \(.reason)"])
     + section("Angles that produced nothing"; [(.missing_angles // [])[] | "- \(.)"])
     + "\n---\n<sub>Weekly project review" + (if $run != "" then " · [run](\($run))" else "" end) + "</sub>\n"' "$1"

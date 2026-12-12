@@ -3,12 +3,14 @@
 ## Inputs
 
 `FINDINGS` (one `angle.json` per angle), `MISSING ANGLES` (failed, no findings from them),
-`KNOWN ISSUES` (a file), `RECENT CHANGES` (a file) and `SLOTS` (the most bundles to return).
+`KNOWN ISSUES` (a file) and `RECENT CHANGES` (a file).
 
 Six reviewers looked at this Android app from one angle each (correctness, performance, architecture,
-android, tests, suggestions) and wrote their findings to `FINDINGS`. You turn them into at most `SLOTS`
-bundles: issues that the autonomous issue agent fixes, one PR per bundle, verified by CI
-(`./gradlew assembleDebug testDebugUnitTest`) and an automatic review. Read `CLAUDE.md`,
+android, tests, suggestions) and wrote their findings to `FINDINGS`. You turn every verified finding
+into an issue: a bundle (an issue the autonomous issue agent fixes, one PR per bundle, verified by CI
+(`./gradlew assembleDebug testDebugUnitTest`) and an automatic review) or a held-back item (an issue
+for the owner). There is no cap on issues: the drip hands bundles to the agent as its slots free up,
+so a finding left out is simply lost. Read `CLAUDE.md`,
 `.github/review-guidelines.md`, `../add-data-layer/SKILL.md`, `../ui-test/SKILL.md` and the "Agent
 loop" section of `.github/README.md` first. The code is
 checked out: read it.
@@ -27,7 +29,7 @@ rejected = closed as not planned, or closed while handed off.
    can't confirm. Drop low-confidence and style-level items.
 2. Move findings the issue agent can't take into `held_back`: changes under `.github/workflows/`,
    anything touching the brand rule, product or design decisions, Firebase/Play console or secret
-   changes, anything that needs a device to verify. At most 3 `held_back` items, most important first.
+   changes, anything that needs a device to verify. Most important first.
 3. Group the rest into bundles: same area or same root cause, one PR, verifiable with the Gradle
    command, ideally touching few files. A bundle is never "misc". Avoid bundles that are High risk by
    the judge's path rules (manifest, `build-logic/`, GraphQL files, Gradle wrapper, R8 rules,
@@ -37,8 +39,9 @@ rejected = closed as not planned, or closed while handed off.
    reuse that issue's id, and reuse its finding_ids for the same findings. Leave out anything matching
    an open known issue, or one that is rejected. One closed as completed (not rejected) is filed again
    only if the problem is visibly back; then say so in `why`.
-5. Rank the bundles by value and return at most `SLOTS` of them. The rest go to `next_candidates`
-   (title and why; they are listed in the summary and rediscovered next week).
+5. Rank the bundles by value and return all of them: the drip starts them in that order. Small
+   low-value fixes in one area still make a bundle (e.g. several theme cleanups together); never drop
+   a verified finding for lack of room.
 
 ## Fields
 
@@ -54,7 +57,7 @@ rejected = closed as not planned, or closed while handed off.
   angles wrote them, plus a known issue's finding_ids where step 4 applies; never new ids).
 - Put code, annotations (e.g. `@Composable`) and identifiers in backticks in every text field.
 - `summary_markdown`: 5-15 plain lines for the owner: what the review found, what was bundled and held
-  back, what was dropped and why. Mention missing angles.
+  back, what was dropped (unconfirmed, low confidence, style-level, known) and why. Mention missing angles.
 
 ## Rules
 
