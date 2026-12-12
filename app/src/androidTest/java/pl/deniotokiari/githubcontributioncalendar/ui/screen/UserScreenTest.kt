@@ -2,9 +2,13 @@ package pl.deniotokiari.githubcontributioncalendar.ui.screen
 
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
@@ -24,6 +28,7 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.testutil.Fixtures
 import pl.deniotokiari.githubcontributioncalendar.testutil.ScenarioSeeder
 import pl.deniotokiari.githubcontributioncalendar.testutil.TestWidgets
+import pl.deniotokiari.githubcontributioncalendar.testutil.blocksDescription
 import pl.deniotokiari.githubcontributioncalendar.testutil.launchMainActivity
 import pl.deniotokiari.githubcontributioncalendar.testutil.str
 import pl.deniotokiari.githubcontributioncalendar.testutil.waitForText
@@ -92,5 +97,50 @@ class UserScreenTest {
         }
     }
 
+    @Test
+    fun gridDescribesTheUserAndTheirActivity() {
+        val description = blocksDescription(Fixtures.USER_WITH_DATA, Fixtures.COLORS)
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun slidersAnnounceTheirLabelAndWholeValue() {
+        val defaults = WidgetConfiguration.default()
+        val sliders = compose.onAllNodes(discreteSlider).fetchSemanticsNodes()
+        assertEquals(
+            listOf(str(R.string.block_size), str(R.string.padding), str(R.string.opacity)),
+            sliders.map { it.config[SemanticsProperties.ContentDescription].single() },
+        )
+        assertEquals(
+            listOf(defaults.blockSize.value, defaults.padding.value, defaults.opacity.value).map { it.toString() },
+            sliders.map { it.config[SemanticsProperties.StateDescription] },
+        )
+    }
+
+    @Test
+    fun backButtonIsAtLeast48dp() {
+        compose
+            .onNodeWithContentDescription(str(R.string.back_button_description))
+            .assertHasClickAction()
+            .assertTouchTargetIsAtLeast48dp()
+    }
+
     private fun density(): Float = context.resources.displayMetrics.density
+
+    /** The touch target, which Material widens to 48dp around smaller visuals. */
+    private fun SemanticsNodeInteraction.assertTouchTargetIsAtLeast48dp(): SemanticsNodeInteraction {
+        val bounds = fetchSemanticsNode().touchBoundsInRoot
+        val density =
+            InstrumentationRegistry
+                .getInstrumentation()
+                .targetContext.resources.displayMetrics.density
+        val min = 48f * density - 1f
+        assertTrue(
+            "touch target ${bounds.width}x${bounds.height}px, needs 48dp ($min px)",
+            bounds.width >= min && bounds.height >= min,
+        )
+        return this
+    }
 }

@@ -13,6 +13,11 @@ object ContributionPalette {
             .zip(DarkContributionLevels.map { it.toArgb() })
             .toMap()
 
+    private val noContributions: Int = LightContributionLevels.first().toArgb()
+
+    /** Days with at least one contribution: blocks of any color but the light palette's empty level. */
+    fun activeDays(colors: List<Int>): Int = colors.count { it != noContributions }
+
     fun forTheme(
         colors: List<Int>,
         dark: Boolean,
