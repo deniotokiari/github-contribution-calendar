@@ -59,7 +59,7 @@ class GitHubLocalDataSourceTest {
             val result = dataSource.allContributions().first()
 
             // Then
-            assertEquals(listOf("octo" to Contributions(listOf("#aaaaaa", "#bbbbbb"))),(result as Success).value)
+            assertEquals(listOf("octo" to Contributions(listOf("#aaaaaa", "#bbbbbb"))), (result as Success).value)
             verify(exactly = 1) { logger.error(any()) }
         }
 
