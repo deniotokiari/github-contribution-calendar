@@ -5,6 +5,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequest
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.mockk.coEvery
@@ -58,7 +59,7 @@ class UpdateAppWidgetWorkerTest {
     fun `given the update fails, when the worker runs, then the error is logged, zero tracked and the work is retried`() =
         runTest {
             // Given
-            val failure = IllegalStateException("offline")
+            val failure = java.io.IOException("offline")
             coEvery { refreshContributionsUseCase(null) } returns Failed(DomainError(failure))
             every { parameters.runAttemptCount } returns 0
 
@@ -75,7 +76,7 @@ class UpdateAppWidgetWorkerTest {
     fun `given the update keeps failing, when the attempt cap is reached, then the work succeeds instead of retrying`() =
         runTest {
             // Given
-            coEvery { refreshContributionsUseCase(null) } returns Failed(DomainError(IllegalStateException("offline")))
+            coEvery { refreshContributionsUseCase(null) } returns Failed(DomainError(java.io.IOException("offline")))
             every { parameters.runAttemptCount } returns 2
             assertEquals(ListenableWorker.Result.retry(), worker.doWork())
             every { parameters.runAttemptCount } returns 3
@@ -110,5 +111,56 @@ class UpdateAppWidgetWorkerTest {
         assertEquals(TimeUnit.MINUTES.toMillis(15), spec.initialDelay)
         assertEquals(NetworkType.CONNECTED, spec.constraints.requiredNetworkType)
         assertEquals(BackoffPolicy.LINEAR, spec.backoffPolicy)
+    }
+
+    @Test
+    fun `given a failure that can't pass on its own, when the worker runs, then it is not retried`() =
+        runTest {
+            // Given
+            coEvery { refreshContributionsUseCase(null) } returns
+                Failed(DomainError(IllegalStateException("No user in the contribution response")))
+            every { parameters.runAttemptCount } returns 0
+
+            // When
+            val result = worker.doWork()
+
+            // Then
+            assertEquals(ListenableWorker.Result.success(), result)
+        }
+
+    @Test
+    fun `given the job is scheduled with the same interval, when start, then it is kept`() {
+        // Given
+        val workManager: WorkManager = mockk(relaxed = true)
+        val info = mockk<WorkInfo>()
+        every { info.state } returns WorkInfo.State.ENQUEUED
+        every { info.tags } returns setOf("interval_hours:6")
+        every { workManager.getWorkInfosForUniqueWork("UpdateAppWidgetWorker").get() } returns listOf(info)
+
+        // When
+        UpdateAppWidgetWorker.start(workManager, repeatInterval = 6)
+
+        // Then
+        verify {
+            workManager.enqueueUniquePeriodicWork("UpdateAppWidgetWorker", ExistingPeriodicWorkPolicy.KEEP, any())
+        }
+    }
+
+    @Test
+    fun `given the job is scheduled with another interval, when start, then it is updated`() {
+        // Given
+        val workManager: WorkManager = mockk(relaxed = true)
+        val info = mockk<WorkInfo>()
+        every { info.state } returns WorkInfo.State.ENQUEUED
+        every { info.tags } returns setOf("interval_hours:12")
+        every { workManager.getWorkInfosForUniqueWork("UpdateAppWidgetWorker").get() } returns listOf(info)
+
+        // When
+        UpdateAppWidgetWorker.start(workManager, repeatInterval = 6)
+
+        // Then
+        verify {
+            workManager.enqueueUniquePeriodicWork("UpdateAppWidgetWorker", ExistingPeriodicWorkPolicy.UPDATE, any())
+        }
     }
 }
