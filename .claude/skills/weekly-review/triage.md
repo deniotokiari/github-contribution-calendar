@@ -32,8 +32,8 @@ rejected = closed as not planned, or closed while handed off.
    changes, anything that needs a device to verify. Most important first.
 3. Group the rest into bundles: same area or same root cause, one PR, verifiable with the Gradle
    command, ideally touching few files. A bundle is never "misc". Avoid bundles that are High risk by
-   the judge's path rules (manifest, `build-logic/`, GraphQL files, Gradle wrapper, R8 rules,
-   `settings.gradle.kts`, version/signing lines, `.claude/`, `CLAUDE.md`) unless the value is high; set
+   the judge's path rules (version/signing lines, `.github/`, `.claude/`, `CLAUDE.md`, `.mcp.json`)
+   unless the value is high; set
    `expected_risk` honestly.
 4. Dedupe against `KNOWN ISSUES`. When a bundle or held-back item is the same problem as a known issue,
    reuse that issue's id, and reuse its finding_ids for the same findings. Leave out anything matching

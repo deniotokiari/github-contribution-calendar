@@ -101,9 +101,9 @@ base; echo '{"behind_by": 2}' > "$F/compare.json"
 base; set_fx review.json '.risk = "High"'
       expect "review says High: hand off" merge 'decision: handed off$'
 base; echo '[{"filename": "app/src/main/AndroidManifest.xml", "patch": "+x"}]' > "$F/files.json"
-      expect "manifest touched (path floor): hand off" merge 'decision: handed off$'
+      expect "manifest touched (no path floor): merge" merge 'decision: merged$'
 base; echo '[{"filename": "app/src/androidTest/assets/goldens/widget_data_light.png", "status": "modified"}]' > "$F/files.json"
-      expect "golden screenshot changed (path floor): hand off" merge 'decision: handed off$'
+      expect "golden screenshot changed (no path floor): merge" merge 'decision: merged$'
 base; set_fx jobs.json '.jobs[0].conclusion = "failure"'
       expect "red CI: fix round 1" merge 'decision: fix round started$'
 base; set_fx jobs.json '.jobs[0].conclusion = "failure"'
@@ -177,23 +177,25 @@ merged_by_loop() {   # <n>: n PRs merged in the last 24 h, each with a "merged" 
 base; merged_by_loop 20; expect "20 loop merges in 24 h: hand off" merge 'decision: handed off$'
 base; merged_by_loop 19; expect "19 loop merges in 24 h: merge" merge 'decision: merged$'
 
-# Supply chain: dependencies, plugins, repositories and Gradle properties are High risk.
+# Build and dependency changes have no path floor: the review rates them.
 files() { printf '%s' "$1" > "$F/files.json"; }
 base; files '[{"filename": "gradle/libs.versions.toml", "patch": "+okio = \"3.9.1\""}]'
-      expect "version catalog changed by an agent: hand off" merge 'decision: handed off$'
+      expect "version catalog changed by an agent: merge" merge 'decision: merged$'
 base; files '[{"filename": "gradle/libs.versions.toml", "patch": "+okio = \"3.9.1\""}]'
       set_fx pr.json '.user.login = "dependabot[bot]" | .title = "Bump okio from 3.9.0 to 3.9.1"'
       expect "version catalog changed by Dependabot (patch): merge" merge 'decision: merged$'
 base; files '[{"filename": "app/build.gradle.kts", "patch": "+    implementation(libs.okio)"}]'
-      expect "build script adds a dependency: hand off" merge 'decision: handed off$'
+      expect "build script adds a dependency: merge" merge 'decision: merged$'
 base; files '[{"filename": "core/misc/build.gradle.kts", "patch": "+    testImplementation(libs.junit)"}]'
-      expect "build script adds a test dependency: hand off" merge 'decision: handed off$'
+      expect "build script adds a test dependency: merge" merge 'decision: merged$'
 base; files '[{"filename": "build.gradle.kts", "patch": "+repositories { maven(\"https://x\") }"}]'
-      expect "build script adds a repository: hand off" merge 'decision: handed off$'
+      expect "build script adds a repository: merge" merge 'decision: merged$'
 base; files '[{"filename": "app/build.gradle.kts", "patch": "+        minSdk = 26"}]'
       expect "build script change without a dependency: merge" merge 'decision: merged$'
+base; files '[{"filename": "app/build.gradle.kts", "patch": "+        versionCode = 18"}]'
+      expect "versionCode changed: hand off" merge 'decision: handed off$'
 base; files '[{"filename": "gradle.properties", "patch": "+org.gradle.jvmargs=-Xmx6g"}]'
-      expect "gradle.properties: hand off" merge 'decision: handed off$'
+      expect "gradle.properties: merge" merge 'decision: merged$'
 
 # Agent config: instructions, skills, settings and MCP servers are High risk.
 base; files '[{"filename": "CLAUDE.md", "patch": "+x"}]'
@@ -207,7 +209,7 @@ base; files '[{"filename": ".mcp.json", "patch": "+x"}]'
 base; files '[{"filename": "app/src/main/java/claude/A.kt", "patch": "+x"}]'
       expect "a path that only mentions claude: merge" merge 'decision: merged$'
 
-# Quality gates: fewer tests, deleted test files, @Ignore, large changes.
+# Quality gates: fewer tests, deleted test files, @Ignore. No size limit.
 base; files '[{"filename": "app/src/test/java/p/ATest.kt", "patch": "-    @Test\n-    fun a() {}"}]'
       expect "a @Test removed: hand off" merge 'decision: handed off$'
 base; files '[{"filename": "app/src/test/java/p/ATest.kt", "patch": "-    @Test\n-    fun a() {}\n+    @Test\n+    fun b() {}"}]'
@@ -217,12 +219,7 @@ base; files '[{"filename": "app/src/test/java/p/ATest.kt", "status": "removed"}]
 base; files '[{"filename": "app/src/test/java/p/ATest.kt", "patch": "+    @Ignore(\"flaky\")"}]'
       expect "@Ignore added: hand off" merge 'decision: handed off$'
 base; files '[{"filename": "app/src/main/java/p/A.kt", "additions": 300, "deletions": 150, "patch": "+x"}]'
-      expect "450 changed lines: hand off" merge 'decision: handed off$'
-base; files '[{"filename": "app/src/main/java/p/A.kt", "additions": 100, "deletions": 50, "patch": "+x"},
-              {"filename": "app/src/test/java/p/ATest.kt", "additions": 600, "deletions": 0, "patch": "+x"}]'
-      expect "large change in tests only: merge" merge 'decision: merged$'
-base; files '[{"filename": "app/src/main/java/p/A.kt", "additions": 300, "deletions": 150, "patch": "+x"}]'
-      expect "large change listed in the facts" merge 'large change: 450 lines outside tests'
+      expect "450 changed lines: merge" merge 'decision: merged$'
 
 # Dependabot: no fix rounds.
 base; set_fx pr.json '.user.login = "dependabot[bot]" | .title = "Bump okio from 3.9.0 to 3.9.1"'
