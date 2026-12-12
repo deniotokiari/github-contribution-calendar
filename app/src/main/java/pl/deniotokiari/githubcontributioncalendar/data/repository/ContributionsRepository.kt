@@ -2,6 +2,7 @@ package pl.deniotokiari.githubcontributioncalendar.data.repository
 
 import kotlinx.coroutines.flow.Flow
 import pl.deniotokiari.githubcontributioncalendar.core.Result
+import pl.deniotokiari.githubcontributioncalendar.core.Success
 import pl.deniotokiari.githubcontributioncalendar.core.flatMap
 import pl.deniotokiari.githubcontributioncalendar.core.mapSuccess
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.GitHubLocalDataSource
@@ -32,11 +33,13 @@ class ContributionsRepository(
             .getDateRangesFor(years)
             .flatMap {
                 gitHubRemoteDataSource.getUserContributions(userName, it)
-            }.mapSuccess { contributions ->
+            }.flatMap { contributions ->
                 if (contributions.colors.isNotEmpty()) {
-                    gitHubLocalDataSource.addContributions(userName, contributions)
+                    gitHubLocalDataSource
+                        .addContributions(userName, contributions)
+                        .mapSuccess { contributions }
+                } else {
+                    Success(contributions)
                 }
-
-                contributions
             }
 }

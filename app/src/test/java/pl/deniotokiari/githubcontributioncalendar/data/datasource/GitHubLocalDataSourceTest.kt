@@ -34,14 +34,17 @@ class GitHubLocalDataSourceTest {
     fun `given two cached users, when allContributions, then each user is paired with its colors`() =
         runTest {
             // Given
-            dataStore.givenStored(preferencesOf(octoKey to "#a,#b", monaKey to "#c"))
+            dataStore.givenStored(preferencesOf(octoKey to "#aaaaaa,#bbbbbb", monaKey to "#cccccc"))
 
             // When
             val result = dataSource.allContributions().first()
 
             // Then
             assertEquals(
-                setOf("octo" to Contributions(listOf("#a", "#b")), "mona" to Contributions(listOf("#c"))),
+                setOf(
+                    "octo" to Contributions(listOf("#aaaaaa", "#bbbbbb")),
+                    "mona" to Contributions(listOf("#cccccc")),
+                ),
                 (result as Success).value.toSet(),
             )
         }
@@ -50,13 +53,13 @@ class GitHubLocalDataSourceTest {
     fun `given one malformed entry, when allContributions, then valid entries are returned and the bad one is logged`() =
         runTest {
             // Given
-            dataStore.givenStored(preferencesOf(octoKey to "#a,#b", intPreferencesKey("mona") to 5))
+            dataStore.givenStored(preferencesOf(octoKey to "#aaaaaa,#bbbbbb", intPreferencesKey("mona") to 5))
 
             // When
             val result = dataSource.allContributions().first()
 
             // Then
-            assertEquals(listOf("octo" to Contributions(listOf("#a", "#b"))), (result as Success).value)
+            assertEquals(listOf("octo" to Contributions(listOf("#aaaaaa", "#bbbbbb"))),(result as Success).value)
             verify(exactly = 1) { logger.error(any()) }
         }
 
@@ -64,13 +67,13 @@ class GitHubLocalDataSourceTest {
     fun `given a cached user, when contributions, then the colors are returned`() =
         runTest {
             // Given
-            dataStore.givenStored(preferencesOf(octoKey to "#a,#b"))
+            dataStore.givenStored(preferencesOf(octoKey to "#aaaaaa,#bbbbbb"))
 
             // When
             val result = dataSource.contributions(UserName("octo")).first()
 
             // Then
-            assertEquals(Success(Contributions(listOf("#a", "#b"))), result)
+            assertEquals(Success(Contributions(listOf("#aaaaaa", "#bbbbbb"))), result)
         }
 
     @Test
