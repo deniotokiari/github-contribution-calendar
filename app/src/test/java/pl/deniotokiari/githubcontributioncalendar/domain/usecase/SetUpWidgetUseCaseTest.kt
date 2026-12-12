@@ -25,6 +25,7 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.Year
 import pl.deniotokiari.githubcontributioncalendar.data.repository.AppConfigurationRepository
 import pl.deniotokiari.githubcontributioncalendar.data.repository.ContributionsRepository
 import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetRepository
+import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
 import pl.deniotokiari.githubcontributioncalendar.domain.model.WidgetIdentifiers
 
 private val octo = UserName("octo")
@@ -39,13 +40,17 @@ class SetUpWidgetUseCaseTest {
     private val store: WidgetRepository = mockk()
     private val contributionsRepository: ContributionsRepository = mockk()
     private val appConfigurationRepository: AppConfigurationRepository = mockk()
-    private val useCase = SetUpWidgetUseCase(store, contributionsRepository, appConfigurationRepository)
+    private val removeWidgetData: RemoveWidgetDataUseCase = mockk()
+    private val useCase = SetUpWidgetUseCase(store, contributionsRepository, appConfigurationRepository, removeWidgetData)
+    private val oldUser = UserName("old")
+    private val oldWidget = WidgetIdentifiers(oldUser, WidgetId(12))
 
     private val glanceId: GlanceId = mockk()
     private val default = WidgetConfiguration.default()
     private val failure = IllegalStateException("step failed")
 
     init {
+        coEvery { store.getUserName(any()) } returns failedWith(IllegalStateException("no user yet"))
         coEvery { store.getGlanceId(WidgetId(12)) } returns Success(glanceId)
         every { appConfigurationRepository.getYears() } returns Success(years)
         coEvery { contributionsRepository.updateContributions(octo, years) } returns Success(colors)
@@ -71,6 +76,54 @@ class SetUpWidgetUseCaseTest {
                 contributionsRepository.updateContributions(octo, years)
                 store.updateWidget(glanceId)
             }
+        }
+
+    @Test
+    fun `given the widget had another user, when invoked, then the old user data is removed before the new identity is written`() =
+        runTest {
+            // Given
+            coEvery { store.getUserName(glanceId) } returns Success(oldUser)
+            coEvery { removeWidgetData(oldWidget) } returns Success(Unit)
+
+            // When
+            val result = useCase(octoWidget)
+
+            // Then
+            assertEquals(Success(Unit), result)
+            coVerifyOrder {
+                removeWidgetData(oldWidget)
+                store.setWidgetIdentity(glanceId, octo, WidgetId(12))
+            }
+        }
+
+    @Test
+    fun `given the widget had the same user, when invoked, then nothing is cleaned up`() =
+        runTest {
+            // Given
+            coEvery { store.getUserName(glanceId) } returns Success(octo)
+
+            // When
+            val result = useCase(octoWidget)
+
+            // Then
+            assertEquals(Success(Unit), result)
+            coVerify(exactly = 0) { removeWidgetData(any()) }
+        }
+
+    @Test
+    fun `given the old user cleanup fails, when invoked, then nothing is written or fetched and the error is returned`() =
+        runTest {
+            // Given
+            coEvery { store.getUserName(glanceId) } returns Success(oldUser)
+            coEvery { removeWidgetData(oldWidget) } returns Failed(DomainError(failure))
+
+            // When
+            val result = useCase(octoWidget)
+
+            // Then
+            assertSame(failure, (result as Failed).value.throwable)
+            coVerify(exactly = 0) { store.setWidgetIdentity(any(), any(), any()) }
+            coVerify(exactly = 0) { contributionsRepository.updateContributions(any(), any()) }
         }
 
     @Test
