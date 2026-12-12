@@ -27,6 +27,9 @@ class AppWidgetRenderTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val seeder = ScenarioSeeder(context)
 
+    // Fixtures.COLORS: 7 days, 2 of them at level 0.
+    private val summary = context.getString(R.string.widget_blocks_summary, Fixtures.USER_WITH_DATA, 5, 7)
+
     @Test
     fun withDataRendersBlocks() =
         runBlocking {
@@ -35,7 +38,7 @@ class AppWidgetRenderTest {
             val rendered = renderWidget(TestWidgets.WITH_DATA)
 
             assertNotErrorLayout(rendered)
-            assertTrue(rendered.hasContentDescription(context.getString(R.string.blocks_description)))
+            assertTrue(rendered.hasContentDescription(summary))
         }
 
     @Test
@@ -87,7 +90,7 @@ class AppWidgetRenderTest {
                 val rendered =
                     withTimeout(TIMEOUT_MS) {
                         var latest = renders.receive()
-                        while (!latest.hasContentDescription(context.getString(R.string.blocks_description))) {
+                        while (!latest.hasContentDescription(summary)) {
                             latest = renders.receive()
                         }
                         latest
