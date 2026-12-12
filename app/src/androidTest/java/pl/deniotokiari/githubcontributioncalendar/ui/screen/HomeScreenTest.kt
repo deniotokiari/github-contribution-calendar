@@ -32,6 +32,7 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.testutil.Fixtures
 import pl.deniotokiari.githubcontributioncalendar.testutil.ScenarioSeeder
 import pl.deniotokiari.githubcontributioncalendar.testutil.TestWidgets
+import pl.deniotokiari.githubcontributioncalendar.testutil.blocksDescription
 import pl.deniotokiari.githubcontributioncalendar.testutil.launchMainActivity
 import pl.deniotokiari.githubcontributioncalendar.testutil.str
 import pl.deniotokiari.githubcontributioncalendar.testutil.waitForText
@@ -90,7 +91,7 @@ class HomeScreenTest {
     private fun waitForGrid() {
         compose.waitUntil(timeoutMillis = 10_000) {
             compose
-                .onAllNodesWithContentDescription(str(R.string.blocks_description))
+                .onAllNodesWithContentDescription(blocksDescription(Fixtures.USER_WITH_DATA, Fixtures.COLORS))
                 .fetchSemanticsNodes()
                 .isNotEmpty()
         }
@@ -120,7 +121,7 @@ class HomeScreenTest {
         val grid =
             compose
                 .onNodeWithContentDescription(
-                    str(R.string.blocks_description),
+                    blocksDescription(Fixtures.USER_WITH_DATA, Fixtures.COLORS),
                     useUnmergedTree = true,
                 ).getBoundsInRoot()
         assertTrue("label bottom ${label.bottom} must be above grid top ${grid.top}", label.bottom <= grid.top)
@@ -132,7 +133,7 @@ class HomeScreenTest {
         launch()
         waitForUserOnHome(Fixtures.USER_WITH_DATA)
         waitForGrid()
-        compose.onNodeWithContentDescription(str(R.string.blocks_description)).performClick()
+        compose.onNodeWithContentDescription(blocksDescription(Fixtures.USER_WITH_DATA, Fixtures.COLORS)).performClick()
         compose.waitForText(str(R.string.block_size))
         assertUserScreenShown()
     }

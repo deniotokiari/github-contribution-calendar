@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
@@ -45,6 +46,14 @@ fun ContributionWidget(
     colors: List<Int>,
     config: WidgetConfiguration,
     modifier: Modifier = Modifier,
+    contentDescription: String =
+        pluralStringResource(
+            id = R.plurals.blocks_description_for,
+            count = colors.size,
+            user,
+            ContributionPalette.activeDays(colors),
+            colors.size,
+        ),
     onClicked: ((String) -> Unit)? = null,
     content: (@Composable BoxScope.() -> Unit)? = null,
     bitmapRepository: BitmapRepository = koinInject(),
@@ -113,7 +122,7 @@ fun ContributionWidget(
             bitmap?.let {
                 Image(
                     bitmap = it.asImageBitmap(),
-                    contentDescription = stringResource(id = R.string.blocks_description),
+                    contentDescription = contentDescription,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
