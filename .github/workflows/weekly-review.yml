@@ -15,26 +15,22 @@ name: Weekly review
 # claude-code-action that read-only GITHUB_TOKEN (so it fetches no Claude App token), with read-only
 # tools. Their output is data: the publish job, which holds `issues: write`, runs no model and no
 # checkout, uses main's scripts via agent-prep@main and only passes model text through jq into
-# issue bodies. Does nothing while AGENT_LOOP_MODE is off/unset, or when `max_bundles` bundles are
-# still open from earlier weeks. Overview: .github/README.md ("Weekly review").
+# issue bodies. Every verified finding is filed (no cap on issues); the drip limits how many bundles
+# the agent works on at once. Does nothing while AGENT_LOOP_MODE is off/unset. Overview:
+# .github/README.md ("Weekly review").
 #
 # The collect step also writes suggestions.json: the `consider` lines of the automatic reviews of PRs
 # merged since the last weekly review. The `suggestions` angle verifies them against main (and skips
 # its Claude run when there are none).
 #
 # Manual run: gh workflow run weekly-review.yml -f dry_run=true   (prints what it would file)
-#             gh workflow run weekly-review.yml [-f max_bundles=3]
+#             gh workflow run weekly-review.yml
 
 on:
   schedule:
     - cron: "0 4 * * 6"   # Saturdays 04:00 UTC: away from Monday's audit, PRs ready by Monday
   workflow_dispatch:
     inputs:
-      max_bundles:
-        description: Most bundle issues open at once (waiting or in progress)
-        required: false
-        type: string
-        default: "3"
       dry_run:
         description: Publish nothing; print what would be filed
         required: false
@@ -58,8 +54,6 @@ jobs:
       issues: read
       pull-requests: read   # gh pr list (merged PRs for suggestions.json)
     outputs:
-      skip: ${{ steps.collect.outputs.skip }}
-      slots: ${{ steps.collect.outputs.slots }}
       sha: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v7
@@ -67,26 +61,11 @@ jobs:
           fetch-depth: 0   # changes.txt needs the history since the last review
           persist-credentials: false
 
-      - name: Collect known issues, free slots and recent changes
-        id: collect
+      - name: Collect known issues and recent changes
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          MAX_BUNDLES: ${{ inputs.max_bundles || '3' }}
-        run: |
-          case $MAX_BUNDLES in
-            '' | *[!0-9]*) echo "::error::max_bundles must be a non-negative integer, got '$MAX_BUNDLES'"; exit 1 ;;
-          esac
-          dir="$RUNNER_TEMP/wr"
-          .github/scripts/weekly-review-collect.sh "$dir"
-          slots=$(tr -d '[:space:]' < "$dir/slots")
-          echo "slots=$slots" >> "$GITHUB_OUTPUT"
-          if [ "$slots" -eq 0 ]; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::$MAX_BUNDLES weekly-review bundles are still open; no review this time."
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-          fi
+        run: .github/scripts/weekly-review-collect.sh "$RUNNER_TEMP/wr"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -97,7 +76,6 @@ jobs:
 
   angle:
     needs: prepare
-    if: needs.prepare.outputs.skip == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Read-only on purpose: no write token, no GH_TOKEN, and claude-code-action gets this job's
@@ -225,7 +203,7 @@ jobs:
 
   triage:
     needs: [prepare, angle]
-    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.skip == 'false' }}
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -299,7 +277,6 @@ jobs:
             MISSING ANGLES (failed, no findings from them): ${{ steps.angles.outputs.missing }}
             KNOWN ISSUES: ${{ runner.temp }}/wr/known.json
             RECENT CHANGES: ${{ runner.temp }}/wr/changes.txt
-            SLOTS: ${{ needs.prepare.outputs.slots }}
 
             Read ${{ env.MAIN_SKILLS }}/weekly-review/triage.md (main's weekly-review skill) and follow it.
           claude_args: |
@@ -329,7 +306,7 @@ jobs:
           mkdir -p "$dir"
           missing=$(cat "$dir/missing.json" 2>/dev/null || echo '[]')
           if [ "$FOUND" != 0 ] && [ "$FINDINGS" = 0 ]; then
-            echo '{"summary_markdown":"","bundles":[],"held_back":[],"next_candidates":[]}' > "$dir/claude.json"
+            echo '{"summary_markdown":"","bundles":[],"held_back":[]}' > "$dir/claude.json"
           else
             printf '%s' "$STRUCTURED" > "$dir/claude.json"
           fi
@@ -351,7 +328,7 @@ jobs:
 
   publish:
     needs: [prepare, triage]
-    if: ${{ !cancelled() && needs.prepare.outputs.skip != 'true' && needs.prepare.result == 'success' }}
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # No model and no checkout in this job: main's scripts only (agent-prep@main).

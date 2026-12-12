@@ -45,18 +45,7 @@
         },
         "required": ["id", "title", "reason", "files", "what_the_owner_must_decide", "finding_ids"]
       }
-    },
-    "next_candidates": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "title": { "type": "string" },
-          "why": { "type": "string" }
-        },
-        "required": ["title", "why"]
-      }
     }
   },
-  "required": ["summary_markdown", "bundles", "held_back", "next_candidates"]
+  "required": ["summary_markdown", "bundles", "held_back"]
 }

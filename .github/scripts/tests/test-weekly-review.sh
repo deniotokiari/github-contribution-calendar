@@ -99,68 +99,57 @@ kitem() {
 }
 # triage <bundle-id>... : triage with those bundles (finding id f-<id>) and no held items
 mktriage() {
-  printf '%s\n' "$@" | jq -R . | jq -sc '{summary_markdown: "s", next_candidates: [],
+  printf '%s\n' "$@" | jq -R . | jq -sc '{summary_markdown: "s",
     bundles: map({id: ., title: ("T " + .), finding_ids: ["f-" + .]}), held_back: []}'
 }
 ids() { jq -r "[.$1[].id] | join(\" \")"; }
 
 mktriage a b > "$D/t1.json"
 jq -s . <(kitem a true false null) > "$D/n1.json"
-out=$(wr_filter_triage "$D/t1.json" "$D/n1.json" 3 "$NOW")
+out=$(wr_filter_triage "$D/t1.json" "$D/n1.json" "$NOW")
 check "open id drops bundle" "b" "$(echo "$out" | ids bundles)"
 check "dropped entry has id, title, reason" '{"id":"a","title":"T a","reason":"already known (open or recently rejected)"}' "$(echo "$out" | jq -c '.dropped[0]')"
 check "other triage fields kept" s "$(echo "$out" | jq -r .summary_markdown)"
 
 jq -s . <(kitem old true false null f-b) > "$D/n2.json"
-check "finding-id overlap drops bundle" "a" "$(wr_filter_triage "$D/t1.json" "$D/n2.json" 3 "$NOW" | ids bundles)"
+check "finding-id overlap drops bundle" "a" "$(wr_filter_triage "$D/t1.json" "$D/n2.json" "$NOW" | ids bundles)"
 jq -s . <(kitem a false true 2026-11-06T04:00:00Z) > "$D/n3.json"
-check "rejected 30 days ago drops" "b" "$(wr_filter_triage "$D/t1.json" "$D/n3.json" 3 "$NOW" | ids bundles)"
+check "rejected 30 days ago drops" "b" "$(wr_filter_triage "$D/t1.json" "$D/n3.json" "$NOW" | ids bundles)"
 jq -s . <(kitem a false true 2026-08-28T04:00:00Z) > "$D/n4.json"
-check "rejected 100 days ago kept" "a b" "$(wr_filter_triage "$D/t1.json" "$D/n4.json" 3 "$NOW" | ids bundles)"
+check "rejected 100 days ago kept" "a b" "$(wr_filter_triage "$D/t1.json" "$D/n4.json" "$NOW" | ids bundles)"
 jq -s . <(kitem a false false 2026-12-01T00:00:00Z) > "$D/n5.json"
-check "completed (closed, not rejected) kept" "a b" "$(wr_filter_triage "$D/t1.json" "$D/n5.json" 3 "$NOW" | ids bundles)"
+check "completed (closed, not rejected) kept" "a b" "$(wr_filter_triage "$D/t1.json" "$D/n5.json" "$NOW" | ids bundles)"
 
 mktriage a b c d > "$D/t2.json"
-out=$(wr_filter_triage "$D/t2.json" "$D/e.json" 3 "$NOW")
-check "cap 3 keeps first 3" "a b c" "$(echo "$out" | ids bundles)"
-check "cap overflow dropped as over cap" "d over cap" "$(echo "$out" | jq -r '.dropped[0] | "\(.id) \(.reason)"')"
-check "slots below 3 respected" "a" "$(wr_filter_triage "$D/t2.json" "$D/e.json" 1 "$NOW" | ids bundles)"
-check "slots 0 keeps none" "" "$(wr_filter_triage "$D/t2.json" "$D/e.json" 0 "$NOW" | ids bundles)"
+out=$(wr_filter_triage "$D/t2.json" "$D/e.json" "$NOW")
+check "no cap: every new bundle kept, in order" "a b c d" "$(echo "$out" | ids bundles)"
+check "no cap: nothing dropped" 0 "$(echo "$out" | jq '.dropped | length')"
 
-jq -nc '{summary_markdown: "s", next_candidates: [], bundles: [],
+jq -nc '{summary_markdown: "s", bundles: [],
   held_back: [{id: "h1", title: "H1"}, {id: "h2", title: "H2", finding_ids: ["f-x"]}, {id: "h3", title: "H3"},
-              {id: "h4", title: "H4"}, {id: "h5", title: "H5"}]}' > "$D/t3.json"
+              {id: "h4", title: "H4"}, {id: "h5", title: "H5"}, {id: "h6", title: "H6"}]}' > "$D/t3.json"
 jq -s . <(kitem h1 true false null) <(kitem q true false null f-x) > "$D/n6.json"
-out=$(wr_filter_triage "$D/t3.json" "$D/n6.json" 3 "$NOW")
-check "held_back deduped and capped at 3" "h3 h4 h5" "$(echo "$out" | ids held_back)"
-check "held_back works without finding_ids" "h3 h4 h5" "$(wr_filter_triage "$D/t3.json" "$D/n6.json" 0 "$NOW" | ids held_back)"
+out=$(wr_filter_triage "$D/t3.json" "$D/n6.json" "$NOW")
+check "held_back deduped, not capped" "h3 h4 h5 h6" "$(echo "$out" | ids held_back)"
+check "held_back known by id or finding id dropped" "h1,h2" "$(echo "$out" | jq -r '[.dropped[].id] | join(",")')"
 
-jq -nc '{summary_markdown: "s", next_candidates: [],
+jq -nc '{summary_markdown: "s",
   bundles: [{id: "a", title: "A", finding_ids: ["f1"]}, {id: "a", title: "A again", finding_ids: ["f9"]},
             {id: "b", title: "B", finding_ids: ["f1", "f2"]}, {id: "c", title: "C", finding_ids: ["f3"]}],
   held_back: [{id: "h1", title: "H1", finding_ids: ["f3"]}, {id: "c", title: "Hc", finding_ids: []},
               {id: "h2", title: "H2", finding_ids: ["f4"]}]}' > "$D/t4.json"
-out=$(wr_filter_triage "$D/t4.json" "$D/e.json" 3 "$NOW")
+out=$(wr_filter_triage "$D/t4.json" "$D/e.json" "$NOW")
 check "dedupe in triage: bundles keep first by id or finding id" "a c" "$(echo "$out" | ids bundles)"
 check "dedupe in triage: held overlapping a kept bundle dropped" "h2" "$(echo "$out" | ids held_back)"
 check "dedupe in triage: reason" "A again,B,H1,Hc" "$(echo "$out" | jq -r '[.dropped[] | select(.reason == "duplicate in this triage") | .title] | join(",")')"
-jq -nc '{summary_markdown: "s", next_candidates: [], bundles: [],
+jq -nc '{summary_markdown: "s", bundles: [],
   held_back: [{id: "new-id", title: "N", finding_ids: ["old-f"]}, {id: "other", title: "O", finding_ids: ["z"]}]}' > "$D/t5.json"
 jq -s . <(kitem old-held false true 2026-11-20T00:00:00Z old-f) > "$D/n7.json"
-check "held: new id with finding id of a rejected item dropped" "other" "$(wr_filter_triage "$D/t5.json" "$D/n7.json" 3 "$NOW" | ids held_back)"
+check "held: new id with finding id of a rejected item dropped" "other" "$(wr_filter_triage "$D/t5.json" "$D/n7.json" "$NOW" | ids held_back)"
 
-# --- hardening: null labels, negative slots ---
+# --- hardening: null labels ---
 jq -s . <(kissue 16 open null null "$BOT" "" $'<!-- weekly-review-id: nl -->' | jq -c '.labels = null')> "$D/k6.json"
 check "known tolerates null labels" "nl" "$(wr_known "$D/k6.json" | jq -r '.[0].id')"
-check "negative slots keep no bundles" "" "$(wr_filter_triage "$D/t2.json" "$D/e.json" -1 "$NOW" | ids bundles)"
-
-# --- wr_review_slots ---
-kb() { kitem "$1" "$2" false null | jq -c --argjson nh "$3" --arg k "$4" '.needs_human = $nh | .kind = $k'; }
-jq -s . <(kb a true false bundle) <(kb b true true bundle) <(kb c true false held) <(kb d false false bundle) <(kb e true true held) > "$D/s1.json"
-check "slots subtract open items without needs-human, any kind" 1 "$(wr_review_slots 3 "$D/s1.json")"
-jq -s . <(kb a true false bundle) <(kb b true false bundle) <(kb c true false bundle) <(kb d true false bundle) > "$D/s2.json"
-check "slots floor 0" 0 "$(wr_review_slots 3 "$D/s2.json")"
-check "slots empty known" 3 "$(wr_review_slots 3 "$D/e.json")"
 
 # --- wr_normalize_gh_issues / wr_last_summary_sha ---
 # ghissue <number> <state> <stateReason> <login> <is_bot> <createdAt> <body>
@@ -206,16 +195,16 @@ check "held body markers read back by wr_known" "h1 held hf1,hf2" \
   "$(jq -s . <(kissue 30 open null null "$BOT" "weekly-review,needs-human" "$hb") > "$D/k7.json"; wr_known "$D/k7.json" | jq -r '.[0] | "\(.id) \(.kind) \(.finding_ids | join(","))"')"
 check "held body has kind held" 1 "$(grep -cxF '<!-- weekly-review-kind: held -->' <<<"$hb")"
 check "held body has footer" 1 "$(grep -cF 'remove `needs-human` and add `queued`. Close as not planned to reject.' <<<"$hb")"
-jq -nc '{summary_markdown: "SUM", next_candidates: [{title: "N", why: "y"}], dropped: [{id: "d", title: "DT", reason: "over cap"}], missing_angles: ["perf"]}' > "$D/s.json"
+jq -nc '{summary_markdown: "SUM", dropped: [{id: "d", title: "DT", reason: "already known"}], missing_angles: ["perf"]}' > "$D/s.json"
 echo '[{"number": 7, "title": "T", "kind": "bundle"}]' > "$D/f.json"
 sb=$(wr_summary_body "$D/s.json" "$D/f.json" abc1234 "https://run/1")
 check "summary has sha marker" 1 "$(grep -cxF '<!-- weekly-review-summary sha: abc1234 -->' <<<"$sb")"
-check "summary lists filed, dropped, missing angles" "3" "$(grep -cE '#7 T|over cap|- perf' <<<"$sb")"
+check "summary lists filed, dropped, missing angles" "3" "$(grep -cE '#7 T|already known|- perf' <<<"$sb")"
 check "summary without sha has no marker" 0 "$(wr_summary_body "$D/s.json" "$D/f.json" "" "" | grep -c 'weekly-review-summary')"
 
 # --- publish script (PRINT_ONLY, fake gh) ---
 mkdir "$D/fx" "$D/pub"
-echo '[]' > "$D/pub/known.json"; echo 3 > "$D/pub/slots"
+echo '[]' > "$D/pub/known.json"
 pub() {   # <triage.json>: planned commands on stderr
   local rc=0
   PRINT_ONLY=true REPO=o/r OWNER=me HEAD_SHA=abc1234 RUN_LINK=https://run/1 FIXTURES="$D/fx" PATH="$TESTS:$PATH" \
@@ -228,13 +217,13 @@ check "invalid triage: exactly one create" 1 "$(grep -c 'would run: gh issue cre
 check "invalid triage: it is the summary" 1 "$(grep 'would run: gh issue create' <<<"$out" | grep -c -- '--label weekly-review-summary')"
 check "invalid triage: no sha marker" 0 "$(grep -c 'weekly-review-summary sha:' <<<"$out")"
 check "invalid triage: says nothing was filed" 1 "$(grep -c 'The triage produced no result; nothing was filed.' <<<"$out")"
-jq -nc --argjson b "$bundle" --argjson h "$held" '{summary_markdown: "S", bundles: [$b, ($b | .id = "y" | .finding_ids = ["f3"])], held_back: [$h], next_candidates: []}' > "$D/ok.json"
+jq -nc --argjson b "$bundle" --argjson h "$held" '{summary_markdown: "S", bundles: [$b, ($b | .id = "y" | .finding_ids = ["f3"])], held_back: [$h]}' > "$D/ok.json"
 out=$(pub "$D/ok.json")
 check "valid triage: 2 bundle creates" 2 "$(grep 'would run: gh issue create' <<<"$out" | grep -c -- '--label queued')"
 check "valid triage: 1 held create" 1 "$(grep 'would run: gh issue create' <<<"$out" | grep -c -- '--label needs-human --assignee me')"
 check "valid triage: 1 summary create" 1 "$(grep 'would run: gh issue create' <<<"$out" | grep -c -- '--label weekly-review-summary')"
 check "valid triage: 4 creates in all" 4 "$(grep -c 'would run: gh issue create' <<<"$out")"
-echo '{"summary_markdown": "S", "bundles": [], "held_back": [], "next_candidates": []}' > "$D/none.json"
+echo '{"summary_markdown": "S", "bundles": [], "held_back": []}' > "$D/none.json"
 # publish re-checks existing issues: an open bundle "x" that prepare's known.json doesn't have
 jq -s . <(ghissue 40 OPEN "" app/github-actions true 2026-12-06T05:00:00Z $'<!-- weekly-review-id: x -->\n<!-- weekly-review-kind: bundle -->') > "$D/fx/issue-list.json"
 out=$(pub "$D/ok.json")
@@ -242,13 +231,13 @@ rm "$D/fx/issue-list.json"
 check "re-run: bundle open since prepare not filed again" 1 "$(grep 'would run: gh issue create' <<<"$out" | grep -c -- '--label queued')"
 check "re-run: it is listed as dropped" 1 "$(grep 'would run: gh issue create' <<<"$out" | grep -c '`x`): already known')"
 mkdir "$D/fx2" "$D/pub2"
-echo 'not json' > "$D/fx2/issue-list.json"; echo 3 > "$D/pub2/slots"
+echo 'not json' > "$D/fx2/issue-list.json"
 jq -s . <(kitem y true false null) > "$D/pub2/known.json"
 rc=0
 out=$(PRINT_ONLY=true REPO=o/r OWNER=me FIXTURES="$D/fx2" PATH="$TESTS:$PATH" "$TESTS/../weekly-review-publish.sh" "$D/pub2" "$D/ok.json" 2>&1 >/dev/null) || rc=$?
 check "re-check fails: falls back to prepare's known.json" 1 "$(grep 'would run: gh issue create' <<<"$out" | grep -c -- '--label queued')"
 check "re-check fails: warns" 1 "$(grep -c '::warning::.*known.json' <<<"$out")"
-jq -nc --arg big "$(head -c 70000 /dev/zero | tr '\0' x)" --argjson b "$bundle" '{summary_markdown: $big, bundles: [$b], held_back: [], next_candidates: []}' > "$D/bigsum.json"
+jq -nc --arg big "$(head -c 70000 /dev/zero | tr '\0' x)" --argjson b "$bundle" '{summary_markdown: $big, bundles: [$b], held_back: []}' > "$D/bigsum.json"
 check "summary body capped" 1 "$(pub "$D/bigsum.json" | grep -- '--label weekly-review-summary' | grep -c '_(truncated)_')"
 echo '{"missing_angles": ["performance", "tests"]}' > "$D/miss.json"
 out=$(pub "$D/miss.json")
@@ -256,7 +245,7 @@ check "invalid triage: lists missing angles" 1 "$(grep 'would run: gh issue crea
 check "nothing to file: posts nothing" 0 "$(pub "$D/none.json" | grep -c 'would run')"
 
 # --- sanitize / cap / failure tolerance ---
-jq -nc '{summary_markdown: "S", next_candidates: [], held_back: [{id: "!!!", title: "gone", reason: "r", files: [], what_the_owner_must_decide: "d"}, "junk"],
+jq -nc '{summary_markdown: "S", held_back: [{id: "!!!", title: "gone", reason: "r", files: [], what_the_owner_must_decide: "d"}, "junk"],
   bundles: [{id: "Fix_Logger.leak-->\n<!-- weekly-review-finding: victim", title: "multi\nline  ", angles: [], expected_risk: "Low", why: "w",
              finding_ids: ["Logger.Leak", "__", "a b"], findings: [], acceptance: "a", out_of_scope: "o"}]}' > "$D/dirty.json"
 wr_sanitize_triage "$D/dirty.json" > "$D/clean.json"
@@ -285,7 +274,7 @@ check "cap: short body untouched" "hi" "$(wr_cap_body hi)"
 check "cap: length bounded" 1 "$([ "${#capped}" -le 60020 ] && echo 1 || echo 0)"
 
 # one malformed bundle must not stop the summary; the run still ends red
-jq -nc --argjson b "$bundle" '{summary_markdown: "S", bundles: [{id: "bad", title: "Bad"}, $b], held_back: [], next_candidates: []}' > "$D/part.json"
+jq -nc --argjson b "$bundle" '{summary_markdown: "S", bundles: [{id: "bad", title: "Bad"}, $b], held_back: []}' > "$D/part.json"
 rc=0; out=$(pub "$D/part.json") || rc=$?
 check "partial: good bundle and summary still created" 2 "$(grep -c 'would run: gh issue create' <<<"$out")"
 check "partial: summary lists the failure" 1 "$(grep -c 'Failed to file' <<<"$out")"

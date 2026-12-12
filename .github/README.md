@@ -337,9 +337,8 @@ the `agent-audit-data-<attempt>` artifact for 30 days. Run it now: `gh workflow 
 (add `-f days=14` for a longer window).
 
 **Weekly review** (`weekly-review.yml`, Saturdays 04:00 UTC). Runs only while `AGENT_LOOP_MODE` is
-`comment`/`fix`/`merge`. `prepare` (`weekly-review-collect.sh`, no model) counts free slots: `max_bundles`
-(default 3) minus open weekly-review issues without `needs-human`; at 0 the run stops there. It also
-writes `suggestions.json`: the `consider` lines (non-blocking suggestions) from the automatic "Claude
+`comment`/`fix`/`merge`. `prepare` (`weekly-review-collect.sh`, no model) collects the known
+weekly-review issues and writes `suggestions.json`: the `consider` lines (non-blocking suggestions) from the automatic "Claude
 review" comments of PRs merged strictly after the last weekly review's commit (the last 7 days when
 there is no earlier review or its commit is unknown to git) and up to this run's HEAD, so consecutive
 windows don't overlap; at most 40 items (`{pr, merged_at, path, line, text}`; `[]` when none).
@@ -349,9 +348,10 @@ angle each: `correctness`, `performance`, `architecture`, `android`, `tests`, `s
 against the current code, drops what is fixed, gone or not worth a PR, and reports the rest as
 findings that cite the source PR. With no items it skips its Claude run and counts as an angle with
 zero findings. A triage run merges duplicates, verifies the findings, drops style nits and low
-confidence, and returns at most `slots` bundles (one agent PR each), at most 3 held-back items (work
-the agent can't do: workflows, brand rule, product decisions, console settings, secrets, device
-checks) and next candidates. A failed angle doesn't stop the run.
+confidence, and returns every remaining finding as a bundle (one agent PR each) or a held-back item
+(work the agent can't do: workflows, brand rule, product decisions, console settings, secrets, device
+checks). There is no cap on issues: the drip limits how many bundles the agent works on at once. A
+failed angle doesn't stop the run.
 `weekly-review-publish.sh` then files:
 
 - one `[review] …` issue per bundle, labeled `weekly-review` + `queued`; the drip starts the agent on it
@@ -359,7 +359,7 @@ checks) and next candidates. A failed angle doesn't stop the run.
 - one `[review] …` issue per held-back item, labeled `weekly-review` + `needs-human`, assigned to the owner.
   To hand one to the loop after deciding, remove `needs-human` and add `queued`;
 - a summary issue "Weekly review: <date>" (label `weekly-review-summary`, assigned to the owner) with
-  links, next candidates and missing angles; it closes the previous one. Its hidden commit marker tells
+  links, dropped items and missing angles; it closes the previous one. Its hidden commit marker tells
   the next review what changed since (context only: every review covers the whole project). A week that
   files nothing posts nothing. An invalid or failed triage posts a summary saying there was no result
   (listing the missing angles), without the commit marker.
@@ -373,7 +373,7 @@ triage. Re-running publish is safe (it re-checks existing issues). Owner control
 - Pause: add `hold` to a queued issue, or set the loop mode to `off` (the review then doesn't run).
 - Re-queue: reopen it if closed, then add `queued`.
 - Run now: `gh workflow run weekly-review.yml -f dry_run=true` prints what it would file (no issues, no
-  drip); then `gh workflow run weekly-review.yml [-f max_bundles=3]`.
+  drip); then `gh workflow run weekly-review.yml`.
 
 Artifacts (30 days): `weekly-review-input` (collected state, incl. `suggestions.json`),
 `weekly-review-angle-<angle>` (also `weekly-review-angle-suggestions`), `weekly-review-triage`;
