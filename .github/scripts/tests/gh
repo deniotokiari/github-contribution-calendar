@@ -4,9 +4,11 @@
 # outside PRINT_ONLY mode, so any call it doesn't know fails loudly.
 #
 # Fixture files (all optional, defaults in brackets): pr.json, reviews.json [[]], files.json [[]],
-# comments.json [[]], jobs.json (CI run jobs), runs.json, artifacts.json, compare.json, threads.json (GraphQL
+# comments.json [[]], jobs.json (CI run jobs), runs.json, artifacts.json, compare.json (behind_by, files: [{filename}]), threads.json (GraphQL
 # response), review.json (the review artifact), failed.log [empty], merged.json [[]] (gh pr list
-# --state merged), open.json [[]] (gh pr list --state open), issue-list.json [[]] (gh issue list).
+# --state merged), open.json [[]] (gh pr list --state open), issue-list.json [[]] (gh issue list),
+# main-runs.json [{"workflow_runs":[]}] (ci.yml push runs on main; main-runs.fail makes that call fail),
+# lint-runs.json [{"workflow_runs":[]}] (lint.yml runs for a head).
 # ref.json ({"object":{"sha":...}}, branch ref lookup; ABSENT = the lookup fails).
 # comments-<n>.json, when present, answers for issue/PR <n> instead of comments.json.
 set -euo pipefail
@@ -50,6 +52,10 @@ case "$cmd" in
         n=${path#repos/*/issues/}; n=${n%%/*}
         if [ -f "$FIXTURES/comments-$n.json" ]; then out "$(fx "comments-$n.json")"; else out "$(fx comments.json)"; fi ;;
       repos/*/commits/*/pulls) out "$(fx commit-pulls.json)" ;;
+      repos/*/actions/workflows/ci.yml/runs*branch=main*)
+        [ ! -f "$FIXTURES/main-runs.fail" ] || { echo "fake gh: HTTP 502 for $path" >&2; exit 1; }
+        out "$(fx main-runs.json '{"workflow_runs":[]}')" ;;
+      repos/*/actions/workflows/lint.yml/runs*) out "$(fx lint-runs.json '{"workflow_runs":[]}')" ;;
       repos/*/actions/workflows/ci.yml/runs*) out "$(fx runs.json)" ;;
       repos/*/actions/runs/*/jobs*) out "$(fx jobs.json '{"jobs":[]}')" ;;
       repos/*/actions/runs/*/artifacts*) out "$(fx artifacts.json '{"artifacts":[]}')" ;;

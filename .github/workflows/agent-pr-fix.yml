@@ -148,6 +148,7 @@ jobs:
           mkdir -p "$dir"
           echo "FIX_DIR=$dir" >> "$GITHUB_ENV"
           [ -n "$RUN_ID" ] || RUN_ID=$(ci_run_for_sha "$HEAD" | jq -r '.id // empty')
+          # Exit 3 (more threads than one page) aborts on purpose: no fix round on a partial list.
           "$MAIN_SCRIPTS/pr-threads.sh" "$PR" --tracked > "$dir/findings.json"
 
 

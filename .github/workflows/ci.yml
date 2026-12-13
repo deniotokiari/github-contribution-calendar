@@ -346,8 +346,9 @@ jobs:
           dir="$RUNNER_TEMP/review"
           mkdir -p "$dir"
           echo "REVIEW_DIR=$dir" >> "$GITHUB_ENV"
-          "$MAIN_SCRIPTS/pr-threads.sh" "$PR" > "$dir/threads.json"
-          "$MAIN_SCRIPTS/pr-threads.sh" "$PR" --tracked > "$dir/tracked.json"
+          # Exit 3 means a partial list; review-record and the judge treat it as not clean.
+          "$MAIN_SCRIPTS/pr-threads.sh" "$PR" > "$dir/threads.json" || [ $? = 3 ]
+          "$MAIN_SCRIPTS/pr-threads.sh" "$PR" --tracked > "$dir/tracked.json" || [ $? = 3 ]
           gh api --paginate "repos/$REPO/pulls/$PR/reviews" \
             --jq ".[] | select(.user.login == \"$OWNER\" and .state == \"CHANGES_REQUESTED\") | {body}" \
             | jq -rs 'last.body // ""' > "$dir/owner-request.md"

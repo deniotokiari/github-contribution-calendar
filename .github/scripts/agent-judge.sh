@@ -29,7 +29,7 @@ RUN_LINK=${RUN_LINK:-}
 MERGE_TOKEN=${MERGE_TOKEN:-}
 SCRIPTS=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=lib.sh
-source "$SCRIPTS/lib.sh"   # act (PRINT_ONLY), ci_run_for_sha, ci_jobs, latest_review_artifact, review_digest, sha256_of, marker_comment, looks_flaky
+source "$SCRIPTS/lib.sh"   # act (PRINT_ONLY), ci_run_for_sha, ci_jobs, latest_review_artifact, review_digest, sha256_of, marker_comment, looks_flaky, main_ci_red, lint_ok_for_sha
 MARKER='<!-- claude-judge -->'
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -55,7 +55,9 @@ state_comment() { marker_comment "$pr" "$MARKER"; }
 
 write_state() {
   local action=$1 text=$2 state body id
-  state=$(jq -cn --arg k "$KEY" --arg a "$action" '{key: $k, action: $a}')
+  # `updates`: how many times the judge updated this PR's branch (carried over from the last state).
+  state=$(jq -cn --arg k "$KEY" --arg a "$action" --argjson u "${UPDATES:-0}" \
+    '{key: $k, action: $a} + (if $u > 0 then {updates: $u} else {} end)')
   body=$(printf '%s\n<!-- judge-state %s -->\n### Agent judge\n\n**Decision:** %s\n\n%s\n\n---\n<sub>Head %s · mode `%s`%s</sub>\n' \
     "$MARKER" "$state" "$action" "$text" "${head:0:7}" "$MODE" "${RUN_LINK:+ · [run]($RUN_LINK)}")
   log "decision: $action"
@@ -89,9 +91,12 @@ hand_off() {
 # Clean but High risk: the owner's review is the gate, not a failure, so `ready-to-merge` instead of
 # `needs-human`. On a bot's PR the owner's Approve on this head lets the judge merge it; the owner's
 # own PR (GitHub doesn't let you approve your own) the owner merges.
+# $1: the facts. $2 (optional): replaces the how-to-merge line.
 ready() {
   local how
-  if [ "$author" = "$OWNER" ]; then
+  if [ -n "${2:-}" ]; then
+    how=$2
+  elif [ "$author" = "$OWNER" ]; then
     how="Your PR: merge it when you're happy with it."
   elif [ "$touches_workflows" = true ]; then
     how="It changes \`.github/workflows/\`, which \`MERGE_TOKEN\` can't merge: review and merge it yourself."
@@ -145,19 +150,27 @@ KEY=$head
 [ "$head_repo" = "$REPO" ] || { log "fork PR: out of scope"; exit 0; }
 [ "$draft" = false ] || { log "draft"; exit 0; }
 case "$author" in "$OWNER"|claude\[bot\]|dependabot\[bot\]) ;; *) log "author $author: out of scope"; exit 0 ;; esac
-if grep -qxE 'hold|needs-human' <<<"$labels"; then log "labeled hold/needs-human"; exit 0; fi
-
-STATE_COMMENT=$(state_comment)
-prev_state=$(jq -r '.body // ""' <<<"$STATE_COMMENT" | sed -n 's/^<!-- judge-state \(.*\) -->$/\1/p' | head -n1)
-
-check_token_expiry
 
 # ---------------------------------------------------------------- facts: owner review
+# Read before the label exits: the owner's Approve on this head is how a needs-human PR gets merged.
 # The owner's "Request changes" blocks only while it is on the current head: once the fix agent
 # pushes, the review tracks the owner's threads like any other finding.
 owner_review=$(gh api --paginate "repos/$REPO/pulls/$pr/reviews" \
   --jq ".[] | select(.user.login == \"$OWNER\" and (.state == \"APPROVED\" or .state == \"CHANGES_REQUESTED\" or .state == \"DISMISSED\")) | \"\(.state) \(.commit_id)\"" \
   | tail -n1)
+# `hold` always stops the judge. `needs-human` does too, unless the owner approved this head.
+if grep -qx hold <<<"$labels"; then log "labeled hold/needs-human"; exit 0; fi
+if grep -qx needs-human <<<"$labels" && [ "$owner_review" != "APPROVED $head" ]; then
+  log "labeled hold/needs-human"; exit 0
+fi
+
+STATE_COMMENT=$(state_comment)
+prev_state=$(jq -r '.body // ""' <<<"$STATE_COMMENT" | sed -n 's/^<!-- judge-state \(.*\) -->$/\1/p' | head -n1)
+UPDATES=$(jq -r '.updates // 0' <<<"${prev_state:-null}" 2>/dev/null || echo 0)
+[[ $UPDATES =~ ^[0-9]+$ ]] || UPDATES=0
+
+check_token_expiry
+
 if [ "$owner_review" = "CHANGES_REQUESTED $head" ]; then
   log "owner requested changes on this commit; the fix agent handles it"
   exit 0
@@ -256,6 +269,8 @@ gate_reasons=$(jq -r '
 [ -n "$gate_reasons" ] && path_reasons=$(printf '%s\n%s' "$path_reasons" "$gate_reasons" | sed '/^$/d')
 touches_workflows=false
 jq -e 'any(.[]; .filename | startswith(".github/workflows/"))' "$WORK/files.json" >/dev/null && touches_workflows=true
+touches_dotgithub=false
+jq -e 'any(.[]; .filename | startswith(".github/"))' "$WORK/files.json" >/dev/null && touches_dotgithub=true
 
 # Dependabot: "Bump x from 1.2.3 to 2.0.0" is a major update (and 0.x minor bumps break too).
 # Grouped minor/patch PRs ("Bump the … group …") have no single version pair.
@@ -273,7 +288,15 @@ risk=$review_risk
 # ---------------------------------------------------------------- facts: findings
 # Open = unresolved blocking threads (the review resolved the ones it judged fixed; a thread it
 # didn't mention stays unresolved, so it counts) + findings it couldn't post as a thread.
-REPO=$REPO OWNER=$OWNER "$SCRIPTS/pr-threads.sh" "$pr" --tracked > "$WORK/open.json"
+threads_rc=0
+REPO=$REPO OWNER=$OWNER "$SCRIPTS/pr-threads.sh" "$pr" --tracked > "$WORK/open.json" || threads_rc=$?
+if [ "$threads_rc" = 3 ]; then
+  # More threads than pr-threads.sh reads: the open count would be too low, so don't judge.
+  hand_off "too many review threads to judge reliably"
+  exit 0
+elif [ "$threads_rc" != 0 ]; then
+  exit "$threads_rc"
+fi
 open_threads=$(jq length "$WORK/open.json")
 jq '.unposted // []' "$review" > "$WORK/unposted.json"
 unposted=$(jq length "$WORK/unposted.json")
@@ -299,6 +322,9 @@ facts=$(
   printf -- '- Mergeable: **%s**, behind `%s` by %s commit(s)\n' "$mergeable" "$base" "$behind"
 )
 
+# Fail closed: an unreadable behind count must not read as "up to date".
+[[ $behind =~ ^[0-9]+$ ]] || { write_state "waiting: can't read behind" "$facts"; exit 0; }
+
 if [ "$mergeable" = null ]; then
   write_state "waiting: mergeability unknown" "$facts"$'\n\n'"GitHub hasn't computed mergeability yet. Run \`gh workflow run agent-judge.yml -f pr=$pr\` to re-check."
   exit 0
@@ -306,6 +332,13 @@ fi
 
 clean=false
 [ "$ci_ok" = true ] && [ "$open" -eq 0 ] && [ "$mergeable" = true ] && clean=true
+
+# The owner's Approve gets a needs-human PR past the label exit only to merge it. Not clean: stop
+# here, before any re-run, fix round or hand-off (a fix push would void the Approve and strand it).
+if grep -qx needs-human <<<"$labels" && [ "$owner_approved" = true ] && [ "$clean" != true ]; then
+  write_state "approved, but not clean" "Approved by @$OWNER, but this PR is labeled \`needs-human\` and isn't clean, so the judge neither merges it nor sends it to the fix agent. Fix it and Approve the new head, or merge it yourself."$'\n\n'"$facts"
+  exit 0
+fi
 
 # ---------------------------------------------------------------- decision
 # 1. Things the fix agent can't do: hand off without spending a round. (A clean Dependabot major
@@ -347,16 +380,80 @@ if [ "$ci_ok" != true ] && [ "$run_attempt" = 1 ]; then
   fi
 fi
 
+# Wait (exit) while main's CI is red, or when it can't be read: a merge or an update now would build
+# on a broken main. The owner's PAT bypasses the ruleset, so nothing else stops it.
+wait_if_main_red() {
+  local rc=0
+  main_ci_red || rc=$?
+  case $rc in
+    0) write_state "waiting: main is red" "Clean, but the latest CI run on \`$base\` failed. Nothing is merged or updated onto a red \`$base\`; the judge decides again once it is fixed."$'\n\n'"$facts"; exit 0 ;;
+    2) write_state "waiting: can't read main CI" "Clean, but the latest CI run on \`$base\` couldn't be read, so the judge doesn't know whether \`$base\` is green. Nothing is merged or updated until it can tell."$'\n\n'"$facts"; exit 0 ;;
+  esac
+}
+
+# Merge the base branch into this PR with MERGE_TOKEN (so the push starts CI; review and judge
+# follow). Not a fix round. $1: the state text. Exits.
+update_branch() {
+  if [ "$MODE" = comment ]; then write_state "would update the branch" "$facts"; exit 0; fi
+  [ -n "$MERGE_TOKEN" ] || { hand_off "Clean but behind \`$base\`, and \`MERGE_TOKEN\` is not set."$'\n\n'"$facts"; exit 0; }
+  if ! out=$(GH_TOKEN="$MERGE_TOKEN" act gh api -X PUT "repos/$REPO/pulls/$pr/update-branch" -f expected_head_sha="$head" 2>&1); then
+    hand_off "Clean but behind \`$base\`, and updating the branch failed: \`$out\`"$'\n\n'"$facts"
+    exit 0
+  fi
+  UPDATES=$((UPDATES + 1))
+  write_state "updating branch" "$1"$'\n\n'"$facts"
+  exit 0
+}
+
+MAX_UPDATES=3
+# Do the commits the base gained since this head all classify as "no Gradle checks" (ci-changes.sh)?
+# A rename counts under both names (a move out of app/ into docs/ is a source change). Fails closed: an API error, an empty or truncated (300 files) list says no.
+main_gain_needs_no_ci() {
+  local files out
+  files=$(gh api "repos/$REPO/compare/$head...$base" --jq '.files[] | .filename, (.previous_filename // empty)' 2>/dev/null) || return 1
+  [ -n "$files" ] && [ "$(wc -l <<<"$files")" -lt 300 ] || return 1
+  out=$("$SCRIPTS/ci-changes.sh" <<<"$files") || return 1
+  [ "$(grep -cx -e 'build=false' -e 'unit=false' -e 'android=false' -e 'lint=false' <<<"$out")" = 4 ]
+}
+
+# Behind the base branch: update. When the owner's Approve is what lets this PR merge (High risk, or
+# labeled needs-human), it was for the old head: say that they approve the updated head. Exits.
+# Not when main only gained docs/design/repo-automation commits (nothing CI builds), and not a 4th
+# time: a PR that needed 3 updates goes to the owner. In both cases it returns (skip) or exits (cap).
+update_behind() {
+  if main_gain_needs_no_ci; then
+    log "behind \`$base\` only by commits that need no Gradle CI: not updating"
+    return 0
+  fi
+  if [ "$UPDATES" -ge "$MAX_UPDATES" ]; then
+    ready "Clean but still behind \`$base\`."$'\n\n'"$facts" \
+      "The judge already updated the branch $UPDATES times and stops there. Merge it yourself, or update the branch and then merge."
+    exit 0
+  fi
+  if [ "$owner_approved" = true ] && { [ "$risk" = High ] || grep -qx needs-human <<<"$labels"; }; then
+    update_branch "Approved by @$OWNER, but behind \`$base\`: merged \`$base\` in. The approval was on the old head: once CI is green on the updated head, Approve the updated head to merge it."
+  fi
+  update_branch "Clean but behind \`$base\`: merged \`$base\` in. CI, the review and the judge run again."
+}
+
 # Merge this head with MERGE_TOKEN and tidy up. $1: why, for the issue comments.
 merge_pr() {
+  wait_if_main_red
+  # Main may have moved since the facts were read (the merge-cap scan takes a while): re-check, and
+  # update instead of merging a head that wasn't tested on current main.
+  behind=$(gh api "repos/$REPO/compare/$base...$head" --jq .behind_by)
+  [[ $behind =~ ^[0-9]+$ ]] || { write_state "waiting: can't read behind" "$facts"; exit 0; }
+  [ "$behind" -gt 0 ] && update_behind
   if [ "$MODE" != merge ]; then write_state "would merge" "$facts"; exit 0; fi
   [ -n "$MERGE_TOKEN" ] || { hand_off "Clean, but \`MERGE_TOKEN\` is not set."$'\n\n'"$facts"; exit 0; }
   # --match-head-commit: a push after this run's facts were read makes the merge fail.
-  # The owner's PAT bypasses the ruleset, which is why CI was checked above. Never --admin.
+  # The owner's PAT bypasses the ruleset, which is why CI, main and behind were checked above. Never --admin.
   if ! out=$(GH_TOKEN="$MERGE_TOKEN" act gh pr merge "$pr" -R "$REPO" --merge --match-head-commit "$head" 2>&1); then
     hand_off "Clean, but the merge failed: \`$out\`. If it says 401/403, \`MERGE_TOKEN\` has expired or lost access."$'\n\n'"$facts"
     exit 0
   fi
+  # An owner's Approve on a needs-human PR got it here: the hand-off is over.
+  if grep -qx needs-human <<<"$labels"; then remove_label "$pr" needs-human; fi
   if [[ $branch == claude/* ]]; then
     GH_TOKEN="$MERGE_TOKEN" act gh api -X DELETE "repos/$REPO/git/refs/heads/$branch" >/dev/null 2>&1 || true
   fi
@@ -377,15 +474,10 @@ merge_pr() {
 if [ "$clean" = true ] && [ "$risk" != High ]; then
   # The ruleset doesn't require up-to-date branches: test on current main before merging.
   # Update with MERGE_TOKEN so the push starts CI (review and judge follow). Not a fix round.
+  # Not onto a red main, though: that just re-tests the PR against the breakage.
   if [ "$behind" -gt 0 ]; then
-    if [ "$MODE" = comment ]; then write_state "would update the branch" "$facts"; exit 0; fi
-    [ -n "$MERGE_TOKEN" ] || { hand_off "Clean but behind \`$base\`, and \`MERGE_TOKEN\` is not set."$'\n\n'"$facts"; exit 0; }
-    if ! out=$(GH_TOKEN="$MERGE_TOKEN" act gh api -X PUT "repos/$REPO/pulls/$pr/update-branch" -f expected_head_sha="$head" 2>&1); then
-      hand_off "Clean but behind \`$base\`, and updating the branch failed: \`$out\`"$'\n\n'"$facts"
-      exit 0
-    fi
-    write_state "updating branch" "Clean but behind \`$base\`: merged \`$base\` in. CI, the review and the judge run again."$'\n\n'"$facts"
-    exit 0
+    wait_if_main_red
+    update_behind
   fi
 
   # Global circuit breaker: a loop across PRs (fix PR → merge → new fix PR) isn't bounded by the
@@ -408,11 +500,16 @@ if [ "$clean" = true ] && [ "$risk" != High ]; then
   merge_pr "CI green, no open blocking findings, risk $risk"
 fi
 
-# 4. Clean but High risk: the owner's gate. Their Approve on this head merges it (no branch update:
-# the approval is for this commit, like the owner clicking Merge; no merge cap: a human decided).
-# MERGE_TOKEN can't merge workflow changes, so those stay with the owner.
+# 4. Clean but High risk: the owner's gate. Their Approve on this head merges it (no merge cap: a
+# human decided), once main is green and the head is up to date: a behind head is updated, and the
+# owner approves the new head. MERGE_TOKEN can't merge workflow changes, so those stay with the owner.
+# A `.github/` change also needs a green Lint automation run (not one of the four CI jobs).
 if [ "$clean" = true ]; then
   if [ "$owner_approved" = true ] && [ "$touches_workflows" != true ]; then
+    if [ "$touches_dotgithub" = true ] && ! lint_ok_for_sha "$head"; then
+      write_state "waiting: Lint automation" "Approved, but this PR changes \`.github/\` and has no successful Lint automation run for \`${head:0:7}\`. The judge merges once it passes: re-run it with \`gh workflow run agent-judge.yml -f pr=$pr\`."$'\n\n'"$facts"
+      exit 0
+    fi
     merge_pr "CI green, no open blocking findings, risk $risk, approved by @$OWNER"
   fi
   ready "Clean, High risk."$'\n\n'"$facts"
