@@ -213,7 +213,7 @@ jobs:
           # settings) would come from the PR. Main's skills come through agent-prep (MAIN_SKILLS).
           claude_args: |
             --setting-sources user
-            --max-turns 80
+            --max-turns 120
             --allowedTools "${{ env.REASON == 'suggest' && 'Read,Edit,Write,Glob,Grep,Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*),Bash(./gradlew:*)' || 'Read,Edit,Write,Glob,Grep,Bash(git:*),Bash(./gradlew:*)' }}"
             --json-schema '${{ steps.prep.outputs.schema }}'
             --permission-mode dontAsk
@@ -235,6 +235,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           STRUCTURED: ${{ steps.claude.outputs.structured_output }}
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
           CLAUDE_OUTCOME: ${{ steps.claude.outcome }}
           START: ${{ steps.gate.outputs.head }}
-        run: '"$MAIN_SCRIPTS/pr-fix-finish.sh"'
+        run: |
+          if [ -z "${STRUCTURED:-}" ] && [ -n "${EXECUTION_FILE:-}" ] && [ -x "$MAIN_SCRIPTS/structured-from-transcript.sh" ]; then
+            STRUCTURED=$("$MAIN_SCRIPTS/structured-from-transcript.sh" "$EXECUTION_FILE")
+          fi
+          export STRUCTURED
+          "$MAIN_SCRIPTS/pr-fix-finish.sh"

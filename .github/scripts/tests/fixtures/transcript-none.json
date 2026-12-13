@@ -1,0 +1,5 @@
+[
+  {"type": "system", "subtype": "init"},
+  {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "ls"}}]}},
+  {"type": "result", "subtype": "success"}
+]

@@ -92,5 +92,15 @@ budget_var_passed() {
 }
 ok_if "workflows that check the budget pass AGENT_DAILY_CLAUDE_RUNS" budget_var_passed
 
+recovers_structured() {
+  local f bad=0
+  for f in agent-issue.yml agent-pr-fix.yml; do
+    grep -qF 'structured-from-transcript.sh' "$GH/workflows/$f" \
+      || { echo "  $f: no structured-from-transcript.sh fallback" >&2; bad=1; }
+  done
+  return $bad
+}
+ok_if "agent workflows recover structured output from the transcript" recovers_structured
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
