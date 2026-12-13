@@ -34,8 +34,7 @@ concurrency:
        (github.event.action == 'labeled' && github.event.label.name == 'auto-fix' && github.event.sender.login == github.repository_owner) ||
        (github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
         github.event.comment.user.login == github.repository_owner &&
-        contains(github.event.issue.labels.*.name, 'needs-info') &&
-        !contains(github.event.comment.body, '@claude')))
+        contains(github.event.issue.labels.*.name, 'needs-info')))
     ) && format('agent-issue-{0}', inputs.issue || github.event.issue.number) || format('agent-issue-skip-{0}', github.run_id) }}
   cancel-in-progress: false
 
@@ -52,8 +51,7 @@ jobs:
        (github.event.action == 'labeled' && github.event.label.name == 'auto-fix' && github.event.sender.login == github.repository_owner) ||
        (github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
         github.event.comment.user.login == github.repository_owner &&
-        contains(github.event.issue.labels.*.name, 'needs-info') &&
-        !contains(github.event.comment.body, '@claude')))
+        contains(github.event.issue.labels.*.name, 'needs-info')))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -139,7 +137,6 @@ jobs:
               stop "daily Claude budget used"
             fi
           fi
-          jq -e '((.title // "") + (.body // "")) | contains("@claude")' <<<"$issue" >/dev/null && stop "@claude: claude.yml handles it"
           open_prs=$(gh pr list -R "$REPO" --state open --limit 100 --json number,headRefName,labels)
           jq -e --arg n "$ISSUE" 'any(.[]; .headRefName | test("^claude/issue-\($n)(-|$)"))' <<<"$open_prs" >/dev/null \
             && stop_keep "a PR for this issue is already open"
