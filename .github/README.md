@@ -23,9 +23,9 @@ composite action, `.github/actions/setup-android-env`, used by every workflow th
 `local.properties`: the SDK comes from `ANDROID_HOME`, and the app reads the GitHub token from Remote Config
 at runtime, so no build input is secret.
 
-**Gradle cache.** Only runs on main save the Actions cache (Gradle home, including the build cache);
-PR runs, forks included, restore it read-only and get `FROM-CACHE` task hits. The release job doesn't
-save it (`cache-read-only: "true"`), so the R8 mapping file never reaches a cache PRs can restore. The
+**Gradle cache.** Only a push to main saves the Actions cache (Gradle home, including the build cache),
+and in CI `android-test` is the only writer; PR runs, forks and agent runs restore it read-only
+and get `FROM-CACHE` task hits. The release job doesn't save it (`cache-read-only: "true"`), so the R8 mapping file never reaches a cache PRs can restore. The
 configuration cache isn't saved: setup-gradle needs a `cache-encryption-key` secret for it, and the release
 job's entries would hold the signing passwords, for a few seconds of configuration time.
 
@@ -84,7 +84,7 @@ Who can do what, and what stops it. The repo is public; the loop merges without 
 | Outsider | Open issues/PRs, comment, reply on threads, fork PRs | Agents and the review read only text by the owner, `claude[bot]`, `github-actions[bot]`; fork PRs get no secrets, no review, no judge; marker comments are checked for author |
 | Dependabot | Version bumps; its PR code runs in CI | Majors and `github-actions` updates go to the owner; no fix rounds on its PRs; 7-day cooldown |
 | A misled agent (prompt injection via an issue, a dependency, code comments) | Push to `claude/*` and other unprotected branches with the Claude App token; write code that runs in CI | App token can't push `.github/workflows/` or bypass the ruleset; jobs with a write token run main's scripts; the judge reads CI from the run's jobs and trusts the review artifact only with its digest; path floor and quality gates send risky diffs to the owner; merge cap, round caps, daily Claude budget |
-| PR code in `build`/`unit-tests`/`android-test`/`lint` | Run anything on the runner with a read-only token (and the job's runtime token, which a process can read from memory) | Can't write comments, so it can't fake the review digest; check runs by name aren't trusted; the cache is written by main only |
+| PR code in `build`/`unit-tests`/`android-test`/`lint` | Run anything on the runner with a read-only token (and the job's runtime token, which a process can read from memory) | Can't write comments, so it can't fake the review digest; check runs by name aren't trusted; the cache is saved only by a push to main (`android-test` is the only CI writer) |
 
 | Token | Where | Power |
 |---|---|---|
