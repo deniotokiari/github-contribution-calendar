@@ -79,5 +79,25 @@ base; REASON=suggest; CLAUDE_OUTCOME=failure STRUCTURED=''
 base; REASON=suggest; CLAUDE_OUTCOME=failure STRUCTURED=''
       expect_not "suggest mode: never hands off, label stays" 'in-progress|Handed off|needs-human'
 
+# Branch ref moved while the PR head is stale (run 49021015827): the push counts.
+ref2='{"object":{"sha":"2222222222222222222222222222222222222222"}}'
+pushed_stale() {
+  base; STRUCTURED='{"replies": [{"thread_id": "T1", "kind": "fixed", "text": "done"}], "needs_human": false, "reason": "x"}'
+  echo '[{"id": "T1"}]' > "$F/findings.json"; echo "$ref2" > "$F/ref.json"
+}
+pushed_stale; expect "pushed (branch ref moved, PR head stale): replies \"Fixed in\"" 'Fixed in 2222222'
+pushed_stale; expect_not "pushed (branch ref moved, PR head stale): no hand-off" 'Handed off'
+pushed_stale; expect "pushed: waits for CI" 'Pushed 2222222: CI, the review and the judge run on it'
+pushed_stale; expect_not "pushed: not needs-human" 'needs-human'
+base; jq '.state = "closed" | .merged = true' "$F/pr.json" > "$F/p" && mv "$F/p" "$F/pr.json"
+      expect "PR merged meanwhile: says closed" 'PR #7 is closed \(merged: true\); nothing to do'
+base; jq '.state = "closed" | .merged = true' "$F/pr.json" > "$F/p" && mv "$F/p" "$F/pr.json"
+      expect_not "PR merged meanwhile: no labels, no hand-off" 'labels|Handed off|gh pr comment'
+base; REASON=suggest; jq '.state = "closed"' "$F/pr.json" > "$F/p" && mv "$F/p" "$F/pr.json"
+      expect_not "PR closed in suggest mode: no comment" 'suggest mode'
+base; STRUCTURED='{"replies": [], "needs_human": false, "reason": "x"}'; START=2222222222222222222222222222222222222222
+      expect "ref lookup fails: falls back to the PR head" 'Pushed 1111111'
+base; expect "ref lookup fails: no push, still hands off" 'Handed off: needs a decision'
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

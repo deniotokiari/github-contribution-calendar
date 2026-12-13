@@ -53,7 +53,24 @@ handled_replies() {
     '.replies[] | select(.thread_id as $id | $t[0] | any(.id == $id))' <<<"$out"
 }
 
-now=$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)
+# The branch ref, not the PR's head.sha: GitHub updates the PR head a moment after the push, and a
+# read right after the push saw the old head and handed off a fix that had landed (run 49021015827).
+branch_head() {   # <branch>: its tip sha, or empty when the lookup fails
+  gh api "repos/$REPO/git/ref/heads/$1" --jq .object.sha 2>/dev/null </dev/null || true
+}
+
+pr_json=$(gh api "repos/$REPO/pulls/$PR")
+pr_state=$(jq -r '.state // "open"' <<<"$pr_json")
+if [ "$pr_state" != open ]; then
+  # Closed or merged while the agent ran (PR #182): no labels, no hand-off, no comment.
+  echo "PR #$PR is closed (merged: $(jq -r '.merged // false' <<<"$pr_json")); nothing to do"
+  exit 0
+fi
+pr_head=$(jq -r '.head.sha' <<<"$pr_json")
+pr_ref=$(jq -r '.head.ref // ""' <<<"$pr_json")
+now=""
+[ -n "$pr_ref" ] && now=$(branch_head "$pr_ref")
+[ -n "$now" ] || now=$pr_head
 pushed=false; [ "$now" != "$START" ] && pushed=true
 out=${STRUCTURED:-}
 valid=false
@@ -111,7 +128,9 @@ fi
 # START is the PR head the agent started from; the workspace is the PR branch checkout.
 unpushed=0
 if [ "$pushed" != true ]; then
-  unpushed=$(git -C "${GITHUB_WORKSPACE:-.}" rev-list --count "$START..HEAD" 2>/dev/null) || unpushed=0
+  local_head=$(git -C "${GITHUB_WORKSPACE:-.}" rev-parse HEAD 2>&1) || local_head="unknown ($local_head)"
+  echo "Local HEAD ${local_head:0:7}, branch tip ${now:0:7}, START ${START:0:7}" >&2
+  unpushed=$(git -C "${GITHUB_WORKSPACE:-.}" rev-list --count "$START..HEAD") || unpushed=0
 fi
 lost=""
 [ "$unpushed" -gt 0 ] && lost=" The agent made $unpushed commit(s) on the runner that never reached the branch (the push failed or was skipped): see the run's transcript."
