@@ -201,5 +201,22 @@ issue_allows_actions_bot() {
 }
 ok_if "agent-issue allows github-actions[bot]" issue_allows_actions_bot
 
+# GitHub delays or drops crons at minute 0 under load: every schedule runs at an off-minute.
+no_top_of_hour_cron() {
+  ! grep -nE '^\s*-?\s*cron:\s*"?0?0 ' "$GH"/workflows/*.yml
+}
+ok_if "no workflow cron runs at minute 0" no_top_of_hour_cron
+
+# Re-adding `queued` starts the drip at once, but only the owner's `queued` (other labels skip the job).
+drip_starts_on_owner_queued() {
+  local f="$GH/workflows/agent-issue-drip.yml"
+  awk '/^on:/{on=1;next} on&&/^[a-z]/{exit} on' "$f" | grep -qE '^  issues:' &&
+    awk '/^on:/{on=1;next} on&&/^[a-z]/{exit} on' "$f" | grep -qE 'types: \[labeled\]' &&
+    grep -qF "github.event.label.name == 'queued'" "$f" &&
+    grep -qF "github.event.sender.login == github.repository_owner" "$f" &&
+    grep -qF "github.event_name != 'issues'" "$f"
+}
+ok_if "agent-issue-drip: starts on the owner adding queued" drip_starts_on_owner_queued
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

@@ -15,7 +15,7 @@ name: Agent audit
 
 on:
   schedule:
-    - cron: "0 5 * * 1"   # Mondays 05:00 UTC, before the Dependabot batch
+    - cron: "37 5 * * 1"   # Mondays 05:37 UTC, before the Dependabot batch
   workflow_dispatch:
     inputs:
       days:

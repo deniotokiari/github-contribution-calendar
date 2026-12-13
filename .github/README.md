@@ -6,14 +6,14 @@
 |---|---|---|
 | `ci.yml` (**CI**) | PRs, push to `main`, called by `release.yml` | `build` (`assembleDebug`), `unit-tests` (`testDebugUnitTest`), `android-test` (`ciGroupDebugAndroidTest` on a Gradle Managed Device, API 34 emulator with KVM; uploads `android-test-results`) and `lint` (`lintDebug`, uploads `lint-report`) in parallel, all four required; on PRs from this repo, a `review` job runs Claude after them |
 | `agent-issue.yml` | Owner opens an issue, adds `auto-fix`, or comments on a `needs-info` issue; or dispatched (by the drip) | Agent loop: Claude turns the issue into a fix PR, asks a question (`needs-info`), or declines with `needs-human` (instructions: the `issue-fix` skill) |
-| `agent-issue-drip.yml` | Daily 06:00 UTC, an agent PR closed, manual, or `workflow_call` | Agent loop: dispatches `agent-issue.yml` for queued weekly-review bundle issues while agent slots are free; closes a bundle as not planned when its agent PR was closed unmerged |
-| `agent-judge.yml` | CI finished on a PR, manual, or every 2 h (job `sweep`) | Agent loop: merges the PR, starts a fix round, marks it `ready-to-merge`, or hands it to the owner (rules, no model). The sweep decides again on PRs waiting for the merge cap or for mergeability |
+| `agent-issue-drip.yml` | Daily 06:17 UTC (best-effort backstop; re-adding `queued` as the owner starts it at once), an agent PR closed, manual, or `workflow_call` | Agent loop: dispatches `agent-issue.yml` for queued weekly-review bundle issues while agent slots are free; closes a bundle as not planned when its agent PR was closed unmerged |
+| `agent-judge.yml` | CI finished on a PR, manual, or every 6 h at :29 (job `sweep`) | Agent loop: merges the PR, starts a fix round, marks it `ready-to-merge`, or hands it to the owner (rules, no model). The sweep decides again on PRs waiting for the merge cap or for mergeability |
 | `agent-pr-fix.yml` | Dispatched by the judge, by `agent-events.yml`, or by hand | Agent loop: Claude fixes open review threads, failed CI and conflicts on the PR branch (instructions: the `pr-fix` skill) |
 | `agent-events.yml` | Owner removes `hold`/`needs-human` from an in-scope PR (job `judge`), submits "Request changes" (job `fix`) or approves (job `approve`); any PR merged (job `merged`) | Dispatches `agent-judge.yml` for the PR, or `agent-pr-fix.yml` with `reason=owner-review`, so the jobs with secrets run from main, not the PR's merge ref. `merged` only removes labels: `needs-human`/`ready-to-merge` from the PR, `needs-human`/`in-progress` from its issues |
-| `weekly-review.yml` | Saturdays 04:00 UTC, or manual | Weekly project review (instructions: the `weekly-review` skill): six read-only Claude angles and a triage file bundle issues for the agent loop (`weekly-review` + `queued`), held-back issues for the owner and a summary; then runs the drip |
-| `agent-audit.yml` | Mondays 05:00 UTC, or manual | Weekly audit of the agent loop (instructions: the `agent-audit` skill): metrics, a re-review of every PR it merged by itself, anomalies; posts issues labeled `agent-audit` |
+| `weekly-review.yml` | Saturdays 04:23 UTC, or manual | Weekly project review (instructions: the `weekly-review` skill): six read-only Claude angles and a triage file bundle issues for the agent loop (`weekly-review` + `queued`), held-back issues for the owner and a summary; then runs the drip |
+| `agent-audit.yml` | Mondays 05:37 UTC, or manual | Weekly audit of the agent loop (instructions: the `agent-audit` skill): metrics, a re-review of every PR it merged by itself, anomalies; posts issues labeled `agent-audit` |
 | `review-eval.yml` | Weekly (Sunday), or manual | Runs the review skill on seeded-bug patches and scores the results (no model in the scoring) |
-| `branch-cleanup.yml` | Sundays 03:00 UTC, or manual (dry run by default) | Deletes old remote branches: those whose merged PR has their current head, those whose PR was closed unmerged more than 14 days ago, and those with no PR and no commit for 14 days. Never `main`, `archive/*` or a branch with an open PR. Runs main's `branch-cleanup.sh` with `contents: write` and no checkout. To keep a branch for good, move it under `archive/` |
+| `branch-cleanup.yml` | Sundays 02:47 UTC, or manual (dry run by default) | Deletes old remote branches: those whose merged PR has their current head, those whose PR was closed unmerged more than 14 days ago, and those with no PR and no commit for 14 days. Never `main`, `archive/*` or a branch with an open PR. Runs main's `branch-cleanup.sh` with `contents: write` and no checkout. To keep a branch for good, move it under `archive/` |
 | `claude.yml` | `@claude` in issues, PR comments, reviews, by someone with write access | Claude answers, investigates or opens a fix PR |
 | `release.yml` | Manual | Runs CI on main HEAD (skipped when `build`, `unit-tests` and `android-test` already passed on that commit), writes release notes in a read-only job (Claude with the `release-notes` skill, or your input), builds a signed bundle, uploads to Google Play, then tags `versionName` and bumps the patch version on main |
 | `lint.yml` (**Lint automation**) | PRs and pushes to `main` that change `.github/` | `actionlint` (with shellcheck on `run:` blocks), `zizmor` (Actions security audit, settings in `zizmor.yml`), shellcheck on `.github/scripts/` (tests included), every `tests/test-*.sh` (one loop, so a new test needs no workflow edit), the review-eval patch check (every patch must apply), Python syntax check. Not a required check |
@@ -283,7 +283,7 @@ with its decision and the facts behind it.
 7. Clean (CI green, no open findings, mergeable) and not High: behind main → update the branch with
    `MERGE_TOKEN` (CI runs again); else merge (merge commit, `--match-head-commit`, deletes `claude/*`
    branches), unless 20 PRs were auto-merged in the last 24 h (`MERGE_CAP`) → "waiting: merge cap";
-   the scheduled sweep (`agent-judge-sweep.sh`, every 2 h) decides again later.
+   the scheduled sweep (`agent-judge-sweep.sh`, every 6 h) decides again later.
 8. Clean but High → merge if the owner approved the current head (no branch update and no merge cap:
    a human decided; not for workflow changes, which `MERGE_TOKEN` can't merge). Otherwise
    `ready-to-merge`: the owner is assigned on a bot's PR, and the label goes away on the next decision
@@ -313,7 +313,7 @@ owner's own requests (opening an issue, `auto-fix`, "Request changes", manual di
 (`gh workflow run agent-issue.yml -f issue=<n>`). The gate accepts a dispatched issue only if it is a
 `weekly-review` issue filed by `github-actions[bot]`, the owner's, or labeled `auto-fix`; otherwise
 it stops. The weekly review files bundles labeled `weekly-review` and `queued` instead of
-starting the agent on all of them. `agent-issue-drip.yml` (daily, when an agent PR closes, or
+starting the agent on all of them. `agent-issue-drip.yml` (daily best-effort backstop; re-adding `queued` starts it at once; also when an agent PR closes, or
 manual) dispatches the oldest queued bundles into the free slots: 3 minus open `agent` PRs minus
 active (queued or in progress) `agent-issue.yml` runs. It removes `queued` first, then waits (up to
 60 s, then a warning) until its dispatched runs show in the run list, so the next drip counts them.
@@ -383,7 +383,7 @@ one to hand it to the loop. A week with no loop activity posts nothing. The coll
 the `agent-audit-data` artifact for 30 days. Run it now: `gh workflow run agent-audit.yml`
 (add `-f days=14` for a longer window).
 
-**Weekly review** (`weekly-review.yml`, Saturdays 04:00 UTC). Runs only while `AGENT_LOOP_MODE` is
+**Weekly review** (`weekly-review.yml`, Saturdays 04:23 UTC). Runs only while `AGENT_LOOP_MODE` is
 `comment`/`fix`/`merge`. `prepare` (`weekly-review-collect.sh`, no model) collects the known
 weekly-review issues and writes `suggestions.json`: the `consider` lines (non-blocking suggestions) from the automatic "Claude
 review" comments of PRs merged strictly after the last weekly review's commit (the last 7 days when

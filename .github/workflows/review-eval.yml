@@ -16,7 +16,7 @@ name: Review eval
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 3 * * 0"   # Sundays 03:00 UTC: after Saturday's weekly review, before Monday's audit
+    - cron: "11 3 * * 0"   # Sundays 03:11 UTC: after Saturday's weekly review, before Monday's audit
 
 concurrency:
   group: review-eval
