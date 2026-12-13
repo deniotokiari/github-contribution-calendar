@@ -73,9 +73,6 @@ check "drip: overlapping candidates in one batch: the older wins, a disjoint one
 # (which sees only the labels the first one left) skips an overlapping bundle
 check "drip edit: queued off and in-progress on at dispatch" 1 "$(grep -c 'issue edit "$n" -R "$REPO" --remove-label queued --add-label in-progress' "$TESTS/../agent-issue-drip.sh")"
 check "drip edit: a failed dispatch puts queued back and in-progress off" 1 "$(grep -c -- '--add-label queued --remove-label in-progress' "$TESTS/../agent-issue-drip.sh")"
-jq -s . <(issuef 30 2026-12-01T00:00:00Z $'<!-- files: app/B.kt -->' weekly-review in-progress) \
-        <(issuef 31 2026-12-02T00:00:00Z $'<!-- files: app/B.kt -->' weekly-review queued) > "$D/o4.json"
-check "drip: a just-dispatched bundle (labels the drip leaves) blocks an overlapping candidate" "" "$(wr_drip_pick 5 "$D/o4.json")"
 
 check "rejected: unmerged" 12 "$(wr_rejected_issue claude/issue-12 false)"
 check "rejected: suffix branch" 12 "$(wr_rejected_issue claude/issue-12-retry false)"

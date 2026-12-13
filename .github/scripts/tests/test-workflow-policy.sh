@@ -219,5 +219,15 @@ drip_starts_on_owner_queued() {
 }
 ok_if "agent-issue-drip: starts on the owner adding queued" drip_starts_on_owner_queued
 
+# A dispatched run that stops because a PR is already open must keep in-progress: the label belongs to
+# that PR, and removing it would let the drip hand out an overlapping bundle.
+issue_open_pr_stop_keeps_label() {
+  local f="${ISSUE_YML:-$GH/workflows/agent-issue.yml}"
+  grep -qF '&& stop_keep "a PR for this issue is already open"' "$f" &&
+    grep -qE '^ +stop_keep\(\) \{' "$f" &&
+    ! grep -qF ' stop "a PR for this issue is already open"' "$f"
+}
+ok_if "agent-issue: the open-PR stop keeps in-progress" issue_open_pr_stop_keeps_label
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

@@ -94,12 +94,13 @@ jobs:
           [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && dispatch=true
           # The drip adds in-progress when it dispatches (so the next drip sees the bundle as busy);
           # a dispatched run that stops here never starts the agent, so it takes the label off again.
+          # stop_keep leaves it: with an open PR for the issue the label belongs to that PR.
+          stop_keep() { echo "Skipping: $*"; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; }
           stop() {
-            echo "Skipping: $*"; echo "go=false" >> "$GITHUB_OUTPUT"
             if [ "$dispatch" = true ]; then
               gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/in-progress" >/dev/null 2>&1 || true
             fi
-            exit 0
+            stop_keep "$@"
           }
           # The dispatch input is free text: digits only, before it reaches any API call.
           if [ "$dispatch" = true ] && ! [[ $ISSUE =~ ^[0-9]+$ ]]; then
@@ -141,7 +142,7 @@ jobs:
           jq -e '((.title // "") + (.body // "")) | contains("@claude")' <<<"$issue" >/dev/null && stop "@claude: claude.yml handles it"
           open_prs=$(gh pr list -R "$REPO" --state open --limit 100 --json number,headRefName,labels)
           jq -e --arg n "$ISSUE" 'any(.[]; .headRefName | test("^claude/issue-\($n)(-|$)"))' <<<"$open_prs" >/dev/null \
-            && stop "a PR for this issue is already open"
+            && stop_keep "a PR for this issue is already open"
           agent_prs=$(jq '[.[] | select(.labels | any(.name == "agent"))] | length' <<<"$open_prs")
           if [ "$agent_prs" -ge "$MAX_OPEN_AGENT_PRS" ]; then
             if [ "$dispatch" = true ]; then
