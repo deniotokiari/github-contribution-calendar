@@ -28,7 +28,7 @@ name: Weekly review
 
 on:
   schedule:
-    - cron: "0 4 * * 6"   # Saturdays 04:00 UTC: away from Monday's audit, PRs ready by Monday
+    - cron: "23 4 * * 6"   # Saturdays 04:23 UTC: away from Monday's audit, PRs ready by Monday
   workflow_dispatch:
     inputs:
       dry_run:

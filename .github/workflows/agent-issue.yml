@@ -90,9 +90,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          stop() { echo "Skipping: $*"; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; }
           dispatch=false
           [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && dispatch=true
+          # The drip adds in-progress when it dispatches (so the next drip sees the bundle as busy);
+          # a dispatched run that stops here never starts the agent, so it takes the label off again.
+          # stop_keep leaves it: with an open PR for the issue the label belongs to that PR.
+          stop_keep() { echo "Skipping: $*"; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          stop() {
+            if [ "$dispatch" = true ]; then
+              gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/in-progress" >/dev/null 2>&1 || true
+            fi
+            stop_keep "$@"
+          }
           # The dispatch input is free text: digits only, before it reaches any API call.
           if [ "$dispatch" = true ] && ! [[ $ISSUE =~ ^[0-9]+$ ]]; then
             echo "::error::dispatch: issue input is not a number"
@@ -133,7 +142,7 @@ jobs:
           jq -e '((.title // "") + (.body // "")) | contains("@claude")' <<<"$issue" >/dev/null && stop "@claude: claude.yml handles it"
           open_prs=$(gh pr list -R "$REPO" --state open --limit 100 --json number,headRefName,labels)
           jq -e --arg n "$ISSUE" 'any(.[]; .headRefName | test("^claude/issue-\($n)(-|$)"))' <<<"$open_prs" >/dev/null \
-            && stop "a PR for this issue is already open"
+            && stop_keep "a PR for this issue is already open"
           agent_prs=$(jq '[.[] | select(.labels | any(.name == "agent"))] | length' <<<"$open_prs")
           if [ "$agent_prs" -ge "$MAX_OPEN_AGENT_PRS" ]; then
             if [ "$dispatch" = true ]; then
@@ -167,6 +176,33 @@ jobs:
           name: issue-input
           path: ${{ runner.temp }}/issue
           retention-days: 1
+
+      # The gate never opened (a failed gh call, agent-prep or the skill check) in a dispatched run:
+      # `finish` won't run, and the drip already put in-progress on the bundle, which would block it
+      # (and its files) for good. Take the label off; a bundle goes back in the queue once, anything
+      # else is handed off. Every call tolerates failure: this step must not fail itself.
+      - name: Release the dispatched issue after a failed setup
+        if: failure() && github.event_name == 'workflow_dispatch' && steps.gate.outputs.go != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ $ISSUE =~ ^[0-9]+$ ]] || { echo "::warning::issue input is not a number; nothing to release"; exit 0; }
+          retry_marker='<!-- agent-issue-requeued -->'
+          gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/in-progress" >/dev/null 2>&1 || true
+          bundle=$(gh api "repos/$REPO/issues/$ISSUE" --jq 'any(.labels[]; .name == "weekly-review")' 2>/dev/null) || bundle=false
+          requeued=$(gh api --paginate "repos/$REPO/issues/$ISSUE/comments" \
+            --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"$retry_marker\")))] | length" \
+            2>/dev/null | jq -s add 2>/dev/null) || requeued=0
+          if [ "$bundle" = true ] && [ "${requeued:-0}" -eq 0 ]; then
+            gh issue comment "$ISSUE" -R "$REPO" --body "$(printf '%s\n**Setup failed** before the agent started; back in the queue for one more try.\n\n[Run](%s)' "$retry_marker" "$RUN_LINK")" || true
+            gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=queued' >/dev/null || echo "::warning::could not re-queue #$ISSUE"
+            echo "Re-queued once."
+          else
+            gh issue comment "$ISSUE" -R "$REPO" --body "$(printf '**Setup failed** before the agent started; handing off.\n\n[Run](%s)' "$RUN_LINK")" || true
+            gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=needs-human' >/dev/null || echo "::warning::could not label #$ISSUE"
+            echo "Handed off."
+          fi
+          exit 0
 
   # Where Claude runs: it executes ./gradlew and git on the repo's code, so this job holds no
   # `issues: write` and no step after Claude writes anything to GitHub. The answer goes to the finish

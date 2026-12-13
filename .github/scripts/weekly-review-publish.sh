@@ -2,11 +2,17 @@
 # Publishes the weekly project review (weekly-review.yml, publish job): one issue per bundle (labels
 # weekly-review + queued, picked up later by the drip), one per held-back item (weekly-review +
 # needs-human), and one summary issue that supersedes the previous one. Model text only ever goes
-# through jq into --body, never into a command line. A week that files nothing posts nothing.
+# through jq into --body, never into a command line. A bundle issue carries a hidden
+# `<!-- files: a,b -->` marker (the drip skips a bundle that shares a file with one in progress). The
+# summary is posted whenever there is anything to report (filed, already known, or for the owner), with
+# counts computed here from what was filed. Bundles whose files are all owner-only paths (.github/,
+# .claude/, design/, CLAUDE.md), and collect's owner-suggestions.json, go to the summary's "For the
+# owner" section instead of being filed: only this script sees bundles with their files, and the
+# agent can't push those paths. A week with nothing at all posts nothing.
 #
 #   weekly-review-publish.sh <dir> <triage.json>
 #
-# <dir> holds known.json (from weekly-review-collect.sh). The known issues are fetched again (an earlier attempt of this run may have filed some), falling back to
+# <dir> holds known.json and, optionally, owner-suggestions.json (from weekly-review-collect.sh). The known issues are fetched again (an earlier attempt of this run may have filed some), falling back to
 # <dir>/known.json when that fails. So re-running a failed publish files nothing twice.
 # Env: REPO, OWNER, GH_TOKEN, RUN_LINK, HEAD_SHA, PRINT_ONLY ("true": print, change nothing).
 # The workflow may add a top-level missing_angles array to the triage file.
@@ -66,8 +72,25 @@ else
 fi
 wr_filter_triage "$tmp/clean.json" "$known" "$now" > "$tmp/filtered.json"
 
-if [ "$(jq '(.bundles | length) + (.held_back | length)' "$tmp/filtered.json")" -eq 0 ]; then
-  echo "nothing to file: no new bundles or held-back items"
+# Owner-only work is not filed: bundles whose files are all owner paths, plus collect's owner suggestions.
+# Text is shown as written; only "@word" (no mentions) and "<!--" (no hidden text) are defused.
+if [ -f "$dir/owner-suggestions.json" ] && jq -e 'type == "array"' "$dir/owner-suggestions.json" >/dev/null 2>&1; then
+  owner_sugg="$dir/owner-suggestions.json"
+else
+  echo '[]' > "$tmp/owner-sugg.json"; owner_sugg="$tmp/owner-sugg.json"
+fi
+jq -c --slurpfile os "$owner_sugg" "$WR_FILES_DEF $WR_OWNER_DEF"'
+  def owned: wr_files as $f | ($f | length) > 0 and ($f | all(wr_owner_path));
+  .owner = ([.bundles[] | select(owned)
+              | {where: "\(.title) (\(wr_files | map("`\(.)`") | join(", ")))",
+                 text: ([.findings[] | "\(.problem) Fix: \(.suggested_fix)"] | join("\n"))}]
+            + [$os[0][] | {where: "`\(.path)\(if .line != null then ":\(.line)" else "" end)` (PR #\(.pr))", text: (.text | tostring)}]
+            | walk(if type == "string" then gsub("@(?<w>[A-Za-z0-9_-])"; "@\u200b\(.w)") | gsub("<!--"; "&lt;!--") else . end))
+  | .bundles |= [.[] | select(owned | not)]' "$tmp/filtered.json" > "$tmp/filtered1.json"
+mv "$tmp/filtered1.json" "$tmp/filtered.json"
+
+if [ "$(jq '(.bundles | length) + (.held_back | length) + (.dropped | length) + (.owner | length)' "$tmp/filtered.json")" -eq 0 ]; then
+  echo "nothing to file or report: no new bundles, held-back items, known items or owner suggestions"
   exit 0
 fi
 

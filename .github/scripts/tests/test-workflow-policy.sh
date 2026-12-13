@@ -194,5 +194,55 @@ issue_concurrency_matches_prepare_if() {
 }
 ok_if "agent-issue: the concurrency group repeats the prepare job's condition" issue_concurrency_matches_prepare_if
 
+# The drip dispatches agent-issue.yml with GITHUB_TOKEN, so the actor is github-actions[bot]; the Claude
+# action refuses a bot actor unless it is allowed.
+issue_allows_actions_bot() {
+  grep -qE '^ +allowed_bots: "github-actions\[bot\]"$' "$GH/workflows/agent-issue.yml"
+}
+ok_if "agent-issue allows github-actions[bot]" issue_allows_actions_bot
+
+# GitHub delays or drops crons at minute 0 under load: every schedule runs at an off-minute.
+no_top_of_hour_cron() {
+  ! grep -nE '^\s*-?\s*cron:\s*"?0?0 ' "$GH"/workflows/*.yml
+}
+ok_if "no workflow cron runs at minute 0" no_top_of_hour_cron
+
+# Re-adding `queued` starts the drip at once, but only the owner's `queued` (other labels skip the job).
+drip_starts_on_owner_queued() {
+  local f="$GH/workflows/agent-issue-drip.yml" on_block
+  on_block=$(awk '/^on:/{on=1;next} on&&/^[a-z]/{exit} on' "$f")
+  grep -qE '^  issues:' <<<"$on_block" &&
+    grep -qE 'types: \[labeled\]' <<<"$on_block" &&
+    grep -qF "github.event.label.name == 'queued'" "$f" &&
+    grep -qF "github.event.sender.login == github.repository_owner" "$f" &&
+    grep -qF "github.event_name != 'issues'" "$f"
+}
+ok_if "agent-issue-drip: starts on the owner adding queued" drip_starts_on_owner_queued
+
+# A dispatched run that stops because a PR is already open must keep in-progress: the label belongs to
+# that PR, and removing it would let the drip hand out an overlapping bundle.
+issue_open_pr_stop_keeps_label() {
+  local f="${ISSUE_YML:-$GH/workflows/agent-issue.yml}"
+  grep -qF '&& stop_keep "a PR for this issue is already open"' "$f" &&
+    grep -qE '^ +stop_keep\(\) \{' "$f" &&
+    ! grep -qF ' stop "a PR for this issue is already open"' "$f"
+}
+ok_if "agent-issue: the open-PR stop keeps in-progress" issue_open_pr_stop_keeps_label
+
+# A dispatched run whose setup fails before the gate opens must not leave the drip's in-progress label on
+# the bundle: prepare ends with a failure() step that releases it, and prepare can write labels.
+# shellcheck disable=SC2016
+issue_prepare_releases_on_failed_setup() {
+  local f="$GH/workflows/agent-issue.yml" bad=0
+  grep -qF -- "if: failure() && github.event_name == 'workflow_dispatch' && steps.gate.outputs.go != 'true'" "$f" \
+    || { echo "  agent-issue.yml: no failure() release step in prepare" >&2; bad=1; }
+  grep -qF -- "- name: Release the dispatched issue after a failed setup" "$f" || bad=1
+  grep -qF '[[ $ISSUE =~ ^[0-9]+$ ]] || { echo "::warning::issue input is not a number; nothing to release"' "$f" \
+    || { echo "  agent-issue.yml: release step lacks the digit guard" >&2; bad=1; }
+  grep -qF 'id: gate' "$f" || { echo "  agent-issue.yml: no gate step id" >&2; bad=1; }
+  return $bad
+}
+ok_if "agent-issue: prepare releases in-progress when setup fails on a dispatch" issue_prepare_releases_on_failed_setup
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

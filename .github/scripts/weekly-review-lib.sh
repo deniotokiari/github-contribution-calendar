@@ -14,14 +14,23 @@ wr_free_agent_slots() {
 }
 
 # Up to <free> issue numbers to hand to the agent loop, oldest first, one per line. <issues.json> is
-# an array of open issues {number, created_at, labels: [{name}]}. An issue needs weekly-review and
-# queued, and neither needs-human nor hold.
+# an array of open issues {number, created_at, labels: [{name}], body}. An issue needs weekly-review and
+# queued, and neither needs-human nor hold. A candidate is skipped when one of its files (the hidden
+# `<!-- files: a,b -->` marker in its body) equals a file of an `in-progress` issue or of a candidate
+# picked before it: two bundles on the same file would conflict. An issue without a marker never blocks.
 wr_drip_pick() {
   jq -r --argjson free "$1" '
-    [.[] | select(([.labels[].name] as $l
+    def files: ((.body // "") | capture("(?m)^<!-- files: (?<f>[^ >]+) -->\r?$")? | .f | split(",")) // [];
+    [.[] | select([.labels[].name] | index("in-progress")) | files[]] as $busy
+    | [.[] | select(([.labels[].name] as $l
         | ($l | index("weekly-review")) and ($l | index("queued"))
           and ($l | index("needs-human") | not) and ($l | index("hold") | not)))]
-    | sort_by(.created_at, .number) | .[:$free][] | .number' "$2"
+    | sort_by(.created_at, .number)
+    | reduce .[] as $i ({blocked: $busy, picked: []};
+        . as $st | ($i | files) as $f
+        | if ($st.picked | length) < $free and ($f | all(. as $x | $st.blocked | index($x) | not))
+          then .picked += [$i.number] | .blocked += $f else . end)
+    | .picked[]' "$2"
 }
 
 # Issue number of a closed-unmerged agent PR: prints N when <head_ref> is claude/issue-N (optionally
@@ -140,12 +149,29 @@ wr_suggestions_since() {
   if [ -n "$1" ]; then echo "$1"; else jq -rn --arg now "$2" '($now | fromdate - 7 * 86400) | todate'; fi
 }
 
+# A bundle's files without line numbers, sorted and unique; only plain paths (no comma, space or angle
+# bracket) so a path can't break out of the `<!-- files: a,b -->` marker.
+# shellcheck disable=SC2016 # jq program in single quotes
+WR_FILES_DEF='def wr_files: [.findings[]?.files[]? | tostring | sub(":[0-9]+(-[0-9]+)?$"; "")
+                              | select(test("^[^,\\s<>]+$"))] | unique;'
+
+# Owner paths: only the owner changes these (agent config, CLAUDE.md, design). jq def for a path.
+# shellcheck disable=SC2016
+WR_OWNER_DEF='def wr_owner_path: startswith(".github/") or startswith(".claude/") or startswith("design/") or . == "CLAUDE.md";'
+
+# Splits review suggestions: <suggestions.json> -> {owner: [...], rest: [...]}. A suggestion whose path is
+# under .github/, .claude/ or design/, or is CLAUDE.md, is for the owner.
+wr_split_owner_suggestions() {
+  jq -c "$WR_OWNER_DEF"'{owner: [.[] | select(.path | wr_owner_path)], rest: [.[] | select(.path | wr_owner_path | not)]}' "$1"
+}
+
 # Issue body of a bundle: <bundle-json> <run_link>. Hidden markers (id, kind, one per finding id), then
 # angles, expected risk, why, findings (files as `path:line`), acceptance, out of scope and the footer.
 # shellcheck disable=SC2016 # Markdown backticks and jq programs in single quotes
 wr_bundle_body() {
-  jq -r --arg run "$2" '
+  jq -r --arg run "$2" "$WR_FILES_DEF"'
     "<!-- weekly-review-id: \(.id) -->\n<!-- weekly-review-kind: bundle -->\n"
+    + (wr_files | if length == 0 then "" else "<!-- files: \(join(",")) -->\n" end)
     + ([.finding_ids[] | "<!-- weekly-review-finding: \(.) -->\n"] | join(""))
     + "\n**Angles:** \(.angles | join(", "))\n**Expected risk:** \(.expected_risk)\n\n"
     + "## Why\n\n\(.why)\n\n## Findings\n\n"
@@ -170,15 +196,20 @@ wr_held_body() {
 }
 
 # Summary issue body: <filtered-triage.json> <filed.json: [{number, title, kind}]> <head_sha> <run_link>.
-# The triage may carry dropped [{id, title, reason}] and missing_angles [string]. An empty head_sha
-# leaves out the sha marker.
+# The triage may carry dropped [{id, title, reason}], missing_angles [string], failed [{title, kind}]
+# and owner [{where, text}] (suggestions for owner-only paths, printed as they are). The counts line is
+# computed here from filed.json, dropped and owner, never taken from the model's summary_markdown. An
+# empty head_sha leaves out the sha marker.
 # shellcheck disable=SC2016
 wr_summary_body() {
   jq -r --slurpfile filed "$2" --arg sha "$3" --arg run "$4" '
     def section($h; $items): if ($items | length) == 0 then "" else "\n## \($h)\n\n" + ($items | join("\n")) + "\n" end;
+    def n($k): [$filed[0][] | select(.kind == $k)] | length;
     (if $sha != "" then "<!-- weekly-review-summary sha: \($sha) -->\n" else "" end)
     + "\(.summary_markdown)\n"
+    + "\nFiled: \(n("bundle")) bundles, \(n("held")) held back. Already known: \([(.dropped // [])[] | select(.reason | startswith("already known"))] | length). For the owner: \((.owner // []) | length).\n"
     + section("Filed"; [$filed[0][] | "- #\(.number) \(.title) (\(.kind))"])
+    + section("For the owner"; [(.owner // [])[] | "- \(.where)\n  \(.text | gsub("\n"; "\n  "))"])
     + section("Failed to file"; [(.failed // [])[] | "- \(.title) (\(.kind))"])
     + section("Dropped"; [(.dropped // [])[] | "- \(.title) (`\(.id)`): \(.reason)"])
     + section("Angles that produced nothing"; [(.missing_angles // [])[] | "- \(.)"])
