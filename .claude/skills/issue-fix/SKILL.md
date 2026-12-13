@@ -27,9 +27,8 @@ allowed, so each denied call costs a turn. Work like this:
   tasks in one Gradle call are fine). A Gradle call that was denied has not run: don't claim it passed.
 - `app/google-services.json` already exists. Don't check for it or copy it.
 - Edit files with the Edit and Write tools, not heredocs, `sed` or python.
-- Open the PR with `gh pr create --body-file <file>` (write the body with the Write tool first, and
-  don't commit that file), never a multi-line `--body`.
-- The PR URL is in `gh pr create`'s output. Don't look it up with `gh pr view` or `gh pr list`.
+- Read the input files with the Read tool, from the directory the prompt names (outside the repo, but
+  readable for you). Not `cat`.
 
 ## Steps
 
@@ -64,13 +63,16 @@ allowed, so each denied call costs a turn. Work like this:
      PR anyway and say which checks didn't run. CI runs them all.
 
    Never return `decline` or `needs_info` because of verification alone.
-4. **Deliver.** Commit, push the branch once, and open a PR against main with
-   `gh pr create --label agent --body-file <file>`. The body has, in order:
+4. **Deliver.** Stage files by path (`git add <paths>`), never `git add -A` or `git commit -a`. Commit, push the branch once, and open a PR against main with
+   `gh pr create --label agent --body-file <issue dir>/pr-body.md`. The body has, in order:
    - `Fixes #<ISSUE>`;
    - the root cause;
    - the change;
    - a **Verification** section that pastes the last lines of the Gradle output in a code block (the
      `BUILD SUCCESSFUL` line and the tests run/failed counts), not a summary in your own words.
+   Write the body with the Write tool to `pr-body.md` in the directory of the prompt's `issue.md`
+   (outside the checkout, so it can't be committed). Never pass a multi-line `--body`. The PR URL is in
+   `gh pr create`'s output: don't look it up with `gh pr view` or `gh pr list`.
 5. **Return** `pr` and the PR URL in `comment`.
 
 ## Rules

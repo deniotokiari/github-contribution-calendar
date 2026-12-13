@@ -30,9 +30,8 @@ allowed, so each denied call costs a turn. Work like this:
   tasks in one Gradle call are fine). A Gradle call that was denied has not run: don't claim it passed.
 - `app/google-services.json` already exists. Don't check for it or copy it.
 - Edit files with the Edit and Write tools, not heredocs, `sed` or python.
-- Open the PR with `gh pr create --body-file <file>` (write the body with the Write tool first, and
-  don't commit that file), never a multi-line `--body`.
-- The PR URL is in `gh pr create`'s output. Don't look it up with `gh pr view` or `gh pr list`.
+- Read the input files with the Read tool, from the directory the prompt names (outside the repo, but
+  readable for you). Not `cat`.
 
 ## Steps
 
