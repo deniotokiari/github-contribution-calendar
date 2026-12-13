@@ -282,6 +282,8 @@ echo '{"missing_angles": ["performance", "tests"]}' > "$D/miss.json"
 out=$(pub "$D/miss.json")
 check "invalid triage: lists missing angles" 1 "$(grep 'would run: gh issue create' <<<"$out" | grep -c 'Angles that produced nothing.*- performance.*- tests')"
 check "nothing to file: posts nothing" 0 "$(pub "$D/none.json" | grep -c 'would run')"
+echo '{"summary_markdown": "S", "bundles": [], "held_back": [], "missing_angles": ["perf"]}' > "$D/nonemiss.json"
+check "empty triage with missing angles: still posts the summary" 1 "$(pub "$D/nonemiss.json" | grep 'would run: gh issue create' | grep -c 'Angles that produced nothing.*- perf')"
 
 # all-known run still posts a summary, with counts
 jq -s . <(ghissue 41 OPEN "" app/github-actions true 2026-12-06T05:00:00Z $'<!-- weekly-review-id: x -->') \

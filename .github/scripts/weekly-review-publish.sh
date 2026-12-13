@@ -89,7 +89,7 @@ jq -c --slurpfile os "$owner_sugg" "$WR_FILES_DEF $WR_OWNER_DEF"'
   | .bundles |= [.[] | select(owned | not)]' "$tmp/filtered.json" > "$tmp/filtered1.json"
 mv "$tmp/filtered1.json" "$tmp/filtered.json"
 
-if [ "$(jq '(.bundles | length) + (.held_back | length) + (.dropped | length) + (.owner | length)' "$tmp/filtered.json")" -eq 0 ]; then
+if [ "$(jq '(.bundles | length) + (.held_back | length) + (.dropped | length) + (.owner | length) + (.missing_angles // [] | length)' "$tmp/filtered.json")" -eq 0 ]; then
   echo "nothing to file or report: no new bundles, held-back items, known items or owner suggestions"
   exit 0
 fi

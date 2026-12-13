@@ -143,7 +143,6 @@ jobs:
           # Exit 3 (more threads than one page) aborts on purpose: no fix round on a partial list.
           "$MAIN_SCRIPTS/pr-threads.sh" "$PR" --tracked > "$dir/findings.json"
 
-
           echo '[]' > "$dir/unposted.json"
           if [ -n "$RUN_ID" ]; then
             art=$(latest_review_artifact "$RUN_ID")
@@ -180,6 +179,19 @@ jobs:
           path: ${{ runner.temp }}/fix
           retention-days: 1
 
+      # The gate crashed before it decided (a failed gh call, agent-prep, the skill check): `finish`
+      # needs go=true, so nothing else would tell anyone. Only dispatches exist here (the judge's or
+      # the owner's); a known reason that never reached the gate's end hands the PR off.
+      - name: Hand off after a failed setup
+        if: failure() && steps.gate.outputs.go != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$REASON" in judge|suggest|owner-review|manual) ;; *) exit 0 ;; esac
+          gh api "repos/$REPO/issues/$PR/labels" -f 'labels[]=needs-human' >/dev/null || echo "::warning::could not label #$PR"
+          gh pr comment "$PR" -R "$REPO" --body "$(printf '**Fix agent not started:** setup failed before the agent ran. Handing off to the owner.\n\n[Run](%s)' "$RUN_LINK")" || true
+          exit 0
+
   # Where Claude runs: it executes ./gradlew and git on the PR's code, so this job holds no
   # `issues: write` or `actions: write` and no step after Claude writes anything to GitHub. What the
   # finish job can't see on a fresh runner (the workspace's git state, the answer) goes to it as the
@@ -188,7 +200,7 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.go == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: write
       pull-requests: write

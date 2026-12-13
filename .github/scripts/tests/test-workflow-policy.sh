@@ -354,5 +354,23 @@ dangerous_triggers_ignored_inline() {
 }
 ok_if "zizmor: dangerous-triggers is ignored inline on the trigger lines" dangerous_triggers_ignored_inline
 
+# agent-pr-fix: a gate crash before go hands the PR off.
+prfix_prepare_hands_off_on_failed_setup() {
+  grep -qF -- "if: failure() && steps.gate.outputs.go != 'true'" "$GH/workflows/agent-pr-fix.yml"
+}
+ok_if "agent-pr-fix: prepare hands off when setup fails before the gate opens" prfix_prepare_hands_off_on_failed_setup
+
+# The Claude jobs run up to 120 turns: the job timeout must leave room.
+claude_jobs_have_60_minutes() {
+  local pair f j bad=0
+  for pair in agent-pr-fix.yml:fix agent-issue.yml:issue; do
+    f=${pair%:*} j=${pair#*:}
+    awk -v j="  $j:" '$0 == j {on=1; next} on && /^  [a-z-]+:$/ {exit} on && /timeout-minutes: 60$/ {found=1} END {exit !found}' "$GH/workflows/$f" \
+      || { echo "  $f: $j job lacks timeout-minutes: 60" >&2; bad=1; }
+  done
+  return $bad
+}
+ok_if "agent-pr-fix, agent-issue: the Claude job times out at 60 minutes" claude_jobs_have_60_minutes
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

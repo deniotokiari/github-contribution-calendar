@@ -96,8 +96,9 @@ claude_runs_24h() {
 }
 
 # Exit 0 when the loop's daily Claude budget is used up: AGENT_DAILY_CLAUDE_RUNS (default 40) loop runs
-# (claude_runs_24h) in 24 h. Automated starts (judge rounds, drip dispatches, CI fixes) check it; the owner's own requests
-# don't. Bounds a loop that stays inside every per-PR cap (CI fix → PR → rounds → warnings → CI fix).
+# (claude_runs_24h) in 24 h. Automated starts (judge rounds, drip dispatches, CI fixes) check it;
+# the owner's own requests don't. Bounds a loop that stays inside every per-PR cap
+# (CI fix → PR → rounds → warnings → CI fix).
 over_budget() {
   local cap=${AGENT_DAILY_CLAUDE_RUNS:-40} n
   [[ $cap =~ ^[0-9]+$ ]] || cap=40

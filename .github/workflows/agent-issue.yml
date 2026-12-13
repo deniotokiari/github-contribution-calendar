@@ -211,7 +211,7 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.go == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: write
       pull-requests: write
@@ -375,10 +375,10 @@ jobs:
             # A failed run (not a decision) on a weekly-review bundle goes back in the drip's queue
             # once; the marker in the comment makes the second failure a hand-off.
             retry_marker='<!-- agent-issue-requeued -->'
-            bundle=$(gh api "repos/$REPO/issues/$ISSUE" --jq 'any(.labels[]; .name == "weekly-review")')
+            bundle=$(gh api "repos/$REPO/issues/$ISSUE" --jq 'any(.labels[]; .name == "weekly-review")') || bundle=false
             requeued=$(gh api --paginate "repos/$REPO/issues/$ISSUE/comments" \
               --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"$retry_marker\")))] | length" \
-              | jq -s add)
+              | jq -s add) || requeued=0
             if [ "$bundle" = true ] && [ "${requeued:-0}" -eq 0 ]; then
               gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/in-progress" >/dev/null 2>&1 || true
               gh issue comment "$ISSUE" -R "$REPO" --body "$(printf '%s\n**Agent run failed** (outcome: %s); back in the queue for one more try. %s\n\n[Run](%s)' "$retry_marker" "$CLAUDE_OUTCOME" "$comment" "$RUN_LINK")"

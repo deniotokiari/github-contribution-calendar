@@ -171,7 +171,9 @@ fi
 lost=""
 [ "$unpushed" -gt 0 ] && lost=" The agent made $unpushed commit(s) on the runner that never reached the branch (the push failed or was skipped): see the run's transcript."
 
-if [ "$CLAUDE_OUTCOME" != success ] || [ "$valid" != true ]; then
+# A push is progress even when the run then failed (the turn cap, a late error): CI, the review and
+# the judge take it from there. Only a failure with nothing pushed is a hand-off.
+if [ "$pushed" != true ] && { [ "$CLAUDE_OUTCOME" != success ] || [ "$valid" != true ]; }; then
   hand_off "the fix agent failed or returned no result (outcome: $CLAUDE_OUTCOME).$lost"
 elif [ "$pushed" = true ]; then
   if [ "$(jq -r .needs_human <<<"$out")" = true ]; then
