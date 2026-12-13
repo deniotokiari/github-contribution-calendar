@@ -112,6 +112,14 @@ jobs:
         if: env.RUN == 'true'
         run: ./gradlew assembleDebug
 
+      # R8/minify smoke: CI otherwise builds debug only, and a broken release build (keep rules,
+      # shrinker) would surface at release time. Unsigned without RELEASE_* env (app/build.gradle.kts).
+      # Pushes to main only, so PR CI stays fast.
+      - name: Build release APK (R8 smoke)
+        if: env.RUN == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        # This build never ships: skip the Crashlytics mapping upload (noise there, and CI would depend on it).
+        run: ./gradlew :app:assembleRelease -x uploadCrashlyticsMappingFileRelease
+
       # Reports only, and only on failure: nobody downloads the debug APK (~20 MB a run) from CI.
       - name: Upload build reports
         uses: actions/upload-artifact@v7

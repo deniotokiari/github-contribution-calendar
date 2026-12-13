@@ -19,6 +19,11 @@ on:
         default: completed
         type: choice
         options: [ completed, draft ]
+      dry_run:
+        description: "Build and sign only: no Play upload, no tag, no version bump"
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: release
@@ -39,6 +44,7 @@ jobs:
       ci_needed: ${{ steps.ci_state.outputs.needed }}
       version_name: ${{ steps.version.outputs.version_name }}
       version_code: ${{ steps.version.outputs.version_code }}
+      already_released: ${{ steps.tag_check.outputs.already_released }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -65,8 +71,10 @@ jobs:
           echo "version_code=$code" >> "$GITHUB_OUTPUT"
           echo "Releasing $name ($code) from $(git rev-parse HEAD)"
 
-      # Read-only pre-flight: the tag itself is pushed only after the Play upload succeeds.
+      # Read-only pre-flight: the tag itself is pushed (by the `tag` job) only after the Play upload
+      # succeeds. A tag already on the release commit means an earlier run uploaded it: already_released.
       - name: Check the version tag is free
+        id: tag_check
         env:
           TAG: ${{ steps.version.outputs.version_name }}
           SHA: ${{ steps.resolve.outputs.sha }}
@@ -76,13 +84,21 @@ jobs:
           existing=$(awk '$2 ~ /\^\{\}$/ {print $1}' <<<"$refs")
           [ -n "$existing" ] || existing=$(awk '{print $1}' <<<"$refs")
           if [ -n "$existing" ] && [ "$existing" != "$SHA" ]; then
-            echo "::error::Tag $TAG already exists on $existing, not $SHA. Bump versionName on main first."
+            echo "::error::Tag $TAG already exists on $existing, not $SHA. Either main moved since that release (bump versionName/versionCode on main and release that) or the tag is on the wrong commit (owner fix)."
             exit 1
           fi
-          if [ -n "$existing" ]; then echo "Tag $TAG is already on $SHA (re-run)."; else echo "Tag $TAG is free."; fi
+          if [ -n "$existing" ]; then
+            echo "already_released=true" >> "$GITHUB_OUTPUT"
+            echo "Tag $TAG is already on $SHA (re-run): build and upload are skipped."
+          else
+            echo "already_released=false" >> "$GITHUB_OUTPUT"
+            echo "Tag $TAG is free."
+          fi
 
       # main's push already ran CI on this commit in most cases: reuse that result instead of
-      # building and testing the same commit again. Anything but three green checks runs CI.
+      # building and testing the same commit again. Anything but four green checks runs CI.
+      # ci.yml's `lint` job doesn't run under workflow_call, so when release falls back to calling CI,
+      # lint isn't re-run: reuse needs a green lint from the push run.
       - name: Check CI on the release commit
         id: ci_state
         env:
@@ -90,16 +106,16 @@ jobs:
           REPO: ${{ github.repository }}
           SHA: ${{ steps.resolve.outputs.sha }}
         run: |
-          # On an API error gh prints the error body, so anything but exactly "3" runs CI.
+          # On an API error gh prints the error body, so anything but exactly "4" runs CI.
           green=$(gh api "repos/$REPO/commits/$SHA/check-runs?filter=latest&per_page=100" \
-            --jq '[.check_runs[] | select(.app.slug == "github-actions" and (.name == "build" or .name == "unit-tests" or .name == "android-test") and .conclusion == "success") | .name] | unique | length' \
+            --jq '[.check_runs[] | select(.app.slug == "github-actions" and (.name == "build" or .name == "unit-tests" or .name == "android-test" or .name == "lint") and .conclusion == "success") | .name] | unique | length' \
             2>/dev/null) || green=0
-          if [ "$green" = 3 ]; then
+          if [ "$green" = 4 ]; then
             echo "needed=false" >> "$GITHUB_OUTPUT"
-            echo "build, unit-tests and android-test already passed on $SHA; skipping the CI call."
+            echo "build, unit-tests, android-test and lint already passed on $SHA; skipping the CI call."
           else
             echo "needed=true" >> "$GITHUB_OUTPUT"
-            echo "CI hasn't passed on $SHA (green checks: ${green:-0} of 3); running it."
+            echo "CI hasn't passed on $SHA (green checks: ${green:-0} of 4); running it."
           fi
 
   ci:
@@ -121,8 +137,8 @@ jobs:
       actions: read
 
   # Release notes in their own job: Claude reads commits with a read-only token, not in the job that
-  # pushes the tag, and runs while CI builds. Never fails the release: an empty `notes` output means
-  # the release job falls back to the plain commit list.
+  # signs and uploads, and runs while CI builds. Never fails the release: an empty `notes` output means
+  # the release job uses the fixed fallback text.
   notes:
     name: Release notes
     needs: prepare
@@ -191,45 +207,52 @@ jobs:
         run: |
           delim="NOTES_$(openssl rand -hex 8)"
           printf 'notes<<%s\n%s\n%s\n' "$delim" "$NOTES" "$delim" >> "$GITHUB_OUTPUT"
-          printf -- '--- notes ---\n%s\n' "${NOTES:-(empty: the release job uses the commit list)}"
+          printf -- '--- notes ---\n%s\n' "${NOTES:-(empty: the release job uses the fallback text)}"
 
+  # The only job with the `release` environment (owner approval, main only); the keystore secrets and
+  # the Play key are repo secrets. It holds no write token: the tag is pushed by the `tag` job.
   release:
-    name: Tag, sign and upload to Google Play
+    name: Sign and upload to Google Play
     # `notes` never blocks: its result isn't checked below, only waited for.
     needs: [ prepare, ci, notes ]
     # `ci` is skipped when CI already passed on the commit: run then too, never after a failed CI.
     if: ${{ !cancelled() && needs.prepare.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.ci.result) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: release
     permissions:
-      contents: write
+      contents: read
     env:
       SHA: ${{ needs.prepare.outputs.sha }}
       VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
       VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
+      # A re-run after a successful upload: the tag is on the commit already, nothing to build.
+      ALREADY_RELEASED: ${{ needs.prepare.outputs.already_released }}
     steps:
-      # Keeps the token in git config on purpose: this job pushes the release tag.
-      - uses: actions/checkout@v7 # zizmor: ignore[artipacked]
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.prepare.outputs.sha }}
-          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Configure git
+      - name: Already released
+        if: env.ALREADY_RELEASED == 'true'
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "Version $VERSION_NAME is already released from $SHA: skipping build and upload, the tag and bump jobs still run." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Dry run
+        if: inputs.dry_run == true
+        run: |
+          echo "Dry run: $VERSION_NAME ($VERSION_CODE) is built and signed only. No Play upload, no tag, no version bump." | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Write release notes
-        # From the notes job (the input, or Claude's text); empty means the plain commit list.
+        if: env.ALREADY_RELEASED != 'true'
+        # From the notes job (the input, or Claude's text); empty means the fixed fallback text.
         env:
           NOTES: ${{ needs.notes.outputs.notes }}
         run: |
           mkdir -p whatsnew
-          if [ -z "$NOTES" ]; then
-            prev=$(git describe --tags --abbrev=0 "$SHA^" 2>/dev/null || true)
-            range=${prev:+$prev..}$SHA
-            NOTES=$(git log --no-merges --pretty='• %s' "$range")
-          fi
+          # Not raw commit subjects: they can name GitHub, which the Play listing must not.
+          [ -n "$NOTES" ] || NOTES='• Bug fixes and performance improvements'
           # Play allows 500 characters (not bytes: "•" is 3 bytes). Keep whole lines that fit.
           printf '%s' "$NOTES" | python3 -c '
           import sys
@@ -243,6 +266,7 @@ jobs:
           echo "--- whatsnew-en-US ---"; cat whatsnew/whatsnew-en-US
 
       - name: Decode keystore
+        if: env.ALREADY_RELEASED != 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
@@ -251,12 +275,14 @@ jobs:
           echo "RELEASE_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
       - uses: ./.github/actions/setup-android-env
+        if: env.ALREADY_RELEASED != 'true'
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
           require-config: "true"
           cache-read-only: "true"
 
       - name: Build signed release bundle
+        if: env.ALREADY_RELEASED != 'true'
         env:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
@@ -269,13 +295,31 @@ jobs:
       # The bundle only: anyone signed in to GitHub can download a public repo's artifacts, and the R8
       # mapping file would de-obfuscate the app. Play gets it below (mappingFile) for crash reports.
       - name: Upload bundle artifact
+        if: env.ALREADY_RELEASED != 'true'
         uses: actions/upload-artifact@v7
         with:
           name: release-${{ env.VERSION_NAME }}
           path: app/build/outputs/bundle/release/app-release.aab
           retention-days: 30
 
+      # Last step before the upload. Play's listing must not name GitHub (brand rule). Notes the owner
+      # typed fail the run; notes Claude wrote are swapped for the fallback text.
+      - name: Check the notes against the brand rule
+        if: env.ALREADY_RELEASED != 'true'
+        env:
+          OWNER_NOTES: ${{ inputs.release_notes != '' }}
+        run: |
+          if grep -Eiq 'github|octocat' whatsnew/whatsnew-en-US; then
+            if [ "$OWNER_NOTES" = true ]; then
+              echo "::error::The release notes name GitHub or Octocat, which the Play listing must not. Reword them and re-run."
+              exit 1
+            fi
+            echo "::warning::Claude's release notes named GitHub or Octocat: using the fallback text."
+            printf '%s' '• Bug fixes and performance improvements' > whatsnew/whatsnew-en-US
+          fi
+
       - name: Upload to Google Play
+        if: env.ALREADY_RELEASED != 'true' && inputs.dry_run != true
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
@@ -287,15 +331,43 @@ jobs:
           whatsNewDirectory: whatsnew
           mappingFile: app/build/outputs/mapping/release/mapping.txt
 
-      # After the upload, so a failed build or upload leaves no tag on a commit that was never
-      # released. The early check in prepare already failed if the tag is taken by another commit.
+      - name: Delete the decoded keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+  # Pushes the release tag (bare versionName), after the upload. Its own job so the token that can push
+  # never shares a runner with the keystore. A tag ruleset allows creating tags but not moving or
+  # deleting them, so a tag on the wrong commit is fixed by the owner only.
+  tag:
+    name: Tag release commit
+    needs: [ prepare, release ]
+    if: ${{ !cancelled() && needs.release.result == 'success' && inputs.dry_run != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      SHA: ${{ needs.prepare.outputs.sha }}
+      VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
+      VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
+    steps:
+      # Keeps the token in git config on purpose: this job pushes the release tag.
+      # fetch-depth: 0 is required: it fetches the tags, so the "already on SHA, keep it" path below
+      # sees an existing tag instead of trying (and failing) to push it again.
+      - uses: actions/checkout@v7 # zizmor: ignore[artipacked]
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          fetch-depth: 0
+
       - name: Tag release commit
         run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           tag="$VERSION_NAME"
           if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
             existing=$(git rev-list -n 1 "$tag")
             if [ "$existing" != "$SHA" ]; then
-              echo "::error::Tag $tag already exists on $existing, not $SHA. Bump versionName on main first."
+              echo "::error::Tag $tag already exists on $existing, not $SHA. Either main moved since that release (bump versionName/versionCode on main and release that) or the tag is on the wrong commit (owner fix)."
               exit 1
             fi
             echo "Tag $tag already on $SHA (re-run), keeping it."
@@ -306,9 +378,9 @@ jobs:
 
   bump-version:
     name: Bump patch version on main
-    needs: [ prepare, release ]
-    # Explicit: a skipped `ci` further up would otherwise skip this job too.
-    if: ${{ !cancelled() && needs.release.result == 'success' }}
+    needs: [ prepare, tag ]
+    # Explicit: a skipped `ci` further up would otherwise skip this job too. Not on a dry run (tag skipped).
+    if: ${{ !cancelled() && needs.tag.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

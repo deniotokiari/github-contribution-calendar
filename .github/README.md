@@ -4,7 +4,7 @@
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `ci.yml` (**CI**) | PRs, push to `main`, called by `release.yml` | `build` (`assembleDebug`), `unit-tests` (`testDebugUnitTest`), `android-test` (`ciGroupDebugAndroidTest` on a Gradle Managed Device, API 34 emulator with KVM; uploads `android-test-results`) and `lint` (`lintDebug`, uploads `lint-report`) in parallel, all four required; on PRs from this repo, a `review` job runs Claude after them |
+| `ci.yml` (**CI**) | PRs, push to `main`, called by `release.yml` | `build` (`assembleDebug`, plus an unsigned `assembleRelease` R8 smoke on pushes to `main` only), `unit-tests` (`testDebugUnitTest`), `android-test` (`ciGroupDebugAndroidTest` on a Gradle Managed Device, API 34 emulator with KVM; uploads `android-test-results`) and `lint` (`lintDebug`, uploads `lint-report`) in parallel, all four required; on PRs from this repo, a `review` job runs Claude after them |
 | `agent-issue.yml` | Owner opens an issue, adds `auto-fix`, or comments on a `needs-info` issue; or dispatched (by the drip) | Agent loop: Claude turns the issue into a fix PR, asks a question (`needs-info`), or declines with `needs-human` (instructions: the `issue-fix` skill) |
 | `agent-issue-drip.yml` | Daily 06:17 UTC (best-effort backstop; re-adding `queued` as the owner starts it at once), an agent PR closed, manual, or `workflow_call` | Agent loop: dispatches `agent-issue.yml` for queued weekly-review bundle issues while agent slots are free; closes a bundle as not planned when its agent PR was closed unmerged |
 | `agent-judge.yml` | CI finished on a PR, manual, or every 2 h (job `sweep`) | Agent loop: merges the PR, starts a fix round, marks it `ready-to-merge`, or hands it to the owner (rules, no model). The sweep decides again on PRs waiting for the merge cap or for mergeability |
@@ -111,7 +111,9 @@ Who can do what, and what stops it. The repo is public; the loop merges without 
 | `GITHUB_TOKEN` | Every job, scoped per job (`permissions: {}` at the top) | Read code; labels, comments, dispatch where granted; never set on a Claude step. The agent-issue and agent-pr-fix jobs where Claude runs have no `issues: write` or `actions: write` (`test-workflow-policy.sh` checks); their `prepare` and `finish` jobs hold them, with no PR code |
 | Claude App token | Minted by claude-code-action in the issue/fix/`@claude` jobs; not in the review, weekly-review or eval jobs (they pass `github_token`) | Push branches (not workflows), open PRs; can't bypass the ruleset |
 | `MERGE_TOKEN` (owner PAT) | `agent-judge.yml`, which runs from main and no PR code; also read, for its expiry date only, by `agent-audit.yml`'s `collect` job, which runs no model | Merge and update branches; bypasses the ruleset, so the judge checks CI itself |
-| `RELEASE_BUMP_DEPLOY_KEY` | `release.yml` bump job | Push the version bump to main |
+| `RELEASE_BUMP_DEPLOY_KEY` | `release.yml` prepare and bump jobs | Push the version bump to main |
+| Keystore and Play key secrets (repo secrets) | `release.yml` `release` job, the only job with `environment: release` | Sign and upload; the owner approves each run. Repo secrets, so other workflows on main could read them too: the environment gates the release, not the secrets |
+| `GITHUB_TOKEN` with `contents: write` | `release.yml` `tag` job only | Push the release tag; the `release` job has `contents: read` and no persisted credentials |
 
 ## Action pinning
 
@@ -129,10 +131,13 @@ package by default, Google no longer serves it, and the step fails.
 
 ## Releasing
 
-`release.yml` (manual dispatch: track, status, optional notes) pins main HEAD and builds a signed
-`:app:bundleRelease` (`RELEASE_*` secrets → env vars read in `app/build.gradle.kts`). **Bump
-`versionCode`/`versionName` in `app/build.gradle.kts` on main first**: the run fails early if the tag
-already exists on another commit. Use status `draft` while the listing has never been published.
+`release.yml` (manual dispatch: track, status, optional notes, `dry_run`) pins main HEAD and builds a signed
+`:app:bundleRelease` (`RELEASE_*` secrets → env vars read in `app/build.gradle.kts`) in the `release` job, which
+waits for the owner to approve the `release` environment. A separate `tag` job pushes the tag, then the bump job
+runs. The run fails early if the tag already exists on another commit; if it is already on the release commit
+(`already_released`), a re-run skips build and upload. `dry_run` builds and signs only. Fallback notes are
+`• Bug fixes and performance improvements`, and notes naming GitHub fail (owner) or are replaced (Claude). Use
+status `draft` while the listing has never been published. Recovery steps: the `release` skill.
 `gradle.properties` turns on Gradle's build cache, configuration cache and parallel builds.
 
 ## Required checks
@@ -216,9 +221,9 @@ bumped. A red CI on a Dependabot PR usually means that, not a broken library.
 | `GOOGLE_SERVICES` | all Gradle jobs | `app/google-services.json` |
 | `CLAUDE_CODE_OAUTH_TOKEN` | review, `claude.yml`, agent loop, release notes, review eval | Claude Code OAuth token |
 | `MERGE_TOKEN` | `agent-judge.yml` (merge, update branch); `agent-audit.yml`'s `collect` job reads its expiry date only (no model in that job) | Owner's fine-grained PAT: this repo only, Contents and Pull requests read/write. Events from it start workflows, so CI runs on main after an auto-merge. The judge opens an issue 14 days before it expires |
-| `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` | `release.yml` | Upload keystore and its credentials |
-| `PLAY_SERVICE_ACCOUNT_JSON` | `release.yml` | Google Play service account key |
-| `RELEASE_BUMP_DEPLOY_KEY` | `release.yml` (bump-version) | Private key of the write deploy key `release-version-bump` |
+| `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` | `release.yml` | Upload keystore and its credentials. Repo secrets; the `release` environment only adds the owner's approval |
+| `PLAY_SERVICE_ACCOUNT_JSON` | `release.yml` | Google Play service account key; a repo secret like the keystore |
+| `RELEASE_BUMP_DEPLOY_KEY` | `release.yml` (prepare, bump-version) | Private key of the write deploy key `release-version-bump` |
 
 ## Agent loop
 

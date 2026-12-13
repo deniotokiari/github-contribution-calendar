@@ -244,5 +244,38 @@ issue_prepare_releases_on_failed_setup() {
 }
 ok_if "agent-issue: prepare releases in-progress when setup fails on a dispatch" issue_prepare_releases_on_failed_setup
 
+# release.yml hardening: environment only on the signing job, dry_run, no persisted token, brand check.
+REL="$GH/workflows/release.yml"
+release_env_only_on_release() {
+  local job n
+  job=$(job_block "$REL" release)
+  grep -qE '^    environment: release$' <<<"$job" || return 1
+  n=$(grep -cE '^    environment:' "$REL" || true)
+  [ "$n" = 1 ]
+}
+ok_if "release.yml: environment: release only on the release job" release_env_only_on_release
+
+release_has_dry_run() { grep -qE '^      dry_run:$' "$REL"; }
+ok_if "release.yml: has a dry_run input" release_has_dry_run
+
+release_checkout_no_persist() {
+  local job
+  job=$(job_block "$REL" release)
+  grep -qE '^ +persist-credentials: false$' <<<"$job"
+}
+ok_if "release.yml: the release job checkout drops credentials" release_checkout_no_persist
+
+release_brand_grep() { grep -qF "grep -Eiq 'github|octocat'" "$REL"; }
+ok_if "release.yml: notes brand grep present" release_brand_grep
+
+# ci.yml build job: an R8/minify smoke (assembleRelease), gated on a push to main so PR CI stays fast.
+build_has_release_smoke() {
+  local job
+  job=$(job_block "$CI" build)
+  grep -qF 'run: ./gradlew :app:assembleRelease -x uploadCrashlyticsMappingFileRelease' <<<"$job" &&
+    grep -qF "if: env.RUN == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'" <<<"$job"
+}
+ok_if "ci.yml: build runs assembleRelease only on a push to main" build_has_release_smoke
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
