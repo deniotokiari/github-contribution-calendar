@@ -15,7 +15,8 @@
 # Env: REPO, OWNER, GH_TOKEN, PR, REASON (judge | suggest | owner-review | manual), RUN_LINK,
 # START (PR head when the agent started), FIX_DIR (holds findings.json), CLAUDE_OUTCOME (the Claude
 # step's outcome), STRUCTURED (its structured output, may be empty), PRINT_ONLY ("true": change
-# nothing; also makes post-suggestions.py print only).
+# nothing; also makes post-suggestions.py print only), LOCAL_HEAD (optional test hook: the workspace
+# HEAD, instead of asking git).
 # shellcheck disable=SC2016 # GraphQL variables and jq programs in single quotes
 set -euo pipefail
 
@@ -71,7 +72,22 @@ pr_ref=$(jq -r '.head.ref // ""' <<<"$pr_json")
 now=""
 [ -n "$pr_ref" ] && now=$(branch_head "$pr_ref")
 [ -n "$now" ] || now=$pr_head
-pushed=false; [ "$now" != "$START" ] && pushed=true
+# "Pushed" means the agent's own commit is on the branch: the tip moving alone is not enough, since
+# the owner or the judge (update-branch) may have moved it during the run.
+local_head=${LOCAL_HEAD:-$(git -C "${GITHUB_WORKSPACE:-.}" rev-parse HEAD 2>/dev/null || true)}
+echo "local HEAD ${local_head:0:7}, branch tip ${now:0:7}, start ${START:0:7}" >&2
+pushed=false moved=false
+if [ "$now" != "$START" ]; then
+  if [ -z "$local_head" ] || [ "$local_head" = "$START" ]; then
+    moved=true
+  elif [ "$local_head" = "$now" ]; then
+    pushed=true
+  else
+    rel=$(gh api "repos/$REPO/compare/$local_head...$now" --jq .status 2>/dev/null </dev/null || true)
+    case "$rel" in identical | ahead) pushed=true ;; *) moved=true ;; esac
+  fi
+fi
+shown=$now; [ "$pushed" = true ] && shown=$local_head   # the commit to cite
 out=${STRUCTURED:-}
 valid=false
 jq -e '(.replies | type) == "array"' <<<"$out" >/dev/null 2>&1 && valid=true
@@ -83,7 +99,7 @@ if [ "$REASON" = suggest ]; then
     note "the agent failed or returned no result (outcome: $CLAUDE_OUTCOME); no suggestions."
     exit 0
   fi
-  if [ "$pushed" = true ]; then
+  if [ "$pushed" = true ] || [ "$moved" = true ]; then
     note "the PR moved to ${now:0:7} while the agent worked, so its suggestions would be stale; none posted."
     exit 0
   fi
@@ -107,13 +123,18 @@ if [ "$REASON" = suggest ]; then
 fi
 
 # ---------------------------------------------------------------- fix round
+if [ "$moved" = true ]; then
+  comment "$(printf '**Agent PR fix** (%s): the branch moved to %s while the agent worked and the agent'"'"'s own commit is not on it, so its result was not applied. CI and the judge run on the new head.\n\n[Run](%s)' "$REASON" "${now:0:7}" "$RUN_LINK")"
+  echo "Branch moved to ${now:0:7} without the agent's commit; nothing applied."
+  exit 0
+fi
 not_changed=0
 if [ "$valid" = true ]; then
   # "Fixed" only when something was pushed.
   handled_replies | while IFS= read -r r; do
     kind=$(jq -r .kind <<<"$r"); text=$(jq -r .text <<<"$r")
     if [ "$kind" = fixed ] && [ "$pushed" = true ]; then
-      body="Fixed in ${now:0:7}: $text"
+      body="Fixed in ${shown:0:7}: $text"
     elif [ "$kind" = not_changed ]; then
       body="Not changed: $text"
     else
@@ -128,8 +149,6 @@ fi
 # START is the PR head the agent started from; the workspace is the PR branch checkout.
 unpushed=0
 if [ "$pushed" != true ]; then
-  local_head=$(git -C "${GITHUB_WORKSPACE:-.}" rev-parse HEAD 2>&1) || local_head="unknown ($local_head)"
-  echo "Local HEAD ${local_head:0:7}, branch tip ${now:0:7}, START ${START:0:7}" >&2
   unpushed=$(git -C "${GITHUB_WORKSPACE:-.}" rev-list --count "$START..HEAD") || unpushed=0
 fi
 lost=""
@@ -139,9 +158,9 @@ if [ "$CLAUDE_OUTCOME" != success ] || [ "$valid" != true ]; then
   hand_off "the fix agent failed or returned no result (outcome: $CLAUDE_OUTCOME).$lost"
 elif [ "$pushed" = true ]; then
   if [ "$(jq -r .needs_human <<<"$out")" = true ]; then
-    comment "$(printf '**Fix agent pushed %s** and left a note; the loop goes on (CI, the review and the judge run on the push):\n\n%s\n\n[Run](%s)' "${now:0:7}" "$(jq -r .reason <<<"$out")" "$RUN_LINK")"
+    comment "$(printf '**Fix agent pushed %s** and left a note; the loop goes on (CI, the review and the judge run on the push):\n\n%s\n\n[Run](%s)' "${shown:0:7}" "$(jq -r .reason <<<"$out")" "$RUN_LINK")"
   fi
-  echo "Pushed ${now:0:7}: CI, the review and the judge run on it."
+  echo "Pushed ${shown:0:7}: CI, the review and the judge run on it."
 elif [ "$(jq -r .needs_human <<<"$out")" = true ]; then
   hand_off "$(jq -r .reason <<<"$out")$lost"
 elif [ "$unpushed" -gt 0 ]; then
