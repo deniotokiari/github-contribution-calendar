@@ -268,5 +268,14 @@ ok_if "release.yml: the release job checkout drops credentials" release_checkout
 release_brand_grep() { grep -qF "grep -Eiq 'github|octocat'" "$REL"; }
 ok_if "release.yml: notes brand grep present" release_brand_grep
 
+# ci.yml build job: an R8/minify smoke (assembleRelease), gated on a push to main so PR CI stays fast.
+build_has_release_smoke() {
+  local job
+  job=$(job_block "$CI" build)
+  grep -qF 'run: ./gradlew :app:assembleRelease' <<<"$job" &&
+    grep -qF "if: env.RUN == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'" <<<"$job"
+}
+ok_if "ci.yml: build runs assembleRelease only on a push to main" build_has_release_smoke
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
