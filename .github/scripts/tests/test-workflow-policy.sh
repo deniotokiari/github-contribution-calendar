@@ -102,5 +102,12 @@ recovers_structured() {
 }
 ok_if "agent workflows recover structured output from the transcript" recovers_structured
 
+# claude_args can't expand $RUNNER_TEMP, so the fix inputs outside the workspace need --add-dir
+# (without it every run starts with denied cd/cat attempts).
+pr_fix_adds_input_dir() {
+  grep -qE '^ +--add-dir \$\{\{ runner\.temp \}\}/fix$' "$GH/workflows/agent-pr-fix.yml"
+}
+ok_if "agent-pr-fix.yml claude_args has --add-dir for the fix inputs" pr_fix_adds_input_dir
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

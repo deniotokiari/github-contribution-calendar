@@ -11,13 +11,28 @@ You are fixing this PR on its own branch so it can be merged.
 ## Inputs
 
 The prompt that sent you here gives the PR number, its `BRANCH` (checked out), who asked (`ASKED BY`),
-the `MODE` (`fix` or `suggest`) and these files:
+the `MODE` (`fix` or `suggest`) and these files. They sit outside the repo, in a directory the job made
+readable for you: open them with the Read tool (not `cat` or `cd`), by the paths in the prompt.
 
 - **findings.json**: open findings, as unresolved review threads (trusted authors only);
 - **unposted.json**: findings without a review thread (the review couldn't attach them);
 - **owner.md**: the owner's reviews and comments on the PR;
 - **ci.txt**: CI on the head commit; **failed.log**: the failed CI log (empty when CI passed);
 - **merge.txt**: the merge state (`mergeable: false` means a conflict with main).
+
+## Environment
+
+The job has already set everything up, and `--permission-mode dontAsk` denies any command that is not
+allowed, so each denied call costs a turn. Work like this:
+
+- Never `cd`. You start in the repo root and stay there; use paths relative to it.
+- Run `./gradlew <tasks>` from the repo root, one command per call, no `&&` or `;` chains (several
+  tasks in one Gradle call are fine). A Gradle call that was denied has not run: don't claim it passed.
+- `app/google-services.json` already exists. Don't check for it or copy it.
+- Edit files with the Edit and Write tools, not heredocs, `sed` or python.
+- Open the PR with `gh pr create --body-file <file>` (write the body with the Write tool first, and
+  don't commit that file), never a multi-line `--body`.
+- The PR URL is in `gh pr create`'s output. Don't look it up with `gh pr view` or `gh pr list`.
 
 ## Steps
 

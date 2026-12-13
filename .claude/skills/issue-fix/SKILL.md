@@ -13,8 +13,23 @@ unfinished check on your side is no reason to stop.
 ## Inputs
 
 The prompt that sent you here gives the issue number (`ISSUE`), who opened it, and a file with the
-issue's title, body and the owner's comments. If you asked a question on an earlier run, the owner's
+issue's title, body and the owner's comments. It sits outside the repo, in a directory the job made
+readable for you: open it with the Read tool, by the path in the prompt. If you asked a question on an earlier run, the owner's
 answer is among those comments: act on it.
+
+## Environment
+
+The job has already set everything up, and `--permission-mode dontAsk` denies any command that is not
+allowed, so each denied call costs a turn. Work like this:
+
+- Never `cd`. You start in the repo root and stay there; use paths relative to it.
+- Run `./gradlew <tasks>` from the repo root, one command per call, no `&&` or `;` chains (several
+  tasks in one Gradle call are fine). A Gradle call that was denied has not run: don't claim it passed.
+- `app/google-services.json` already exists. Don't check for it or copy it.
+- Edit files with the Edit and Write tools, not heredocs, `sed` or python.
+- Open the PR with `gh pr create --body-file <file>` (write the body with the Write tool first, and
+  don't commit that file), never a multi-line `--body`.
+- The PR URL is in `gh pr create`'s output. Don't look it up with `gh pr view` or `gh pr list`.
 
 ## Steps
 
@@ -50,7 +65,7 @@ answer is among those comments: act on it.
 
    Never return `decline` or `needs_info` because of verification alone.
 4. **Deliver.** Commit, push the branch once, and open a PR against main with
-   `gh pr create --label agent`. The body has, in order:
+   `gh pr create --label agent --body-file <file>`. The body has, in order:
    - `Fixes #<ISSUE>`;
    - the root cause;
    - the change;

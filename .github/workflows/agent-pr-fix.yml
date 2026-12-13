@@ -216,6 +216,7 @@ jobs:
             --max-turns 120
             --allowedTools "${{ env.REASON == 'suggest' && 'Read,Edit,Write,Glob,Grep,Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*),Bash(./gradlew:*)' || 'Read,Edit,Write,Glob,Grep,Bash(git:*),Bash(./gradlew:*)' }}"
             --json-schema '${{ steps.prep.outputs.schema }}'
+            --add-dir ${{ runner.temp }}/fix
             --permission-mode dontAsk
 
       # The full Claude transcript, for auditing what the agent did.
