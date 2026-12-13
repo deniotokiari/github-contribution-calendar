@@ -106,6 +106,8 @@ Who can do what, and what stops it. The repo is public; the loop merges without 
 | A misled agent (prompt injection via an issue, a dependency, code comments) | Push to `claude/*` and other unprotected branches with the Claude App token; write code that runs in CI | App token can't push `.github/workflows/` or bypass the ruleset; jobs with a write token run main's scripts; the judge reads CI from the run's jobs and trusts the review artifact only with its digest; path floor and quality gates send risky diffs to the owner; merge cap, round caps, daily Claude budget |
 | PR code in `build`/`unit-tests`/`android-test`/`lint` | Run anything on the runner with a read-only token (and the job's runtime token, which a process can read from memory) | Can't write comments, so it can't fake the review digest; check runs by name aren't trusted; the cache is saved only by a push to main (`android-test` is the only CI writer) |
 
+Workflows that run on `pull_request` from same-repo branches are safe only because agents cannot push `.github/workflows/`.
+
 | Token | Where | Power |
 |---|---|---|
 | `GITHUB_TOKEN` | Every job, scoped per job (`permissions: {}` at the top) | Read code; labels, comments, dispatch where granted; never set on a Claude step. The agent-issue and agent-pr-fix jobs where Claude runs have no `issues: write` or `actions: write` (`test-workflow-policy.sh` checks); their `prepare` and `finish` jobs hold them, with no PR code |

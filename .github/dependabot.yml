@@ -1,5 +1,7 @@
 # Weekly dependency update PRs. CI (build, unit-tests, android-test and the Claude review) runs on them, and the
-# agent judge handles them like other in-scope PRs (majors go to the owner).
+# agent judge handles them like other in-scope PRs: Gradle majors and all github-actions updates go to the
+# owner (the judge raises any `.github/` change to High risk, so the owner's Approve is the gate);
+# the loop merges on its own only clean Gradle minor/patch PRs.
 # cooldown: an update is proposed only once its release is 7 days old. The judge auto-merges green
 # minor/patch PRs, so a compromised release must have time to be caught and pulled first.
 # Third-party actions are pinned to a commit SHA with a "# vX.Y.Z" comment; Dependabot updates both.
