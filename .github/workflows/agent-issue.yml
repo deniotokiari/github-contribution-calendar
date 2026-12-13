@@ -139,7 +139,6 @@ jobs:
               stop "daily Claude budget used"
             fi
           fi
-          jq -e '((.title // "") + (.body // "")) | contains("@claude")' <<<"$issue" >/dev/null && stop "@claude: claude.yml handles it"
           open_prs=$(gh pr list -R "$REPO" --state open --limit 100 --json number,headRefName,labels)
           jq -e --arg n "$ISSUE" 'any(.[]; .headRefName | test("^claude/issue-\($n)(-|$)"))' <<<"$open_prs" >/dev/null \
             && stop_keep "a PR for this issue is already open"

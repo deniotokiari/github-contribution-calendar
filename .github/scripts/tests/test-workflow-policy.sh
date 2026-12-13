@@ -277,5 +277,36 @@ build_has_release_smoke() {
 }
 ok_if "ci.yml: build runs assembleRelease only on a push to main" build_has_release_smoke
 
+# Task 12.1: claude.yml starts only from comments and reviews (an `issues` trigger ran on outsiders'
+# text and never matched a real event); the owner's approve doesn't start the judge when its body
+# mentions @claude; the fix run is named so the merge can cancel it; merged only acts on the default branch.
+claude_has_no_issues_trigger() {
+  local on_block
+  on_block=$(awk '/^on:/{on=1;next} on&&/^[a-z]/{exit} on' "$GH/workflows/claude.yml" | grep -vE '^ *#')
+  [ -n "$on_block" ] && ! grep -qE '^  issues:' <<<"$on_block" &&
+    ! grep -qF "github.event_name == 'issues'" "$GH/workflows/claude.yml"
+}
+ok_if "claude.yml: no issues trigger" claude_has_no_issues_trigger
+
+events_approve_skips_claude_mention() {
+  local cond
+  cond=$(job_block "$GH/workflows/agent-events.yml" approve | awk '/^    if:/{on=1;next} on&&/^    [a-z-]+:/{exit} on')
+  grep -qF "!contains(github.event.review.body, '@claude')" <<<"$cond"
+}
+ok_if "agent-events: the approve job skips a review that mentions @claude" events_approve_skips_claude_mention
+
+pr_fix_has_run_name() {
+  # shellcheck disable=SC2016 # a literal workflow expression
+  grep -qxF 'run-name: fix PR #${{ inputs.pr }}' "$GH/workflows/agent-pr-fix.yml"
+}
+ok_if "agent-pr-fix: run-name is fix PR #<n>" pr_fix_has_run_name
+
+events_merged_checks_default_branch() {
+  local cond
+  cond=$(job_block "$GH/workflows/agent-events.yml" merged | awk '/^    if:/{on=1;next} on&&/^    [a-z-]+:/{exit} on')
+  grep -qF 'github.event.pull_request.base.ref == github.event.repository.default_branch' <<<"$cond"
+}
+ok_if "agent-events: the merged job only acts on the default branch" events_merged_checks_default_branch
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
