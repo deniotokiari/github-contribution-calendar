@@ -56,11 +56,31 @@ PATH="$TESTS:$PATH" FIXTURES="$D/fx" REPO=o/r OWNER=owner DAYS=7 \
   bash "$TESTS/../agent-audit-collect.sh" "$out" >/dev/null 2>"$D/collect.err" || { cat "$D/collect.err"; echo "collect failed"; }
 check "ready-to-merge PR appears in its own list" "[3]" "$(jq -c '[.[].number]' "$out/ready_to_merge.json" 2>/dev/null || echo missing)"
 check "ready-to-merge count is a metric" 1 "$(jq '.ready_to_merge' "$out/metrics.json" 2>/dev/null || echo missing)"
-check "merge classes: loop, owner-approved" '{"1":"loop","2":"owner_approved"}' \
+check "merge classes: loop, High-risk judge merge, owner Approve on the head at Medium risk" '{"1":"loop","2":"owner_approved","4":"owner_approved"}' \
   "$(jq -c '[.[] | select(.merge_class != null) | {key: (.number | tostring), value: .merge_class}] | from_entries' "$out/prs.json" 2>/dev/null || echo missing)"
-check "metrics: outcome parts add up" "2 2" \
+check "metrics: outcome parts add up" "3 3" \
   "$(jq -r '"\(.outcome.bot_prs_merged) \(.merged_by_loop + .merged_owner_approved + .merged_by_owner)"' "$out/metrics.json" 2>/dev/null || echo missing)"
 check "closed-as-not-planned audit issues are collected" "[50]" "$(jq -c '[.[].number]' "$out/audit_closed.json" 2>/dev/null || echo missing)"
+
+# 5. Not-planned suppression skips lower severities only; a non-array reviewed_prs counts as none reviewed.
+jq '.findings[0].severity = "high"' "$FX/data/analysis.json" > "$D/high.json"
+check "a high finding is filed even if an earlier one was closed as not planned" 1 "$(publish "$D/high.json" | grep -c 'Lint gap.*(new)' || true)"
+jq '.reviewed_prs = "oops"' "$FX/data/analysis.json" > "$D/bad.json"
+flag=$(publish "$D/bad.json" | grep -F 'not reported as reviewed' || true)
+check "non-array reviewed_prs: all judge merges flagged" true "$([[ $flag == *'#101'* && $flag == *'#102'* ]] && echo true || echo false)"
+
+# 6. A failed search aborts collect instead of reporting zero merges.
+mkdir -p "$D/failbin"
+cat > "$D/failbin/gh" <<'F'
+#!/usr/bin/env bash
+case "$*" in *search/issues*) echo "HTTP 502" >&2; exit 1 ;; esac
+exec "$TESTS_GH" "$@"
+F
+chmod +x "$D/failbin/gh"
+rc=0
+PATH="$D/failbin:$PATH" TESTS_GH="$TESTS/gh" FIXTURES="$D/fx" REPO=o/r OWNER=owner DAYS=7 \
+  bash "$TESTS/../agent-audit-collect.sh" "$D/out-fail" >/dev/null 2>&1 || rc=$?
+check "collect exits non-zero when the PR search fails" true "$([ "$rc" -ne 0 ] && echo true || echo false)"
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

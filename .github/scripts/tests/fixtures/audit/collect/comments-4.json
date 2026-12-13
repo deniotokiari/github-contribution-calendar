@@ -1,0 +1,1 @@
+[{"body": "<!-- claude-judge -->\n<!-- judge-state {\"key\":\"k\",\"action\":\"merged\"} -->\n### Agent judge\n\n- ok", "user": {"login": "github-actions[bot]"}}, {"body": "<!-- claude-pr-review -->\n## Risk: Medium\nOpen blocking findings: 0", "user": {"login": "github-actions[bot]"}}]

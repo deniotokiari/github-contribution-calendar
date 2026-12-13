@@ -74,7 +74,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: agent-audit-data-${{ github.run_attempt }}
+          name: agent-audit-data
           path: ${{ runner.temp }}/audit
           retention-days: 30
           overwrite: true
@@ -97,7 +97,7 @@ jobs:
       # Outside the workspace, so nothing the audit reads as "the project" comes from the artifact.
       - uses: actions/download-artifact@v8
         with:
-          name: agent-audit-data-${{ github.run_attempt }}
+          name: agent-audit-data
           path: ${{ runner.temp }}/audit
 
       # Main's output schema and skills, never the PR's: a run can't change its own contract or
@@ -156,7 +156,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: agent-audit-analysis-${{ github.run_attempt }}
+          name: agent-audit-analysis
           path: ${{ runner.temp }}/analysis
           retention-days: 30
           overwrite: true
@@ -176,14 +176,14 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: agent-audit-data-${{ github.run_attempt }}
+          name: agent-audit-data
           path: ${{ runner.temp }}/audit
 
       # Missing when the analyze job failed early; the publisher then posts the metrics alone.
       - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
-          name: agent-audit-analysis-${{ github.run_attempt }}
+          name: agent-audit-analysis
           path: ${{ runner.temp }}/analysis
 
       - name: Post the audit

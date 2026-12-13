@@ -2,7 +2,7 @@
 # Posts the weekly agent-loop audit (agent-audit.yml): one summary issue, plus one issue per
 # finding. A finding whose id matches an open audit issue gets a "seen again" comment instead of
 # a duplicate; one the owner closed as not planned (audit_closed.json, same id or same title) is
-# not filed again. Counts (merged PRs by class) are computed here from prs.json, one population.
+# not filed again unless it is high severity. Counts (merged PRs by class) are computed here from prs.json, one population.
 # Merged PRs the analysis didn't list in `reviewed_prs` are flagged. Issues are created with GITHUB_TOKEN, so they never start the issue agent.
 #
 #   agent-audit-publish.sh <data-dir> <analysis.json>
@@ -42,7 +42,8 @@ if [ "$valid" = true ]; then
     sev=$(jq -r .severity <<<"$f")
     existing=$(jq -r --arg id "$id" '[.[] | select(.audit_id == $id)][0].number // empty' "$dir/audit_issues.json")
     declined=$(jq -r --arg id "$id" --arg t "[audit] $title" '[.[] | select(.audit_id == $id or .title == $t)][0].number // empty' "$closed_file")
-    if [ -z "$existing" ] && [ -n "$declined" ]; then
+    # A high finding is filed even when the owner declined an earlier one: only lower severities stay quiet.
+    if [ -z "$existing" ] && [ -n "$declined" ] && [ "$sev" != high ]; then
       lines+="- #$declined **$sev** $title (closed as not planned: not filed again)"$'\n'
     elif [ -n "$existing" ]; then
       act gh api "repos/$REPO/issues/$existing/comments" \
@@ -84,7 +85,7 @@ metrics_table=$(jq -r --arg merged "$merged_counts" '
 if [ "$valid" = true ]; then
   analysis_md=$(jq -r .summary_markdown "$analysis")
   # The judge's merges (alone or owner-approved) must each have been re-reviewed.
-  missing=$(jq -r --slurpfile a "$analysis" '($a[0].reviewed_prs // []) as $r
+  missing=$(jq -r --slurpfile a "$analysis" '($a[0].reviewed_prs | if type == "array" then . else [] end) as $r
     | [.[] | select(.merge_class == "loop" or .merge_class == "owner_approved") | .number | select(. as $n | $r | index($n) | not)]
     | map("#\(.)") | join(", ")' "$dir/prs.json")
   if [ -n "$missing" ]; then

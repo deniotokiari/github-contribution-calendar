@@ -362,7 +362,7 @@ script, not from the model. Claude then re-reviews each loop-merged PR and looks
 
 The issues are created with `GITHUB_TOKEN`, so they never start the issue agent; add `auto-fix` to
 one to hand it to the loop. A week with no loop activity posts nothing. The collected data is kept as
-the `agent-audit-data-<attempt>` artifact for 30 days. Run it now: `gh workflow run agent-audit.yml`
+the `agent-audit-data` artifact for 30 days. Run it now: `gh workflow run agent-audit.yml`
 (add `-f days=14` for a longer window).
 
 **Weekly review** (`weekly-review.yml`, Saturdays 04:00 UTC). Runs only while `AGENT_LOOP_MODE` is

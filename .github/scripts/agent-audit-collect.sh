@@ -61,11 +61,14 @@ jq -s --slurpfile c <(jq -s . "$out/costs.jsonl") '
 # ---------------------------------------------------------------- PRs in scope
 # PRs updated in the window (search, paged), then each one's details (merged_by, head ref, sizes).
 : > "$out/prs.raw"
-for n in $(gh api --paginate "search/issues?per_page=100&q=repo:$REPO+is:pr+updated:%3E%3D$since" --jq '.items[].number' </dev/null); do
+# Into a file first: a failed search must abort the script (set -e), not look like "no PRs".
+gh api --paginate "search/issues?per_page=100&q=repo:$REPO+is:pr+updated:%3E%3D$since" --jq '.items[].number' </dev/null > "$out/pr_numbers"
+while IFS= read -r n; do
   gh api "repos/$REPO/pulls/$n" </dev/null | jq -c '{number, title, author: .user.login, state, createdAt: .created_at,
       mergedAt: .merged_at, mergedBy: (.merged_by.login // null), labels: [.labels[].name], headRefName: .head.ref,
-      url: .html_url, additions, deletions, changedFiles: .changed_files}' >> "$out/prs.raw"
-done
+      url: .html_url, additions, deletions, changedFiles: .changed_files, headSha: .head.sha}' >> "$out/prs.raw"
+done < "$out/pr_numbers"
+rm -f "$out/pr_numbers"
 jq -s --arg owner "$OWNER" '[ .[] | select(.author == $owner or .author == "claude[bot]" or .author == "dependabot[bot]") ]' \
   "$out/prs.raw" > "$out/prs.base.json"
 rm -f "$out/prs.raw"
@@ -77,7 +80,13 @@ jq -c '.[]' "$out/prs.base.json" | while IFS= read -r p; do
     --jq '.[] | select(.user.login == "github-actions[bot]") | {body}' </dev/null | jq -s .)
   judge=$(jq '[.[] | .body | select(startswith("<!-- claude-judge -->"))][0] // ""' <<<"$comments")
   review=$(jq '[.[] | .body | select(startswith("<!-- claude-pr-review -->"))][0] // ""' <<<"$comments")
-  jq --argjson j "$judge" --argjson r "$review" '
+  oa=false
+  if [ "$(jq -r '(.mergedAt // "") >= "'"$since"'"' <<<"$p")" = true ]; then
+    head_sha=$(jq -r '.headSha // ""' <<<"$p")
+    reviews=$(gh api --paginate "repos/$REPO/pulls/$n/reviews" </dev/null | jq -s 'add // []')
+    oa=$(jq --arg o "$OWNER" --arg h "$head_sha" '[.[] | select(.state == "APPROVED" and .user.login == $o and .commit_id == $h)] | length > 0' <<<"$reviews")
+  fi
+  jq --argjson oa "$oa" --argjson j "$judge" --argjson r "$review" '
     . + {
       judge_action: ([$j | capture("judge-state (?<s>\\{.*\\}) -->")? | .s | fromjson? | .action] | first // null),
       judge_text: ($j | split("\n") | map(select(startswith("- ") or startswith("  - ") or startswith("@"))) | join("\n") | .[0:1500]),
@@ -86,12 +95,16 @@ jq -c '.[]' "$out/prs.base.json" | while IFS= read -r p; do
       review_ran: (if $r == "" then null else ($r | contains("did not produce a result") | not) end),
       fix_rounds: ([.labels[] | capture("^fix-round-(?<n>[0-9]+)$").n | tonumber] | max // 0)
     }
+    # An APPROVED review by the owner on the merge head also makes it owner_approved (the judge path floor
+    # can raise risk without the review comment saying High, and a needs-human PR merges at any risk).
+    | . + {owner_approved_head: $oa}
     # One population for "merged": bot PRs merged in the window. The judge merged it alone (loop),
     # or after the owner approved a High-risk PR (owner_approved: only that path merges High risk),
     # or the owner merged it without the judge (owner).
     | . + {merge_class: (
         if (.author == "claude[bot]" or .author == "dependabot[bot]") and (.mergedAt // "") >= "'"$since"'" then
-          (if .judge_action == "merged" then (if .review_risk == "High" then "owner_approved" else "loop" end) else "owner" end)
+          (if .owner_approved_head then "owner_approved"
+           elif .judge_action == "merged" then (if .review_risk == "High" then "owner_approved" else "loop" end) else "owner" end)
         else null end)}' <<<"$p" > "$out/pr.json"
   jq --slurpfile p "$out/pr.json" '. + $p' "$out/prs.json" > "$out/prs.tmp" && mv "$out/prs.tmp" "$out/prs.json"
 

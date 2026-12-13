@@ -11,7 +11,7 @@
 # lint-runs.json [{"workflow_runs":[]}] (lint.yml runs for a head).
 # ref.json ({"object":{"sha":...}}, branch ref lookup; ABSENT = the lookup fails).
 # comments-<n>.json, when present, answers for issue/PR <n> instead of comments.json.
-# Audit collect: search.json ({"items":[{number}]}, search/issues), pr-<n>.json (GET pulls/<n>, falls back to pr.json),
+# Audit collect (reviews-<n>.json answers pulls/<n>/reviews; default []): search.json ({"items":[{number}]}, search/issues), pr-<n>.json (GET pulls/<n>, falls back to pr.json),
 # open-pulls.json [[]] (pulls?state=open), issues-closed.json [[]] (issues?state=closed), issues-<label>.json [[]]
 # (issues?labels=<label>), runs-window.json [{"workflow_runs":[]}] (workflow runs with created=), pr.diff (gh pr diff).
 set -euo pipefail
@@ -55,7 +55,9 @@ case "$cmd" in
         l=${path#*labels=}; l=${l%%&*}
         out "$(fx "issues-$l.json")" ;;
       repos/*/actions/workflows/*/runs*created=*) out "$(fx runs-window.json '{"workflow_runs":[]}')" ;;
-      repos/*/pulls/*/reviews) out "$(fx reviews.json)" ;;
+      repos/*/pulls/*/reviews)
+        n=${path#repos/*/pulls/}; n=${n%%/*}
+        if [ -f "$FIXTURES/reviews-$n.json" ]; then out "$(cat "$FIXTURES/reviews-$n.json")"; else out "$(fx reviews.json)"; fi ;;
       repos/*/pulls/*/files) out "$(fx files.json)" ;;
       repos/*/pulls/*)
         n=${path##*/}
