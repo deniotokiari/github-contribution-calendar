@@ -116,6 +116,8 @@ pushed_failed; expect "outcome failure but pushed: progress path" 'Pushed 222222
 pushed_failed; expect_not "outcome failure but pushed: no needs-human, no hand-off" 'needs-human|Handed off'
 pushed_failed; STRUCTURED=''
       expect_not "outcome failure, pushed, no result: no hand-off" 'needs-human|Handed off'
+pushed_failed; STRUCTURED=''
+      expect "outcome failure, pushed, no result: progress path" 'Pushed 2222222'
 base; CLAUDE_OUTCOME=failure
       expect "outcome failure, nothing pushed: still hands off" 'Handed off: the fix agent failed'
 base; jq '.state = "closed" | .merged = true' "$F/pr.json" > "$F/p" && mv "$F/p" "$F/pr.json"

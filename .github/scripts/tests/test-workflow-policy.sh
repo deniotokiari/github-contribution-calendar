@@ -355,8 +355,15 @@ dangerous_triggers_ignored_inline() {
 ok_if "zizmor: dangerous-triggers is ignored inline on the trigger lines" dangerous_triggers_ignored_inline
 
 # agent-pr-fix: a gate crash before go hands the PR off.
+# shellcheck disable=SC2016
 prfix_prepare_hands_off_on_failed_setup() {
-  grep -qF -- "if: failure() && steps.gate.outputs.go != 'true'" "$GH/workflows/agent-pr-fix.yml"
+  local f="$GH/workflows/agent-pr-fix.yml" bad=0
+  grep -qF -- "if: failure() && steps.gate.outputs.go != 'true'" "$f" || bad=1
+  grep -qF '[[ $PR =~ ^[0-9]+$ ]] || { echo "::warning::pr input is not a number; nothing to hand off"' "$f" \
+    || { echo "  agent-pr-fix.yml: hand-off step lacks the digit guard" >&2; bad=1; }
+  grep -qF '[[ $PR =~ ^[0-9]+$ ]] || stop "pr input is not a number"' "$f" \
+    || { echo "  agent-pr-fix.yml: gate lacks the digit check" >&2; bad=1; }
+  return $bad
 }
 ok_if "agent-pr-fix: prepare hands off when setup fails before the gate opens" prfix_prepare_hands_off_on_failed_setup
 
