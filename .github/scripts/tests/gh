@@ -7,6 +7,7 @@
 # comments.json [[]], jobs.json (CI run jobs), runs.json, artifacts.json, compare.json, threads.json (GraphQL
 # response), review.json (the review artifact), failed.log [empty], merged.json [[]] (gh pr list
 # --state merged), open.json [[]] (gh pr list --state open), issue-list.json [[]] (gh issue list).
+# ref.json ({"object":{"sha":...}}, branch ref lookup; ABSENT = the lookup fails).
 # comments-<n>.json, when present, answers for issue/PR <n> instead of comments.json.
 set -euo pipefail
 : "${FIXTURES:?}"
@@ -39,6 +40,9 @@ case "$cmd" in
     if [ "$include" = true ]; then exit 0; fi   # token expiry check: no expiry header
     case "$path" in
       graphql) out "$(fx threads.json '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[]}}}}}')" ;;
+      repos/*/git/ref/heads/*)
+        if [ -f "$FIXTURES/ref.json" ]; then out "$(cat "$FIXTURES/ref.json")"
+        else echo "fake gh: no fixture ref.json for api $path" >&2; exit 1; fi ;;
       repos/*/pulls/*/reviews) out "$(fx reviews.json)" ;;
       repos/*/pulls/*/files) out "$(fx files.json)" ;;
       repos/*/pulls/*) out "$(fx pr.json)" ;;

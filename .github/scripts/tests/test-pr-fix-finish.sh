@@ -16,14 +16,14 @@ base() {
   F=$(mktemp -d)
   jq -n --arg h "$HEAD" '{state: "open", head: {sha: $h, ref: "claude/issue-3"}, body: "Fixes #3"}' > "$F/pr.json"
   echo '[]' > "$F/findings.json"
-  REASON=judge CLAUDE_OUTCOME=success START=$HEAD
+  REASON=judge CLAUDE_OUTCOME=success START=$HEAD LOCAL_HEAD=$HEAD
   STRUCTURED='{"replies": [], "needs_human": true, "reason": "needs a decision"}'
 }
 
 # run: the script's output (stdout and stderr), plus "(exit N)" on failure
 run() {
   PATH="$TESTS:$PATH" FIXTURES="$F" REPO=o/r OWNER=owner GH_TOKEN=t PR="$PR" REASON="$REASON" \
-    RUN_LINK=link START="$START" FIX_DIR="$F" CLAUDE_OUTCOME="$CLAUDE_OUTCOME" STRUCTURED="$STRUCTURED" \
+    RUN_LINK=link START="$START" LOCAL_HEAD="$LOCAL_HEAD" FIX_DIR="$F" CLAUDE_OUTCOME="$CLAUDE_OUTCOME" STRUCTURED="$STRUCTURED" \
     PRINT_ONLY=true bash "$FINISH" 2>&1 || echo "(exit $?)"
 }
 
@@ -78,6 +78,49 @@ base; REASON=suggest; CLAUDE_OUTCOME=failure STRUCTURED=''
       expect "suggest mode: agent failed, only a note" 'Fix agent \(suggest mode\)'
 base; REASON=suggest; CLAUDE_OUTCOME=failure STRUCTURED=''
       expect_not "suggest mode: never hands off, label stays" 'in-progress|Handed off|needs-human'
+
+# Branch ref moved while the PR head is stale (run 49021015827): the push counts.
+ref2='{"object":{"sha":"2222222222222222222222222222222222222222"}}'
+pushed_stale() {
+  base; STRUCTURED='{"replies": [{"thread_id": "T1", "kind": "fixed", "text": "done"}], "needs_human": false, "reason": "x"}'
+  echo '[{"id": "T1"}]' > "$F/findings.json"; echo "$ref2" > "$F/ref.json"; LOCAL_HEAD=2222222222222222222222222222222222222222
+}
+pushed_stale; expect "pushed (branch ref moved, PR head stale): replies \"Fixed in\"" 'Fixed in 2222222'
+pushed_stale; expect_not "pushed (branch ref moved, PR head stale): no hand-off" 'Handed off'
+pushed_stale; expect "pushed: waits for CI" 'Pushed 2222222: CI, the review and the judge run on it'
+pushed_stale; expect_not "pushed: not needs-human" 'needs-human'
+base; jq '.state = "closed" | .merged = true' "$F/pr.json" > "$F/p" && mv "$F/p" "$F/pr.json"
+      expect "PR merged meanwhile: says closed" 'PR #7 is closed \(merged: true\); nothing to do'
+base; jq '.state = "closed" | .merged = true' "$F/pr.json" > "$F/p" && mv "$F/p" "$F/pr.json"
+      expect_not "PR merged meanwhile: no labels, no hand-off" 'labels|Handed off|gh pr comment'
+base; REASON=suggest; jq '.state = "closed"' "$F/pr.json" > "$F/p" && mv "$F/p" "$F/pr.json"
+      expect_not "PR closed in suggest mode: no comment" 'suggest mode'
+base; REASON=suggest; jq '.state = "closed"' "$F/pr.json" > "$F/p" && mv "$F/p" "$F/pr.json"
+      expect "PR closed in suggest mode: says closed" 'PR #7 is closed \(merged: false\); nothing to do'
+base; STRUCTURED='{"replies": [], "needs_human": false, "reason": "x"}'; START=2222222222222222222222222222222222222222
+      expect "ref lookup fails: falls back to the PR head" 'Pushed 1111111'
+base; expect "ref lookup fails: no push, still hands off" 'Handed off: needs a decision'
+
+# The tip moved: only the agent's own commit on the branch counts as its push.
+fix_reply() {
+  STRUCTURED='{"replies": [{"thread_id": "T1", "kind": "fixed", "text": "done"}], "needs_human": false, "reason": "x"}'
+  echo '[{"id": "T1"}]' > "$F/findings.json"
+}
+L3=3333333333333333333333333333333333333333
+base; fix_reply; echo "$ref2" > "$F/ref.json"; LOCAL_HEAD=2222222222222222222222222222222222222222
+      expect "agent pushed, tip == local: Fixed in <local>" 'Fixed in 2222222'
+base; fix_reply; echo "$ref2" > "$F/ref.json"; LOCAL_HEAD=$L3; echo '{"status":"ahead"}' > "$F/compare.json"
+      expect "someone pushed on top: Fixed in <local>" 'Fixed in 3333333'
+base; fix_reply; echo "$ref2" > "$F/ref.json"; LOCAL_HEAD=$L3; echo '{"status":"ahead"}' > "$F/compare.json"
+      expect_not "someone pushed on top: not <tip>" 'Fixed in 2222222'
+base; fix_reply; echo "$ref2" > "$F/ref.json"; LOCAL_HEAD=$HEAD
+      expect "owner pushed, agent made no commit: moved comment" 'branch moved to 2222222.*not applied'
+base; fix_reply; echo "$ref2" > "$F/ref.json"; LOCAL_HEAD=$HEAD
+      expect_not "owner pushed, agent made no commit: no Fixed in / needs-human / reply" 'Fixed in|needs-human|graphql'
+base; fix_reply; echo "$ref2" > "$F/ref.json"; LOCAL_HEAD=$L3; echo '{"status":"diverged"}' > "$F/compare.json"
+      expect "diverged: moved path" 'branch moved to 2222222.*not applied'
+base; fix_reply; echo "$ref2" > "$F/ref.json"; LOCAL_HEAD=$L3
+      expect_not "compare fails: moved path, no Fixed in" 'Fixed in'
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
