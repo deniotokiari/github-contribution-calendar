@@ -14,7 +14,6 @@ import com.google.firebase.analytics.analytics
 import com.google.firebase.crashlytics.crashlytics
 import com.google.firebase.remoteconfig.FirebaseRemoteConfig
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.singleOf
@@ -69,7 +68,7 @@ val appModule =
         single { PackageName(get<Context>().packageName) }
         single<PowerManager?> { get<Context>().getSystemService<PowerManager>() }
         single { AppDispatchers() }
-        single { ApplicationScope(CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
+        single { ApplicationScope(CoroutineScope(SupervisorJob() + get<AppDispatchers>().background)) }
 
         single<Logger> {
             if (BuildConfig.DEBUG) {
