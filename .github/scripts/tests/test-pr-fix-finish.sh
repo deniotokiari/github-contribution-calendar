@@ -74,6 +74,27 @@ base; STRUCTURED='{"replies": [], "needs_human": false, "reason": "pushed it"}'
       export GITHUB_WORKSPACE=$git_repo
       expect "commits that never reached the branch: hand off saying so" 'Handed off: nothing reached the branch. The agent made 1 commit'
       unset GITHUB_WORKSPACE; rm -rf "$git_repo"
+# The inputs never arrived (prepare failed after the gate): no findings.json, no outcome, no answer.
+base; rm "$F/findings.json"; CLAUDE_OUTCOME='' STRUCTURED=''
+      expect "no findings.json, empty outcome: hands off" 'Handed off: the fix agent failed or returned no result'
+base; rm "$F/findings.json"; CLAUDE_OUTCOME='' STRUCTURED=''
+      expect_not "no findings.json, empty outcome: no crash" '\(exit'
+base; rm "$F/findings.json"
+      expect "no findings.json, valid answer: still no crash" 'Handed off: needs a decision'
+# A local HEAD that isn't a sha (it came through an output) counts as unknown: the branch moved.
+base; START=2222222222222222222222222222222222222222; LOCAL_HEAD='not-a-sha'
+      expect "local_head not a sha: treated as unknown, nothing applied" 'nothing applied'
+# UNPUSHED (counted in the Claude job; this job has no checkout) is used when set, and git isn't asked.
+base; STRUCTURED='{"replies": [], "needs_human": false, "reason": "pushed it"}'; START=$HEAD; LOCAL_HEAD=$HEAD
+      export UNPUSHED=2
+      expect "UNPUSHED override: hand off saying 2 commits never reached the branch" 'Handed off: nothing reached the branch. The agent made 2 commit'
+      unset UNPUSHED
+base; STRUCTURED='{"replies": [], "needs_human": false, "reason": "x"}'; export UNPUSHED=0
+      expect "UNPUSHED=0: no lost commits, plain no-progress hand-off" 'Handed off: no progress'
+      unset UNPUSHED
+base; STRUCTURED='{"replies": [], "needs_human": false, "reason": "x"}'; export UNPUSHED=junk
+      expect "UNPUSHED not a number: treated as 0" 'Handed off: no progress'
+      unset UNPUSHED
 base; REASON=suggest; CLAUDE_OUTCOME=failure STRUCTURED=''
       expect "suggest mode: agent failed, only a note" 'Fix agent \(suggest mode\)'
 base; REASON=suggest; CLAUDE_OUTCOME=failure STRUCTURED=''

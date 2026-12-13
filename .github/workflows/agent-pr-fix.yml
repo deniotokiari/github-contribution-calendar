@@ -41,19 +41,22 @@ concurrency:
 permissions: {}
 
 jobs:
-  fix:
+  # Gate and inputs, in a job of their own: the labels, comments and API reads they need are
+  # `issues: write` / `actions: read`, which the job where Claude runs must not hold. No PR code
+  # runs here (no checkout).
+  prepare:
     if: contains(fromJSON('["fix","merge"]'), vars.AGENT_LOOP_MODE)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 10
     permissions:
-      contents: write
-      pull-requests: write
-      issues: write
-      actions: write   # re-run the review job
+      pull-requests: write   # the hand-off comment
+      issues: write          # labels
+      actions: read          # the daily budget, the CI run's logs and review artifact
       checks: read
-      id-token: write
-    # GH_TOKEN is set only on the steps that call gh, not here: the Claude step runs ./gradlew and git
-    # on the PR's code, which can run any command, and claude-code-action brings its own push token.
+    outputs:
+      go: ${{ steps.gate.outputs.go }}
+      branch: ${{ steps.gate.outputs.branch }}
+      head: ${{ steps.gate.outputs.head }}
     env:
       REPO: ${{ github.repository }}
       OWNER: ${{ github.repository_owner }}
@@ -63,14 +66,12 @@ jobs:
       EXPECTED_SHA: ${{ inputs.sha }}
       RUN_LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      # Main's helper scripts, output schema and skills, never the PR's: this job holds a write token,
-      # and the Claude App token can push .github/ and .claude/. Remote at main (see the action).
+      # Main's helper scripts and skills, never the PR's: this job holds a write token, and the Claude
+      # App token can push .github/ and .claude/. Remote at main (see the action).
       # First, so the gate can use lib.sh.
-      - name: Load main's scripts, schema and skills
-        id: prep
+      - name: Load main's scripts and skills
         uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main
         with:
-          schema: fix
           scripts: "true"
           skills: "true"
 
@@ -121,17 +122,6 @@ jobs:
             echo "run_id=$INPUT_RUN_ID"   # empty: Prepare inputs takes the latest CI run for the head
           } >> "$GITHUB_OUTPUT"
 
-      - name: Check out the PR branch
-        if: steps.gate.outputs.go == 'true'
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ steps.gate.outputs.branch }}
-          fetch-depth: 0
-          # Don't leave this job's GITHUB_TOKEN in the git config: the Claude step's git would
-          # push with it (github-actions[bot], whose PR runs need approval) instead of the
-          # Claude App token, and the code it runs could read it.
-          persist-credentials: false
-
       # Everything the agent sees is prepared here; it has no gh access. Only text by the owner,
       # claude[bot] and github-actions[bot] is included.
       - name: Prepare inputs
@@ -178,10 +168,73 @@ jobs:
           echo "findings: $(jq length "$dir/findings.json"), unposted: $(jq length "$dir/unposted.json")"
           cat "$dir/ci.txt" "$dir/merge.txt"
 
+      # The agent's inputs go to the job where Claude runs as an artifact. findings.json also goes to
+      # the finish job from here, not from the Claude job, whose agent can write in this folder.
+      - name: Upload the inputs
+        if: steps.gate.outputs.go == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: fix-input
+          path: ${{ runner.temp }}/fix
+          retention-days: 1
+
+  # Where Claude runs: it executes ./gradlew and git on the PR's code, so this job holds no
+  # `issues: write` or `actions: write` and no step after Claude writes anything to GitHub. What the
+  # finish job can't see on a fresh runner (the workspace's git state, the answer) goes to it as the
+  # `fix-result` artifact and a few short outputs.
+  fix:
+    needs: prepare
+    if: needs.prepare.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+    outputs:
+      outcome: ${{ steps.result.outputs.outcome }}
+      local_head: ${{ steps.result.outputs.local_head }}
+      unpushed: ${{ steps.result.outputs.unpushed }}
+    # GH_TOKEN is set on no step here: the Claude step runs ./gradlew and git on the PR's code, which
+    # can run any command, and claude-code-action brings its own push token.
+    env:
+      PR: ${{ inputs.pr }}
+      REASON: ${{ inputs.reason }}
+      START: ${{ needs.prepare.outputs.head }}
+    steps:
+      - name: Load main's schema and skills
+        id: prep
+        uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main
+        with:
+          schema: fix
+          scripts: "true"
+          skills: "true"
+
+      - name: Check the pr-fix skill
+        run: test -s "$MAIN_SKILLS/pr-fix/SKILL.md" || { echo "::error::main has no .claude/skills/pr-fix/SKILL.md"; exit 1; }
+
+      - name: Check out the PR branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.branch }}
+          fetch-depth: 0
+          # Don't leave this job's GITHUB_TOKEN in the git config: the Claude step's git would
+          # push with it (github-actions[bot], whose PR runs need approval) instead of the
+          # Claude App token, and the code it runs could read it.
+          persist-credentials: false
+
+      - name: Download the inputs
+        uses: actions/download-artifact@v8
+        with:
+          name: fix-input
+          path: ${{ runner.temp }}/fix
+
+      - name: Point the prompt at the inputs
+        run: echo "FIX_DIR=$RUNNER_TEMP/fix" >> "$GITHUB_ENV"
+
       # Same environment as ci.yml so Claude can reproduce and verify with Gradle. Remote at main, not
       # ./: the PR branch is checked out, and the Claude App token can push .github/actions/.
       - name: Set up Android build environment
-        if: steps.gate.outputs.go == 'true'
         uses: deniotokiari/github-contribution-calendar/.github/actions/setup-android-env@main
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
@@ -189,7 +242,6 @@ jobs:
 
       - name: Fix with Claude
         id: claude
-        if: steps.gate.outputs.go == 'true'
         uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -197,7 +249,7 @@ jobs:
           allowed_bots: "github-actions[bot]"
           prompt: |
             REPO: ${{ github.repository }}
-            PR NUMBER: ${{ env.PR }}  BRANCH: ${{ steps.gate.outputs.branch }} (checked out)
+            PR NUMBER: ${{ env.PR }}  BRANCH: ${{ needs.prepare.outputs.branch }} (checked out)
             ASKED BY: ${{ env.REASON }}
             MODE: ${{ env.REASON == 'suggest' && 'suggest' || 'fix' }}
             Open findings (unresolved review threads; trusted authors only): ${{ env.FIX_DIR }}/findings.json
@@ -230,18 +282,99 @@ jobs:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
           redact-values: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
-      # Every run ends in progress or a hand-off, never in silence.
-      - name: Post replies and decide what's next
-        if: always() && steps.gate.outputs.go == 'true'
+      # What the finish job needs from this runner, read after Claude and handed over as data (no token
+      # in this step). The answer is recovered from the transcript when the action dropped it.
+      - name: Capture the result
+        id: result
+        if: always()
         env:
-          GH_TOKEN: ${{ github.token }}
           STRUCTURED: ${{ steps.claude.outputs.structured_output }}
           EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
           CLAUDE_OUTCOME: ${{ steps.claude.outcome }}
-          START: ${{ steps.gate.outputs.head }}
         run: |
+          dir="$RUNNER_TEMP/fix-result"
+          mkdir -p "$dir"
           if [ -z "${STRUCTURED:-}" ] && [ -n "${EXECUTION_FILE:-}" ] && [ -x "$MAIN_SCRIPTS/structured-from-transcript.sh" ]; then
             STRUCTURED=$("$MAIN_SCRIPTS/structured-from-transcript.sh" "$EXECUTION_FILE")
           fi
+          printf '%s' "${STRUCTURED:-}" > "$dir/structured.json"
+          local_head=$(git rev-parse HEAD 2>/dev/null || true)
+          [[ $local_head =~ ^[0-9a-f]{40}$ ]] || local_head=""
+          unpushed=$(git rev-list --count "$START..HEAD" 2>/dev/null || true)
+          [[ $unpushed =~ ^[0-9]+$ ]] || unpushed=0
+          # Suggest mode: the agent's edits, for post-suggestions.py (the finish job has no checkout).
+          if [ "$REASON" = suggest ]; then
+            git add --intent-to-add --all 2>/dev/null || true
+            git diff -U0 --no-color --no-ext-diff "$START" > "$dir/suggest.diff" 2>/dev/null || : > "$dir/suggest.diff"
+          fi
+          {
+            echo "outcome=$CLAUDE_OUTCOME"
+            echo "local_head=$local_head"
+            echo "unpushed=$unpushed"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fix-result
+          path: ${{ runner.temp }}/fix-result
+          retention-days: 1
+          if-no-files-found: warn
+
+  # Every run ends in progress or a hand-off, never in silence. On a fresh runner, after Claude's job
+  # is over: nothing the agent ran can have changed this runner (env files, PATH, git hooks). It has
+  # the write permissions and main's scripts, and no checkout.
+  finish:
+    needs: [prepare, fix]
+    # Also when the Claude job was skipped because `prepare` failed after the gate opened: the run
+    # must still end in a hand-off, not in silence.
+    if: always() && needs.prepare.outputs.go == 'true' && (needs.fix.result != 'skipped' || needs.prepare.result == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read         # the branch tip, comparing commits, the files a suggestion anchors to
+      pull-requests: write   # replies, comments, suggestions
+      issues: write          # labels, assignee
+      actions: write         # re-run the review job
+    env:
+      REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      PR: ${{ inputs.pr }}
+      REASON: ${{ inputs.reason }}
+      START: ${{ needs.prepare.outputs.head }}
+      RUN_LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      CLAUDE_OUTCOME: ${{ needs.fix.outputs.outcome }}
+      LOCAL_HEAD: ${{ needs.fix.outputs.local_head }}
+      UNPUSHED: ${{ needs.fix.outputs.unpushed }}
+    steps:
+      - name: Load main's scripts
+        uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main
+        with:
+          scripts: "true"
+
+      # Missing when `prepare` failed after the gate opened: the script then hands off.
+      - name: Download the inputs
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: fix-input
+          path: ${{ runner.temp }}/fix
+
+      # Missing when the Claude job died before it could upload: the script then hands off.
+      - name: Download the result
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: fix-result
+          path: ${{ runner.temp }}/fix-result
+
+      - name: Post replies and decide what's next
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export FIX_DIR="$RUNNER_TEMP/fix" SUGGEST_DIFF="$RUNNER_TEMP/fix-result/suggest.diff"
+          STRUCTURED=""
+          [ ! -f "$RUNNER_TEMP/fix-result/structured.json" ] || STRUCTURED=$(cat "$RUNNER_TEMP/fix-result/structured.json")
           export STRUCTURED
           "$MAIN_SCRIPTS/pr-fix-finish.sh"

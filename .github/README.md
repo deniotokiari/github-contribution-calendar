@@ -50,6 +50,20 @@ the PR (or from the agent's edits mid-run):
 - `weekly-review.yml`'s `publish` job (`issues: write`) runs `weekly-review-publish.sh` the same way (main's
   copy, no checkout, no model). Its `angle` and `triage` jobs run Claude with `contents: read` only and
   pass claude-code-action that read-only `GITHUB_TOKEN`, so no write token is ever minted for them;
+- the job where Claude runs (`fix` in `agent-pr-fix.yml`, `issue` in `agent-issue.yml`) holds `contents: write`,
+  `pull-requests: write` and `id-token: write`, never `issues: write` or `actions: write`, and sets no `GH_TOKEN`.
+  Each workflow is three jobs: `prepare` (gate, labels, comments and the agent's inputs; no checkout;
+  `issues: write`, `actions: read`) → the Claude job (reads the inputs as the artifact `fix-input` /
+  `issue-input`) → `finish` (`needs:` both, `if: always()` unless the Claude job was skipped). `finish` runs on
+  a fresh runner, so nothing the agent ran (`./gradlew`, git hooks and aliases) can have changed its env files,
+  PATH or `$RUNNER_TEMP`: it loads main's scripts through `agent-prep`, downloads the artifacts, has no checkout
+  (never the PR's code) and runs `pr-fix-finish.sh` / the issue hand-off with `issues: write` (and `actions: write`
+  to re-run the review job, for the fix). The Claude job hands over data only: the artifact `fix-result` /
+  `issue-result` (`structured.json`, recovered from the transcript when the action dropped it, plus `suggest.diff`
+  in suggest mode, for `post-suggestions.py`, which has no workspace in `finish`; retention 1 day) and the short
+  outputs `outcome`, `local_head` and `unpushed` (read from the workspace in a step after Claude, with no token). `findings.json`
+  comes to `finish` from `prepare`'s artifact, not from the Claude job, whose agent can write in its folder.
+  Neither is ever interpolated into a script with `${{ }}`;
 - `GH_TOKEN` is set only on the steps that call `gh`, never on the Claude step: `./gradlew` and
   `git` (aliases) can run any command, so a `--allowedTools` list isn't a sandbox. Every Claude step
   passes `--allowedTools` plus `--permission-mode dontAsk` (last in `claude_args`, so it beats the
@@ -58,8 +72,12 @@ the PR (or from the agent's edits mid-run):
 - those jobs check out with `persist-credentials: false`: `actions/checkout` otherwise keeps the job's
   `GITHUB_TOKEN` in a git credentials file that claude-code-action doesn't remove, so Claude's pushes go
   out as `github-actions[bot]` (their PR runs wait for approval) and the code Claude runs can read the token;
-- workflows triggered by comments or labels put `concurrency` on the job, not the workflow: GitHub keeps
-  one pending run per group, so a run skipped by `if` in a workflow-level group would cancel a queued one;
+- workflows triggered by comments or labels must not share a concurrency group with runs their `if` skips:
+  GitHub keeps one pending run per group, so a skipped run would cancel a queued one. `agent-pr-fix.yml` is
+  started only by dispatch, so its group is on the workflow. `agent-issue.yml` has three jobs that must stay
+  under one lock, so its group is on the workflow too, and the expression repeats `prepare`'s `if`: a run
+  that job would skip gets a group of its own (`agent-issue-skip-<run id>`). `test-workflow-policy.sh`
+  checks the two conditions share their terms;
 - the judge runs from main via `workflow_run`, the fix agent only via `workflow_dispatch` (also for
   owner reviews), and the review reads main's `CLAUDE.md` and `review-guidelines.md`;
 - agent skills live in `.claude/skills/` (local sessions find them there). A job that uses one gets
@@ -90,7 +108,7 @@ Who can do what, and what stops it. The repo is public; the loop merges without 
 
 | Token | Where | Power |
 |---|---|---|
-| `GITHUB_TOKEN` | Every job, scoped per job (`permissions: {}` at the top) | Read code; labels, comments, dispatch where granted; never set on a Claude step |
+| `GITHUB_TOKEN` | Every job, scoped per job (`permissions: {}` at the top) | Read code; labels, comments, dispatch where granted; never set on a Claude step. The agent-issue and agent-pr-fix jobs where Claude runs have no `issues: write` or `actions: write` (`test-workflow-policy.sh` checks); their `prepare` and `finish` jobs hold them, with no PR code |
 | Claude App token | Minted by claude-code-action in the issue/fix/`@claude` jobs; not in the review, weekly-review or eval jobs (they pass `github_token`) | Push branches (not workflows), open PRs; can't bypass the ruleset |
 | `MERGE_TOKEN` (owner PAT) | `agent-judge.yml`, which runs from main and no PR code; also read, for its expiry date only, by `agent-audit.yml`'s `collect` job, which runs no model | Merge and update branches; bypasses the ruleset, so the judge checks CI itself |
 | `RELEASE_BUMP_DEPLOY_KEY` | `release.yml` bump job | Push the version bump to main |

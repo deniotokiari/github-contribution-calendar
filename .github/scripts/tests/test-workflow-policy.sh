@@ -149,5 +149,50 @@ audit_write_only_in_publish() {
 }
 ok_if "agent-audit: only publish holds a write permission" audit_write_only_in_publish
 
+# The job where Claude runs executes ./gradlew and git on the PR's code, so it holds neither
+# `issues: write` nor `actions: write`: what writes to GitHub after it runs in a `finish` job on a
+# fresh runner (`needs:` the Claude job).
+claude_job_has_no_issue_or_actions_write() {
+  local pair f j b bad=0
+  for pair in agent-pr-fix.yml:fix agent-issue.yml:issue; do
+    f=${pair%:*} j=${pair#*:}
+    b=$(job_block "$GH/workflows/$f" "$j" | grep -vE '^ *#')
+    [ -n "$b" ] || { echo "  $f: no job $j" >&2; bad=1; continue; }
+    grep -qF 'anthropics/claude-code-action' <<<"$b" || { echo "  $f: job $j runs no claude-code-action" >&2; bad=1; }
+    if grep -qE 'issues: write|actions: write|GH_TOKEN' <<<"$b"; then echo "  $f: job $j has issues: write, actions: write or GH_TOKEN" >&2; bad=1; fi
+  done
+  return $bad
+}
+ok_if "agent-pr-fix, agent-issue: the Claude job has no issues: write, actions: write or GH_TOKEN" claude_job_has_no_issue_or_actions_write
+finish_job_on_fresh_runner() {
+  local pair f j b bad=0
+  for pair in agent-pr-fix.yml:fix agent-issue.yml:issue; do
+    f=${pair%:*} j=${pair#*:}
+    b=$(job_block "$GH/workflows/$f" finish | grep -vE '^ *#')
+    [ -n "$b" ] || { echo "  $f: no finish job" >&2; bad=1; continue; }
+    grep -qE "^    needs: \\[.*\\b$j\\b" <<<"$b" || { echo "  $f: finish doesn't need $j" >&2; bad=1; }
+    if grep -qE 'actions/checkout|claude-code-action' <<<"$b"; then echo "  $f: finish checks out code or runs a model" >&2; bad=1; fi
+  done
+  return $bad
+}
+ok_if "agent-pr-fix, agent-issue: the finish job needs the Claude job, has no checkout and no model" finish_job_on_fresh_runner
+
+# agent-issue's workflow-level concurrency group repeats the `if` of its first job (runs that job
+# skips must get a group of their own), so the two share their condition terms.
+issue_concurrency_matches_prepare_if() {
+  local f="$GH/workflows/agent-issue.yml" group cond term bad=0
+  group=$(awk '/^concurrency:/{on=1} on&&/^permissions:/{exit} on' "$f" | grep -vE '^ *#')
+  cond=$(job_block "$f" prepare | awk '/^    if:/{on=1;next} on&&/^    [a-z-]+:/{exit} on' | grep -vE '^ *#')
+  [ -n "$group" ] && [ -n "$cond" ] || { echo "  agent-issue.yml: no group or no prepare if" >&2; return 1; }
+  for term in "vars.AGENT_LOOP_MODE" "github.event_name == 'workflow_dispatch'" "github.event.action == 'opened'" \
+              "github.event.label.name == 'auto-fix'" "github.event.issue.pull_request" "contains(github.event.issue.labels.*.name, 'needs-info')" \
+              "!contains(github.event.comment.body, '@claude')" "agent-issue-skip-"; do
+    [ "$term" = "agent-issue-skip-" ] || grep -qF -- "$term" <<<"$cond" || { echo "  prepare if lacks: $term" >&2; bad=1; }
+    grep -qF -- "$term" <<<"$group" || { echo "  concurrency group lacks: $term" >&2; bad=1; }
+  done
+  return $bad
+}
+ok_if "agent-issue: the concurrency group repeats the prepare job's condition" issue_concurrency_matches_prepare_if
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
