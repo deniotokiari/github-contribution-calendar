@@ -306,7 +306,7 @@ base; set_fx review.json '.risk = "High"'; approved
 base; set_fx review.json '.risk = "High"'; approved 2222222222222222222222222222222222222222
       expect "owner approved an older head: ready" merge 'decision: ready to merge$'
 base; set_fx review.json '.risk = "High"'; approved; echo '{"behind_by": 3}' > "$F/compare.json"
-      expect "approved but behind: merge without an update" merge 'decision: merged$'
+      expect "approved but behind: update, not merge (approval was for the old head)" merge 'decision: updating branch$'
 base; set_fx review.json '.risk = "High"'; approved; merged_by_loop 20
       expect "approved at the merge cap: merge" merge 'decision: merged$'
 base; set_fx review.json '.risk = "High"'; approved; set_fx jobs.json '.jobs[0].conclusion = "failure"'
@@ -332,6 +332,65 @@ base; set_fx jobs.json '.jobs[2].conclusion = "failure" | .jobs[1].conclusion = 
 base; set_fx jobs.json '.jobs[2].conclusion = "failure"'; set_fx runs.json '.workflow_runs[0].run_attempt = 2'
       echo "androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied" > "$F/failed.log"
       expect "UI test timeout on attempt 2: fix round" merge 'decision: fix round started$'
+
+# Merge preconditions the judge enforces itself (MERGE_TOKEN bypasses the ruleset): main is green,
+# the branch is still up to date, and a `.github/` change passed Lint automation. (In PRINT_ONLY the
+# merge and update-branch calls land in a captured $out, so the decision line is what shows them.)
+main_red() { echo '{"workflow_runs": [{"status": "completed", "conclusion": "failure"}]}' > "$F/main-runs.json"; }
+base; main_red; expect "main red: clean PR waits" merge 'decision: waiting: main is red$'
+base; main_red; expect_not "main red: clean PR, no merge" merge 'decision: merged$'
+base; main_red; echo '{"behind_by": 2}' > "$F/compare.json"
+      expect_not "main red: clean behind PR waits, no update" merge 'decision: (would )?updat'
+base; main_red; echo '{"behind_by": 2}' > "$F/compare.json"
+      expect "main red: clean behind PR says why" merge 'decision: waiting: main is red$'
+base; touch "$F/main-runs.fail"
+      expect "main CI lookup errors: waits" merge 'decision: waiting'
+base; touch "$F/main-runs.fail"
+      expect_not "main CI lookup errors: no merge" merge 'decision: merged$'
+base; echo '{"workflow_runs": []}' > "$F/main-runs.json"
+      expect "no main run yet: merges as before" merge 'decision: merged$'
+base; echo '{"workflow_runs": [{"status": "completed", "conclusion": "success"}]}' > "$F/main-runs.json"
+      expect "main green: merges" merge 'decision: merged$'
+base; echo '{"workflow_runs": [{"status": "completed", "conclusion": "cancelled"}]}' > "$F/main-runs.json"
+      expect "main's last run cancelled: not red, merges" merge 'decision: merged$'
+base; set_fx review.json '.risk = "High"'; approved; main_red
+      expect "approved High PR on red main: waits" merge 'decision: waiting: main is red$'
+base; set_fx review.json '.risk = "High"'; approved; echo '{"behind_by": 1}' > "$F/compare.json"
+      expect "approved High PR behind: updates instead of merging" merge 'decision: updating branch$'
+base; set_fx review.json '.risk = "High"'; approved; echo '{"behind_by": 1}' > "$F/compare.json"
+      expect_not "approved High PR behind: no merge" merge 'decision: merged$'
+base; set_fx review.json '.risk = "High"'; approved; echo '{"behind_by": 1}' > "$F/compare.json"
+      expect "approved High PR behind: asks for a new Approve" merge 'Approve the updated head'
+base; set_fx review.json '.risk = "High"'; approved; echo '{"behind_by": 1}' > "$F/compare.json"
+      expect "approved High PR behind, comment mode: would update" comment 'decision: would update the branch$'
+dotgithub() { files '[{"filename": ".github/scripts/x.sh", "patch": "+x"}]'; }
+base; approved; dotgithub
+      expect "approved High PR touching .github/scripts without green Lint automation: waits" merge 'decision: waiting: Lint automation$'
+base; approved; dotgithub
+      expect_not "approved .github PR without green Lint automation: no merge" merge 'decision: merged$'
+base; approved; dotgithub
+      echo '{"workflow_runs": [{"status": "completed", "conclusion": "failure"}]}' > "$F/lint-runs.json"
+      expect "approved .github PR with red Lint automation: waits" merge 'decision: waiting: Lint automation$'
+base; approved; dotgithub
+      echo '{"workflow_runs": [{"status": "completed", "conclusion": "success"}]}' > "$F/lint-runs.json"
+      expect "approved .github PR with green Lint automation: merges" merge 'decision: merged$'
+
+# An owner Approve on a needs-human PR's head merges it; hold always wins.
+base; set_fx pr.json '.labels = [{"name": "needs-human"}]'; approved
+      expect "approve on needs-human PR merges" merge 'decision: merged$'
+base; set_fx pr.json '.labels = [{"name": "needs-human"}]'; approved
+      expect "approve on needs-human PR removes the label" merge 'DELETE repos/o/r/issues/7/labels/needs-human'
+base; set_fx pr.json '.labels = [{"name": "needs-human"}]'; approved; echo '{"behind_by": 1}' > "$F/compare.json"
+      expect "approve on behind needs-human PR (Low): update, asks for a new Approve" merge 'Approve the updated head'
+base; set_fx pr.json '.labels = [{"name": "needs-human"}]'; approved 2222222222222222222222222222222222222222
+      expect "needs-human, approval on an older head: do nothing" merge 'labeled hold/needs-human'
+base; set_fx pr.json '.labels = [{"name": "needs-human"}]'
+      expect "needs-human, no approval: do nothing" merge 'labeled hold/needs-human'
+base; set_fx pr.json '.labels = [{"name": "hold"}, {"name": "needs-human"}]'; approved
+      expect "hold still wins over approve" merge 'labeled hold'
+base; set_fx pr.json '.labels = [{"name": "hold"}]'; approved
+      expect_not "hold with approve: no merge" merge 'decision: merged$'
+base; expect_not "merge without needs-human: no label removal" merge 'labels/needs-human'
 
 base; expect "mode off: nothing" off "mode 'off': nothing to do"
 

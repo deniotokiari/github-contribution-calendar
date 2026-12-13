@@ -36,6 +36,23 @@ ci_run_for_sha() {
     --jq '.workflow_runs[0] // empty'
 }
 
+# Is main red? Looks at the newest completed CI (ci.yml) push run on main. Exit 0: it failed (or
+# timed out / failed to start). Exit 1: it passed, was cancelled or skipped, or there is none yet.
+# Exit 2: the API call failed; callers treat that like red and wait.
+main_ci_red() {
+  local conclusion
+  conclusion=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=1"     --jq '.workflow_runs[0].conclusion // ""') || return 2
+  case "$conclusion" in failure|timed_out|startup_failure) return 0 ;; *) return 1 ;; esac
+}
+
+# Exit 0 when a Lint automation (lint.yml) run for commit $1 completed with success. Any other
+# result, no run, or an API error: exit 1.
+lint_ok_for_sha() {
+  local n
+  n=$(gh api "repos/$REPO/actions/workflows/lint.yml/runs?head_sha=$1&per_page=5"     --jq '[.workflow_runs[] | select(.status == "completed" and .conclusion == "success")] | length') || return 1
+  [ "${n:-0}" -gt 0 ] 2>/dev/null
+}
+
 # Name of the newest review-<attempt> artifact of a CI run (the review job's review.json).
 # Empty if the review never uploaded one. Any job of the run can upload an artifact with this
 # name, so it proves nothing by itself: check it with review_digest (below) before trusting it.
