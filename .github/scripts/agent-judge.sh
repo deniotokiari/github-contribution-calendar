@@ -91,9 +91,12 @@ hand_off() {
 # Clean but High risk: the owner's review is the gate, not a failure, so `ready-to-merge` instead of
 # `needs-human`. On a bot's PR the owner's Approve on this head lets the judge merge it; the owner's
 # own PR (GitHub doesn't let you approve your own) the owner merges.
+# $1: the facts. $2 (optional): replaces the how-to-merge line.
 ready() {
   local how
-  if [ "$author" = "$OWNER" ]; then
+  if [ -n "${2:-}" ]; then
+    how=$2
+  elif [ "$author" = "$OWNER" ]; then
     how="Your PR: merge it when you're happy with it."
   elif [ "$touches_workflows" = true ]; then
     how="It changes \`.github/workflows/\`, which \`MERGE_TOKEN\` can't merge: review and merge it yourself."
@@ -396,10 +399,10 @@ update_branch() {
 
 MAX_UPDATES=3
 # Do the commits the base gained since this head all classify as "no Gradle checks" (ci-changes.sh)?
-# Fails closed: an API error, an empty or truncated (300 files) list says no.
+# A rename counts under both names (a move out of app/ into docs/ is a source change). Fails closed: an API error, an empty or truncated (300 files) list says no.
 main_gain_needs_no_ci() {
   local files out
-  files=$(gh api "repos/$REPO/compare/$head...$base" --jq '.files[].filename' 2>/dev/null) || return 1
+  files=$(gh api "repos/$REPO/compare/$head...$base" --jq '.files[] | .filename, (.previous_filename // empty)' 2>/dev/null) || return 1
   [ -n "$files" ] && [ "$(wc -l <<<"$files")" -lt 300 ] || return 1
   out=$("$SCRIPTS/ci-changes.sh" <<<"$files") || return 1
   [ "$(grep -cx -e 'build=false' -e 'unit=false' -e 'android=false' -e 'lint=false' <<<"$out")" = 4 ]
@@ -415,7 +418,8 @@ update_behind() {
     return 0
   fi
   if [ "$UPDATES" -ge "$MAX_UPDATES" ]; then
-    ready "Clean but still behind \`$base\`: the judge already updated the branch $UPDATES times, so it stops. Merge it or update the branch yourself."$'\n\n'"$facts"
+    ready "Clean but still behind \`$base\`."$'\n\n'"$facts" \
+      "The judge already updated the branch $UPDATES times and stops there. Merge it yourself, or update the branch and then merge."
     exit 0
   fi
   if [ "$owner_approved" = true ] && { [ "$risk" = High ] || grep -qx needs-human <<<"$labels"; }; then

@@ -416,7 +416,11 @@ base; echo '{"behind_by": 1}' > "$F/compare.json"; prev_updates 3
 base; echo '{"behind_by": 1}' > "$F/compare.json"; prev_updates 3
       expect_not "third update reached: no 4th update" merge 'decision: updating branch$'
 base; echo '{"behind_by": 1}' > "$F/compare.json"; prev_updates 3
-      expect "third update reached: tells the owner" merge 'already updated the branch 3 times'
+      expect "third update reached: tells the owner" merge 'already updated the branch 3 times and stops there. Merge it yourself'
+base; echo '{"behind_by": 1, "files": [{"filename": "docs/X.md", "previous_filename": "app/src/main/X.kt", "status": "renamed"}]}' > "$F/compare.json"
+      expect "main renamed a source file into docs: updates" merge 'decision: updating branch$'
+base; prev_updates 2
+      expect "counter survives a non-update decision" merge '"action":"merged","updates":2'
 base; echo '{"behind_by": 1}' > "$F/compare.json"; prev_updates 2
       expect "second update still happens" merge 'decision: updating branch$'
 base; echo '{"behind_by": 1}' > "$F/compare.json"; prev_updates 1
