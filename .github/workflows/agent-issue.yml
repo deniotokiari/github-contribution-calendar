@@ -186,9 +186,10 @@ jobs:
 
             Read ${{ env.MAIN_SKILLS }}/issue-fix/SKILL.md (main's issue-fix skill) and follow it.
           claude_args: |
-            --max-turns 80
+            --max-turns 120
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git:*),Bash(./gradlew:*),Bash(gh pr create:*)"
             --json-schema '${{ steps.prep.outputs.schema }}'
+            --add-dir ${{ runner.temp }}/issue
             --permission-mode dontAsk
 
       # The full Claude transcript, for auditing what the agent did.
@@ -208,8 +209,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           STRUCTURED: ${{ steps.claude.outputs.structured_output }}
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
           CLAUDE_OUTCOME: ${{ steps.claude.outcome }}
         run: |
+          if [ -z "${STRUCTURED:-}" ] && [ -n "${EXECUTION_FILE:-}" ] && [ -x "$MAIN_SCRIPTS/structured-from-transcript.sh" ]; then
+            STRUCTURED=$("$MAIN_SCRIPTS/structured-from-transcript.sh" "$EXECUTION_FILE")
+          fi
           hand_off() {
             gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/in-progress" >/dev/null 2>&1 || true
             gh issue comment "$ISSUE" -R "$REPO" --body "$(printf '%s\n\n[Run](%s)' "$1" "$RUN_LINK")"

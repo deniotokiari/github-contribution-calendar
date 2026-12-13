@@ -13,8 +13,22 @@ unfinished check on your side is no reason to stop.
 ## Inputs
 
 The prompt that sent you here gives the issue number (`ISSUE`), who opened it, and a file with the
-issue's title, body and the owner's comments. If you asked a question on an earlier run, the owner's
+issue's title, body and the owner's comments. It sits outside the repo, in a directory the job made
+readable for you: open it with the Read tool, by the path in the prompt. If you asked a question on an earlier run, the owner's
 answer is among those comments: act on it.
+
+## Environment
+
+The job has already set everything up, and `--permission-mode dontAsk` denies any command that is not
+allowed, so each denied call costs a turn. Work like this:
+
+- Never `cd`. You start in the repo root and stay there; use paths relative to it.
+- Run `./gradlew <tasks>` from the repo root, one command per call, no `&&` or `;` chains (several
+  tasks in one Gradle call are fine). A Gradle call that was denied has not run: don't claim it passed.
+- `app/google-services.json` already exists. Don't check for it or copy it.
+- Edit files with the Edit and Write tools, not heredocs, `sed` or python.
+- Read the input files with the Read tool, from the directory the prompt names (outside the repo, but
+  readable for you). Not `cat`.
 
 ## Steps
 
@@ -49,13 +63,16 @@ answer is among those comments: act on it.
      PR anyway and say which checks didn't run. CI runs them all.
 
    Never return `decline` or `needs_info` because of verification alone.
-4. **Deliver.** Commit, push the branch once, and open a PR against main with
-   `gh pr create --label agent`. The body has, in order:
+4. **Deliver.** Stage files by path (`git add <paths>`), never `git add -A` or `git commit -a`. Commit, push the branch once, and open a PR against main with
+   `gh pr create --label agent --body-file <issue dir>/pr-body.md`. The body has, in order:
    - `Fixes #<ISSUE>`;
    - the root cause;
    - the change;
    - a **Verification** section that pastes the last lines of the Gradle output in a code block (the
      `BUILD SUCCESSFUL` line and the tests run/failed counts), not a summary in your own words.
+   Write the body with the Write tool to `pr-body.md` in the directory of the prompt's `issue.md`
+   (outside the checkout, so it can't be committed). Never pass a multi-line `--body`. The PR URL is in
+   `gh pr create`'s output: don't look it up with `gh pr view` or `gh pr list`.
 5. **Return** `pr` and the PR URL in `comment`.
 
 ## Rules

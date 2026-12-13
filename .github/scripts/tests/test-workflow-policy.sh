@@ -92,5 +92,28 @@ budget_var_passed() {
 }
 ok_if "workflows that check the budget pass AGENT_DAILY_CLAUDE_RUNS" budget_var_passed
 
+recovers_structured() {
+  local f bad=0
+  for f in agent-issue.yml agent-pr-fix.yml; do
+    grep -qF 'structured-from-transcript.sh' "$GH/workflows/$f" \
+      || { echo "  $f: no structured-from-transcript.sh fallback" >&2; bad=1; }
+  done
+  return $bad
+}
+ok_if "agent workflows recover structured output from the transcript" recovers_structured
+
+# claude_args can't expand $RUNNER_TEMP, so inputs outside the workspace need --add-dir
+# (without it every run starts with denied cd/cat attempts).
+agents_add_input_dir() {
+  local f d bad=0
+  for f in agent-pr-fix:fix agent-issue:issue; do
+    d=${f#*:}; f=${f%:*}
+    grep -qE "^ +--add-dir \\\$\\{\\{ runner\\.temp \\}\\}/$d\$" "$GH/workflows/$f.yml" \
+      || { echo "  $f.yml: no --add-dir for $d" >&2; bad=1; }
+  done
+  return $bad
+}
+ok_if "agent workflows' claude_args have --add-dir for their inputs" agents_add_input_dir
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
