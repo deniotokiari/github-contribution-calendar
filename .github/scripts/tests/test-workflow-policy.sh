@@ -194,5 +194,12 @@ issue_concurrency_matches_prepare_if() {
 }
 ok_if "agent-issue: the concurrency group repeats the prepare job's condition" issue_concurrency_matches_prepare_if
 
+# The drip dispatches agent-issue.yml with GITHUB_TOKEN, so the actor is github-actions[bot]; the Claude
+# action refuses a bot actor unless it is allowed.
+issue_allows_actions_bot() {
+  grep -qE '^ +allowed_bots: "github-actions\[bot\]"$' "$GH/workflows/agent-issue.yml"
+}
+ok_if "agent-issue allows github-actions[bot]" issue_allows_actions_bot
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

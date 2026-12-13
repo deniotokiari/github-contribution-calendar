@@ -75,8 +75,8 @@ echo "open agent PRs: $prs, active issue runs: $runs, free slots: $free"
 
 issues=$(mktemp)
 trap 'rm -f "$issues"' EXIT
-gh issue list -R "$REPO" --label weekly-review --state open -L 100 --json number,createdAt,labels \
-  --jq '[.[] | {number, created_at: .createdAt, labels}]' >"$issues"
+gh issue list -R "$REPO" --label weekly-review --state open -L 100 --json number,createdAt,labels,body \
+  --jq '[.[] | {number, created_at: .createdAt, labels, body}]' >"$issues"
 
 picks=$(wr_drip_pick "$free" "$issues")
 [ -n "$picks" ] || { echo "nothing to dispatch"; exit 0; }

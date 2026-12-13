@@ -10,7 +10,8 @@
 # weekly-review-summary issue by github-actions[bot]; empty if none), changes.txt (git log since
 # last_sha, subjects only; empty if there is no last_sha or git doesn't know it), suggestions.json
 # (consider items from the "Claude review" comments of PRs merged since last_sha's commit, or the
-# last 7 days; up to HEAD's commit time; [] if none). Prints suggestions=N.
+# last 7 days; up to HEAD's commit time; [] if none), without those about owner-only paths, which go to
+# owner-suggestions.json. Prints suggestions=N.
 # shellcheck disable=SC2016 # jq programs in single quotes
 set -euo pipefail
 
@@ -70,7 +71,13 @@ while read -r pr merged_at; do
       '{pr: $pr, merged_at: $merged_at, comments: .}' >> "$out/pr-comments.ndjson"
 done < <(jq -r '.[] | "\(.number) \(.mergedAt)"' "$out/gh-prs.json")
 jq -s '.' "$out/pr-comments.ndjson" > "$out/pr-comments.json"
-wr_consider_items "$out/pr-comments.json" 40 > "$out/suggestions.json"
+wr_consider_items "$out/pr-comments.json" 40 > "$out/suggestions-all.json"
+# Suggestions about owner-only paths (.github/, .claude/, design/, CLAUDE.md) can't be fixed by the agent:
+# they skip the angles and go verbatim into the summary's owner section (owner-suggestions.json).
+wr_split_owner_suggestions "$out/suggestions-all.json" > "$out/split.json"
+jq -c .rest "$out/split.json" > "$out/suggestions.json"
+jq -c .owner "$out/split.json" > "$out/owner-suggestions.json"
+rm -f "$out/suggestions-all.json" "$out/split.json"
 rm -f "$out/gh-prs.json" "$out/pr-comments.ndjson" "$out/pr-comments.json"
 
 echo "suggestions=$(jq length "$out/suggestions.json")"
