@@ -1,0 +1,14 @@
+[
+  {
+    "body": "<!-- claude-judge -->\n<!-- judge-state {\"key\":\"k\",\"action\":\"ready to merge\"} -->\n### Agent judge\n\n- ok",
+    "user": {
+      "login": "github-actions[bot]"
+    }
+  },
+  {
+    "body": "<!-- claude-pr-review -->\n## Risk: Low\nOpen blocking findings: 0",
+    "user": {
+      "login": "github-actions[bot]"
+    }
+  }
+]

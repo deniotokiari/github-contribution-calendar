@@ -115,5 +115,39 @@ agents_add_input_dir() {
 }
 ok_if "agent workflows' claude_args have --add-dir for their inputs" agents_add_input_dir
 
+# The audit's model never runs next to a write token: collect (read-only, no model), analyze (Claude,
+# contents: read) and publish (issues: write, no model). Like weekly-review's angle jobs, analyze passes
+# the read-only GITHUB_TOKEN to claude-code-action, so it needs no id-token.
+AUDIT="$GH/workflows/agent-audit.yml"
+audit_analyze_is_read_only() {
+  local b; b=$(job_block "$AUDIT" analyze | grep -vE '^ *#')
+  [ -n "$b" ] || return 1
+  grep -qF 'anthropics/claude-code-action' <<<"$b" || return 1
+  ! grep -qE 'id-token: write|issues: write|pull-requests: write|contents: write|MERGE_TOKEN|GH_TOKEN' <<<"$b" || return 1
+  grep -qE '^ +github_token: \$\{\{ github\.token \}\}$' <<<"$b"
+}
+ok_if "agent-audit: the Claude job has no id-token, issues: write, GH_TOKEN or MERGE_TOKEN" audit_analyze_is_read_only
+# audit_code <job>: the job's text without comment lines
+audit_code() { local t; t=$(job_block "$AUDIT" "$1"); grep -vE '^ *#' <<<"$t" || true; }
+audit_only_claude_job_runs_model() {
+  local j t
+  for j in collect publish; do
+    t=$(audit_code "$j"); ! grep -qF 'claude-code-action' <<<"$t" || return 1
+  done
+}
+ok_if "agent-audit: collect and publish run no model" audit_only_claude_job_runs_model
+audit_merge_token_only_in_collect() {
+  local a p c
+  a=$(audit_code analyze); p=$(audit_code publish); c=$(audit_code collect)
+  ! grep -q MERGE_TOKEN <<<"$a" && ! grep -q MERGE_TOKEN <<<"$p" && grep -qF 'secrets.MERGE_TOKEN' <<<"$c"
+}
+ok_if "agent-audit: MERGE_TOKEN is only in the collect job" audit_merge_token_only_in_collect
+audit_write_only_in_publish() {
+  local c p
+  c=$(audit_code collect); p=$(audit_code publish)
+  ! grep -q ': write' <<<"$c" && grep -q 'issues: write' <<<"$p"
+}
+ok_if "agent-audit: only publish holds a write permission" audit_write_only_in_publish
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

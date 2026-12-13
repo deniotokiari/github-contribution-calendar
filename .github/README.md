@@ -92,7 +92,7 @@ Who can do what, and what stops it. The repo is public; the loop merges without 
 |---|---|---|
 | `GITHUB_TOKEN` | Every job, scoped per job (`permissions: {}` at the top) | Read code; labels, comments, dispatch where granted; never set on a Claude step |
 | Claude App token | Minted by claude-code-action in the issue/fix/`@claude` jobs; not in the review, weekly-review or eval jobs (they pass `github_token`) | Push branches (not workflows), open PRs; can't bypass the ruleset |
-| `MERGE_TOKEN` (owner PAT) | `agent-judge.yml` only, which runs from main and no PR code | Merge and update branches; bypasses the ruleset, so the judge checks CI itself |
+| `MERGE_TOKEN` (owner PAT) | `agent-judge.yml`, which runs from main and no PR code; also read, for its expiry date only, by `agent-audit.yml`'s `collect` job, which runs no model | Merge and update branches; bypasses the ruleset, so the judge checks CI itself |
 | `RELEASE_BUMP_DEPLOY_KEY` | `release.yml` bump job | Push the version bump to main |
 
 ## Action pinning
@@ -197,7 +197,7 @@ bumped. A red CI on a Dependabot PR usually means that, not a broken library.
 |---|---|---|
 | `GOOGLE_SERVICES` | all Gradle jobs | `app/google-services.json` |
 | `CLAUDE_CODE_OAUTH_TOKEN` | review, `claude.yml`, agent loop, release notes, review eval | Claude Code OAuth token |
-| `MERGE_TOKEN` | `agent-judge.yml` (merge, update branch) | Owner's fine-grained PAT: this repo only, Contents and Pull requests read/write. Events from it start workflows, so CI runs on main after an auto-merge. The judge opens an issue 14 days before it expires |
+| `MERGE_TOKEN` | `agent-judge.yml` (merge, update branch); `agent-audit.yml`'s `collect` job reads its expiry date only (no model in that job) | Owner's fine-grained PAT: this repo only, Contents and Pull requests read/write. Events from it start workflows, so CI runs on main after an auto-merge. The judge opens an issue 14 days before it expires |
 | `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` | `release.yml` | Upload keystore and its credentials |
 | `PLAY_SERVICE_ACCOUNT_JSON` | `release.yml` | Google Play service account key |
 | `RELEASE_BUMP_DEPLOY_KEY` | `release.yml` (bump-version) | Private key of the write deploy key `release-version-bump` |
@@ -341,7 +341,9 @@ a rejected one first, then add `queued`.
 - Answer a `needs-info` issue: comment on it; the issue agent starts again with your comment.
 - Retry a declined issue: remove `needs-human` and `auto-fix`, then add `auto-fix` again.
 
-**Weekly audit** (`agent-audit.yml`). `.github/scripts/agent-audit-collect.sh` gathers the week:
+**Weekly audit** (`agent-audit.yml`), in three jobs: `collect` (read-only, no model), `analyze` (Claude with
+`contents: read` only: no write token, no `GH_TOKEN`, no `MERGE_TOKEN`, no `id-token`) and `publish`
+(`issues: write`, no model). `.github/scripts/agent-audit-collect.sh` pages every list to the end and gathers the week:
 runs of the agent workflows and CI (with Claude cost), in-scope PRs with the judge's
 decision and the review's risk, the diff and threads of every PR the loop merged by itself, open
 hand-offs, stuck PRs, CI on main, reverts and `MERGE_TOKEN` expiry. The metrics come from this
@@ -351,9 +353,12 @@ script, not from the model. Claude then re-reviews each loop-merged PR and looks
 
 - one summary issue, "Agent loop audit: <from> – <to>" (metrics table and analysis); the previous
   summary is closed. The table starts with the **outcome** rows, the ones that say whether the loop is
-  worth it: bot PRs merged (by the loop alone vs. by the owner), and Claude cost per loop merge;
+  worth it: bot PRs merged (one population: by the loop alone, owner-approved High-risk PRs, merged by
+  the owner; the parts add up to the total), and Claude cost per loop merge. Merged PRs the analysis
+  didn't list in `reviewed_prs` are flagged in the summary;
 - one `[audit] …` issue per finding (high/medium/low), assigned to the owner. A finding that matches
-  an open audit issue (same id) gets a "seen again" comment instead of a duplicate.
+  an open audit issue (same id) gets a "seen again" comment instead of a duplicate; one the owner
+  closed as not planned (same id or title) isn't filed again.
 
 The issues are created with `GITHUB_TOKEN`, so they never start the issue agent; add `auto-fix` to
 one to hand it to the loop. A week with no loop activity posts nothing. The collected data is kept as
@@ -407,7 +412,7 @@ transcripts `claude-transcript-weekly-review-<angle>-<attempt>` (also
 
 **Safety.** The repo is public, so only text by the owner, `claude[bot]` and `github-actions[bot]`
 reaches an agent or the review; Dependabot release notes are marked untrusted. The judge runs from
-main (`workflow_run`), never runs PR code, and is the only place `MERGE_TOKEN` is used. The owner's PAT
+main (`workflow_run`), never runs PR code, and is the only place `MERGE_TOKEN` is used to act (the audit's `collect` job only reads its expiry). The owner's PAT
 bypasses the ruleset, so the judge checks `build`, `unit-tests`, `android-test` and `lint` itself.
 
 ## Review eval

@@ -1,0 +1,4 @@
+[{"number":101,"author":"claude[bot]","mergedAt":"2026-12-03T10:00:00Z","judge_action":"merged","review_risk":"Low","merge_class":"loop"},
+ {"number":102,"author":"claude[bot]","mergedAt":"2026-12-04T10:00:00Z","judge_action":"merged","review_risk":"High","merge_class":"owner_approved"},
+ {"number":103,"author":"dependabot[bot]","mergedAt":"2026-12-05T10:00:00Z","judge_action":"handed off","review_risk":"Low","merge_class":"owner"},
+ {"number":104,"author":"claude[bot]","mergedAt":null,"judge_action":"handed off","review_risk":"Low","merge_class":null}]

@@ -11,6 +11,9 @@
 # lint-runs.json [{"workflow_runs":[]}] (lint.yml runs for a head).
 # ref.json ({"object":{"sha":...}}, branch ref lookup; ABSENT = the lookup fails).
 # comments-<n>.json, when present, answers for issue/PR <n> instead of comments.json.
+# Audit collect: search.json ({"items":[{number}]}, search/issues), pr-<n>.json (GET pulls/<n>, falls back to pr.json),
+# open-pulls.json [[]] (pulls?state=open), issues-closed.json [[]] (issues?state=closed), issues-<label>.json [[]]
+# (issues?labels=<label>), runs-window.json [{"workflow_runs":[]}] (workflow runs with created=), pr.diff (gh pr diff).
 set -euo pipefail
 : "${FIXTURES:?}"
 
@@ -45,9 +48,18 @@ case "$cmd" in
       repos/*/git/ref/heads/*)
         if [ -f "$FIXTURES/ref.json" ]; then out "$(cat "$FIXTURES/ref.json")"
         else echo "fake gh: no fixture ref.json for api $path" >&2; exit 1; fi ;;
+      search/issues*) out "$(fx search.json '{"items":[]}')" ;;
+      repos/*/pulls\?*state=open*) out "$(fx open-pulls.json)" ;;
+      repos/*/issues\?*state=closed*) out "$(fx issues-closed.json)" ;;
+      repos/*/issues\?*labels=*)
+        l=${path#*labels=}; l=${l%%&*}
+        out "$(fx "issues-$l.json")" ;;
+      repos/*/actions/workflows/*/runs*created=*) out "$(fx runs-window.json '{"workflow_runs":[]}')" ;;
       repos/*/pulls/*/reviews) out "$(fx reviews.json)" ;;
       repos/*/pulls/*/files) out "$(fx files.json)" ;;
-      repos/*/pulls/*) out "$(fx pr.json)" ;;
+      repos/*/pulls/*)
+        n=${path##*/}
+        if [ -f "$FIXTURES/pr-$n.json" ]; then out "$(cat "$FIXTURES/pr-$n.json")"; else out "$(fx pr.json)"; fi ;;
       repos/*/issues/*/comments)
         n=${path#repos/*/issues/}; n=${n%%/*}
         if [ -f "$FIXTURES/comments-$n.json" ]; then out "$(fx "comments-$n.json")"; else out "$(fx comments.json)"; fi ;;
@@ -67,6 +79,7 @@ case "$cmd" in
     [ -f "$FIXTURES/review.json" ] || exit 1
     mkdir -p "$dir"; cp "$FIXTURES/review.json" "$dir/review.json" ;;
   "run view") fx failed.log "" ;;
+  "pr diff") fx pr.diff "" ;;
   "pr list")
     case "$state" in merged) out "$(fx merged.json)" ;; open) out "$(fx open.json)" ;; *) out "[]" ;; esac ;;
   "issue list") out "$(fx issue-list.json)" ;;
