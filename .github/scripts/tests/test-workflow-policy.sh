@@ -229,5 +229,20 @@ issue_open_pr_stop_keeps_label() {
 }
 ok_if "agent-issue: the open-PR stop keeps in-progress" issue_open_pr_stop_keeps_label
 
+# A dispatched run whose setup fails before the gate opens must not leave the drip's in-progress label on
+# the bundle: prepare ends with a failure() step that releases it, and prepare can write labels.
+# shellcheck disable=SC2016
+issue_prepare_releases_on_failed_setup() {
+  local f="$GH/workflows/agent-issue.yml" bad=0
+  grep -qF -- "if: failure() && github.event_name == 'workflow_dispatch' && steps.gate.outputs.go != 'true'" "$f" \
+    || { echo "  agent-issue.yml: no failure() release step in prepare" >&2; bad=1; }
+  grep -qF -- "- name: Release the dispatched issue after a failed setup" "$f" || bad=1
+  grep -qF '[[ $ISSUE =~ ^[0-9]+$ ]] || { echo "::warning::issue input is not a number; nothing to release"' "$f" \
+    || { echo "  agent-issue.yml: release step lacks the digit guard" >&2; bad=1; }
+  grep -qF 'id: gate' "$f" || { echo "  agent-issue.yml: no gate step id" >&2; bad=1; }
+  return $bad
+}
+ok_if "agent-issue: prepare releases in-progress when setup fails on a dispatch" issue_prepare_releases_on_failed_setup
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

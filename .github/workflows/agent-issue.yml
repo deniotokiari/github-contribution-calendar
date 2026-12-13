@@ -177,6 +177,33 @@ jobs:
           path: ${{ runner.temp }}/issue
           retention-days: 1
 
+      # The gate never opened (a failed gh call, agent-prep or the skill check) in a dispatched run:
+      # `finish` won't run, and the drip already put in-progress on the bundle, which would block it
+      # (and its files) for good. Take the label off; a bundle goes back in the queue once, anything
+      # else is handed off. Every call tolerates failure: this step must not fail itself.
+      - name: Release the dispatched issue after a failed setup
+        if: failure() && github.event_name == 'workflow_dispatch' && steps.gate.outputs.go != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ $ISSUE =~ ^[0-9]+$ ]] || { echo "::warning::issue input is not a number; nothing to release"; exit 0; }
+          retry_marker='<!-- agent-issue-requeued -->'
+          gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/in-progress" >/dev/null 2>&1 || true
+          bundle=$(gh api "repos/$REPO/issues/$ISSUE" --jq 'any(.labels[]; .name == "weekly-review")' 2>/dev/null) || bundle=false
+          requeued=$(gh api --paginate "repos/$REPO/issues/$ISSUE/comments" \
+            --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"$retry_marker\")))] | length" \
+            2>/dev/null | jq -s add 2>/dev/null) || requeued=0
+          if [ "$bundle" = true ] && [ "${requeued:-0}" -eq 0 ]; then
+            gh issue comment "$ISSUE" -R "$REPO" --body "$(printf '%s\n**Setup failed** before the agent started; back in the queue for one more try.\n\n[Run](%s)' "$retry_marker" "$RUN_LINK")" || true
+            gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=queued' >/dev/null || echo "::warning::could not re-queue #$ISSUE"
+            echo "Re-queued once."
+          else
+            gh issue comment "$ISSUE" -R "$REPO" --body "$(printf '**Setup failed** before the agent started; handing off.\n\n[Run](%s)' "$RUN_LINK")" || true
+            gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=needs-human' >/dev/null || echo "::warning::could not label #$ISSUE"
+            echo "Handed off."
+          fi
+          exit 0
+
   # Where Claude runs: it executes ./gradlew and git on the repo's code, so this job holds no
   # `issues: write` and no step after Claude writes anything to GitHub. The answer goes to the finish
   # job as the `issue-result` artifact and the outcome as an output.
