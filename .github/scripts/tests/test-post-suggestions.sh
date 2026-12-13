@@ -50,6 +50,7 @@ check "replacement: line 2 suggestion" has '"line": 2'
 check "replacement: suggests LINE2" has 'suggestion\nLINE2\n'
 check "insertion: anchored on the base line 3 (from the contents API) and keeps it" has 'suggestion\nline3\nline4\n'
 check "insertion: commit_id is the base sha" has '"commit_id": "abc123"'
+# shellcheck disable=SC2016 # $1 expands inside bash -c, not here
 check "path with ..: no contents call" bash -c '! grep -q CONTENTS-TRAVERSAL <<<"$1"' _ "$log"
 check "path with ..: goes to the fallback comment" has 'Make these edits by hand'
 
