@@ -82,5 +82,15 @@ release_cache_read_only() {
 }
 ok_if "release.yml keeps the Gradle cache read-only" release_cache_read_only
 
+budget_var_passed() {
+  local f bad=0
+  for f in agent-issue.yml agent-pr-fix.yml agent-issue-drip.yml; do
+    grep -qE '^ +AGENT_DAILY_CLAUDE_RUNS: \$\{\{ vars\.AGENT_DAILY_CLAUDE_RUNS \}\}$' "$GH/workflows/$f" \
+      || { echo "  $f: no AGENT_DAILY_CLAUDE_RUNS env" >&2; bad=1; }
+  done
+  return $bad
+}
+ok_if "workflows that check the budget pass AGENT_DAILY_CLAUDE_RUNS" budget_var_passed
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
