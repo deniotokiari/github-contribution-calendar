@@ -372,6 +372,10 @@ jobs:
           # shellcheck source=/dev/null
           source "$MAIN_SCRIPTS/lib.sh"
           marker_comment "$PR" "$MARKER" | jq -r '.body // ""' > "$dir/previous-summary.md"
+          # The PR itself, as files the review reads with Read: in dontAsk mode a Bash call that chains
+          # commands (cd, cat, ;, |) is denied whole, and reviews gave up on the diff after one denial.
+          gh pr view "$PR" -R "$REPO" > "$dir/pr.md"
+          gh pr diff "$PR" -R "$REPO" > "$dir/pr.diff"
           echo "threads: $(jq length "$dir/threads.json"), open blocking: $(jq length "$dir/tracked.json")"
 
       - name: Review with Claude
@@ -394,8 +398,10 @@ jobs:
             Owner's latest "Request changes" review body (may be empty): ${{ env.REVIEW_DIR }}/owner-request.md
             Your previous summary (may be empty): ${{ env.REVIEW_DIR }}/previous-summary.md
 
-            The change is PR #${{ env.PR }}: read it with `gh pr view` and `gh pr diff`. CLAUDE.md and
-            .github/review-guidelines.md in the working tree are the base branch's versions.
+            The change is PR #${{ env.PR }}. Its title and description: ${{ env.REVIEW_DIR }}/pr.md; its diff:
+            ${{ env.REVIEW_DIR }}/pr.diff. Read both with Read. CLAUDE.md and .github/review-guidelines.md
+            in the working tree are the base branch's versions. Bash allows only the commands listed for
+            this step, one per call: a call that chains commands (`;`, `&&`, `|`, `cd`, `cat`) is denied.
 
             Read ${{ env.MAIN_SKILLS }}/pr-review/SKILL.md (main's review skill) and follow it.
           claude_args: |
