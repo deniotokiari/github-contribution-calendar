@@ -138,6 +138,21 @@ class AppWidgetConfigurationScreenTest {
     }
 
     @Test
+    fun recreationDoesNotRelaunchTheBatteryPrompt() {
+        launch(TestWidgets.EMPTY)
+
+        fun promptCount() =
+            Intents.getIntents().count { it.action == Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS }
+
+        val before = promptCount()
+
+        scenario!!.recreate()
+
+        compose.waitForText(str(R.string.username))
+        assertEquals(before, promptCount())
+    }
+
+    @Test
     fun disabledOkSaysAUsernameIsNeeded() {
         launch(TestWidgets.EMPTY)
 
