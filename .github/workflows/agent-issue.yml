@@ -189,6 +189,7 @@ jobs:
             --max-turns 80
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git:*),Bash(./gradlew:*),Bash(gh pr create:*)"
             --json-schema '${{ steps.prep.outputs.schema }}'
+            --permission-mode dontAsk
 
       # The full Claude transcript, for auditing what the agent did.
       # Remote at main, not ./: the PR or the agent can't change the action or the redact.sh it runs.

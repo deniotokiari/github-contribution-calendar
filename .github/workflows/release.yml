@@ -180,6 +180,8 @@ jobs:
             --max-turns 15
             --allowedTools "Bash(git log:*),Bash(git diff:*),Bash(git show:*),Read"
             --json-schema '{"type":"object","properties":{"notes":{"type":"string","maxLength":500}},"required":["notes"]}'
+            --disallowedTools "WebFetch,WebSearch"
+            --permission-mode dontAsk
 
       - name: Output notes
         id: out

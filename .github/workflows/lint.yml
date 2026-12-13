@@ -3,10 +3,9 @@ name: Lint automation
 # Lints the repo automation under .github/: actionlint for workflows and the composite actions
 # (it also runs shellcheck on every `run:` block), zizmor for Actions security (settings and
 # exceptions in .github/zizmor.yml), shellcheck for .github/scripts/ (tests included),
-# the judge's decision tests, the CI change classifier tests, the branch cleanup tests, the review-eval scoring tests and patches, a syntax check for the Python
-# scripts, and a check of the agents' JSON
-# schemas. Runs only when .github/
-# changes. Not a required check: PRs that touch .github/ are High risk and merged by the owner,
+# every .github/scripts/tests/test-*.sh in one loop (no list to keep), a check that each review-eval
+# patch applies, a syntax check for the Python scripts, and a check of the agents' JSON schemas.
+# Runs only when .github/ changes. Not a required check: PRs that touch .github/ are High risk and merged by the owner,
 # who sees this result.
 
 on:
@@ -68,37 +67,19 @@ jobs:
         if: ${{ !cancelled() }}
         run: shellcheck .github/scripts/*.sh .github/scripts/tests/*.sh .github/scripts/tests/gh
 
-      # The judge merges with the owner's PAT: its decisions run against fixtures (fake gh, no API).
-      - name: Judge decision tests
+      # Every .github/scripts/tests/test-*.sh runs here, so a new test is picked up without editing
+      # this file. They run against fixtures (fake gh, no API): the judge merges with the owner's PAT,
+      # the fix agent hands off, ci.yml's `changes` job runs main's copy (a rule change is tested here
+      # before it applies), the weekly branch cleanup deletes branches. One failure doesn't stop the rest.
+      - name: Automation tests
         if: ${{ !cancelled() }}
-        run: .github/scripts/tests/test-agent-judge.sh
-
-      - name: Judge sweep tests
-        if: ${{ !cancelled() }}
-        run: .github/scripts/tests/test-agent-judge-sweep.sh
-
-      # The fix agent's hand-off decisions run against fixtures too.
-      - name: Fix agent finish tests
-        if: ${{ !cancelled() }}
-        run: .github/scripts/tests/test-pr-fix-finish.sh
-
-      # ci.yml's `changes` job runs main's copy, so a rule change is tested here before it applies.
-      - name: CI change classifier tests
-        if: ${{ !cancelled() }}
-        run: .github/scripts/tests/test-ci-changes.sh
-
-      # The weekly branch cleanup deletes branches: its keep/delete rules run against a fixture.
-      - name: Branch cleanup tests
-        if: ${{ !cancelled() }}
-        run: .github/scripts/tests/test-branch-cleanup.sh
-
-      - name: Weekly review tests
-        if: ${{ !cancelled() }}
-        run: .github/scripts/tests/test-weekly-review.sh
-
-      - name: Review eval scoring tests
-        if: ${{ !cancelled() }}
-        run: .github/scripts/tests/test-review-eval.sh
+        run: |
+          rc=0
+          for t in .github/scripts/tests/test-*.sh; do
+            echo "== $t"
+            bash "$t" || rc=1
+          done
+          exit "$rc"
 
       # Each seeded-bug case still applies to its pinned base commit.
       - name: Review eval patches apply
@@ -106,9 +87,16 @@ jobs:
         run: |
           git fetch -q --depth=1 origin "$(jq -r .base .github/evals/review/cases.json)"
           git worktree add -q --detach "$RUNNER_TEMP/eval-base" FETCH_HEAD
+          rc=0
           for p in .github/evals/review/*.patch; do
-            git -C "$RUNNER_TEMP/eval-base" apply --check "$PWD/$p" && echo "ok   $p"
+            if git -C "$RUNNER_TEMP/eval-base" apply --check "$PWD/$p"; then
+              echo "ok   $p"
+            else
+              echo "::error file=$p::does not apply to the eval base"
+              rc=1
+            fi
           done
+          exit "$rc"
 
       - name: Python syntax
         if: ${{ !cancelled() }}

@@ -16,7 +16,7 @@
 | `branch-cleanup.yml` | Sundays 03:00 UTC, or manual (dry run by default) | Deletes old remote branches: those whose merged PR has their current head, those whose PR was closed unmerged more than 14 days ago, and those with no PR and no commit for 14 days. Never `main`, `archive/*` or a branch with an open PR. Runs main's `branch-cleanup.sh` with `contents: write` and no checkout. To keep a branch for good, move it under `archive/` |
 | `claude.yml` | `@claude` in issues, PR comments, reviews, by someone with write access | Claude answers, investigates or opens a fix PR |
 | `release.yml` | Manual | Runs CI on main HEAD (skipped when `build`, `unit-tests` and `android-test` already passed on that commit), writes release notes in a read-only job (Claude with the `release-notes` skill, or your input), builds a signed bundle, uploads to Google Play, then tags `versionName` and bumps the patch version on main |
-| `lint.yml` (**Lint automation**) | PRs and pushes to `main` that change `.github/` | `actionlint` (with shellcheck on `run:` blocks), `zizmor` (Actions security audit, settings in `zizmor.yml`), shellcheck on `.github/scripts/` (tests included), the judge's decision tests, the CI change classifier tests (`tests/test-ci-changes.sh`), the branch cleanup tests (`tests/test-branch-cleanup.sh`), the weekly-review tests (`tests/test-weekly-review.sh`), the review-eval scoring tests and patch check, Python syntax check. Not a required check |
+| `lint.yml` (**Lint automation**) | PRs and pushes to `main` that change `.github/` | `actionlint` (with shellcheck on `run:` blocks), `zizmor` (Actions security audit, settings in `zizmor.yml`), shellcheck on `.github/scripts/` (tests included), every `tests/test-*.sh` (one loop, so a new test needs no workflow edit), the review-eval patch check (every patch must apply), Python syntax check. Not a required check |
 
 Environment setup (`google-services.json` from its secret, JDK 17, Android SDK, Gradle cache) lives in one
 composite action, `.github/actions/setup-android-env`, used by every workflow that runs Gradle. CI writes no
@@ -51,7 +51,9 @@ the PR (or from the agent's edits mid-run):
   copy, no checkout, no model). Its `angle` and `triage` jobs run Claude with `contents: read` only and
   pass claude-code-action that read-only `GITHUB_TOKEN`, so no write token is ever minted for them;
 - `GH_TOKEN` is set only on the steps that call `gh`, never on the Claude step: `./gradlew` and
-  `git` (aliases) can run any command, so a `--allowedTools` list isn't a sandbox. claude-code-action
+  `git` (aliases) can run any command, so a `--allowedTools` list isn't a sandbox. Every Claude step
+  passes `--allowedTools` plus `--permission-mode dontAsk` (last in `claude_args`, so it beats the
+  action's own `auto`): anything not listed is denied, not sent to a classifier. claude-code-action
   brings its own token for pushing;
 - those jobs check out with `persist-credentials: false`: `actions/checkout` otherwise keeps the job's
   `GITHUB_TOKEN` in a git credentials file that claude-code-action doesn't remove, so Claude's pushes go

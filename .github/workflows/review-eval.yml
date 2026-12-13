@@ -103,6 +103,8 @@ jobs:
             --max-turns 30
             --allowedTools "Read,Glob,Grep,Bash(git log:*),Bash(git diff:*),Bash(git show:*)"
             --json-schema '${{ steps.prep.outputs.schema }}'
+            --disallowedTools "WebFetch,WebSearch"
+            --permission-mode dontAsk
 
       - name: Upload Claude transcript (redacted)
         if: always() && steps.claude.outputs.execution_file != ''

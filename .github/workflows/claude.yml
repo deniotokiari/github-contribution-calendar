@@ -67,11 +67,13 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           additional_permissions: |
             actions: read
-          # Read and create only: no `gh pr merge`/`review`/`close`/`edit`, `gh issue close`, `gh run
+          # `--allowedTools` plus `--permission-mode dontAsk`: anything not listed is denied. Read and
+          # create only: no `gh pr merge`/`review`/`close`/`edit`, `gh issue close`, `gh run
           # rerun`/`cancel`. The ruleset only requires CI, so merging stays with the judge and the owner.
           claude_args: |
             --max-turns 80
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git:*),Bash(./gradlew:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr list:*),Bash(gh pr checks:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh issue create:*),Bash(gh issue comment:*),Bash(gh run view:*),Bash(gh run list:*),Bash(gh run download:*)"
+            --permission-mode dontAsk
 
       # The full Claude transcript, for auditing what the agent did.
       # Remote at main, not ./: the PR or the agent can't change the action or the redact.sh it runs.
