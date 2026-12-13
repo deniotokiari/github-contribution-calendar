@@ -10,16 +10,11 @@ rules:
         "gradle/*": ref-pin
         "deniotokiari/github-contribution-calendar/*": any
         "*": hash-pin
-  # workflow_run (judge) and issue_comment (@claude; the owner's answer to a `needs-info` issue) are
-  # the point of those workflows. Each gates on event, author and repository, and none checks out or
-  # runs PR code with its write token (README, "What runs from main"). agent-issue.yml runs on
-  # issue_comment only for the owner's comment on an issue (not a PR) labeled `needs-info`, and checks
-  # out the default branch.
-  dangerous-triggers:
-    ignore:
-      - agent-issue.yml
-      - agent-judge.yml
-      - claude.yml
+  # dangerous-triggers (workflow_run in agent-judge.yml, issue_comment in agent-issue.yml and
+  # claude.yml) is ignored inline on each trigger line (`# zizmor: ignore[dangerous-triggers]`), so a
+  # new use of a risky trigger in any other workflow still fails. They are the point of those
+  # workflows: each gates on event, author and repository, and none checks out or runs PR code with
+  # its write token (README, "What runs from main").
   # Style only: suggests a newer `uses:` syntax for local reusable workflows and actions.
   self-repository:
     disable: true

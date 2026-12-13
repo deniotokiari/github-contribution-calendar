@@ -11,12 +11,14 @@ pass=0 fail=0
 
 # expect <name> <files, one per line> <build unit android lint, as 1/0> [skipped]
 expect() {
-  local got want b u a l
+  local got want b u a l k
   got=$(printf '%s' "$2" | "$CLASSIFY")
   read -r b u a l <<<"$3"
   tf() { if [ "$1" = 1 ]; then echo true; else echo false; fi; }
-  want=$(printf 'build=%s\nunit=%s\nandroid=%s\nlint=%s\nskipped=%s' \
-    "$(tf "$b")" "$(tf "$u")" "$(tf "$a")" "$(tf "$l")" "${4:-}")
+  # ktlint covers Kotlin: on whenever build, unit or android is
+  k=0; if [ "$b" = 1 ] || [ "$u" = 1 ] || [ "$a" = 1 ]; then k=1; fi
+  want=$(printf 'build=%s\nunit=%s\nandroid=%s\nlint=%s\nktlint=%s\nskipped=%s' \
+    "$(tf "$b")" "$(tf "$u")" "$(tf "$a")" "$(tf "$l")" "$(tf "$k")" "${4:-}")
   if [ "$got" = "$want" ]; then
     pass=$((pass + 1)); echo "ok   $1"
   else
@@ -37,6 +39,7 @@ expect "repo automation" $'.github/scripts/lib.sh\n.github/workflows/lint.yml\n.
 expect "this script" ".github/scripts/ci-changes.sh" "$NONE" "$NONE_SKIPPED"
 
 # One test suite
+expect "test-only change sets ktlint=true" "app/src/test/java/x/FooTest.kt" "0 1 0 0" "build, android-test, lint"
 expect "unit tests only" "app/src/test/java/x/FooTest.kt" "0 1 0 0" "build, android-test, lint"
 expect "android tests only" "app/src/androidTest/java/x/FooTest.kt" "0 0 1 0" "build, unit-tests, lint"
 expect "both test suites" $'app/src/test/A.kt\napp/src/androidTest/B.kt' "0 1 1 0" "build, lint"

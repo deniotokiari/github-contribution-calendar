@@ -5,7 +5,7 @@ name: Claude Code
 # run (labels the agent adds don't either); the owner starts the loop with `auto-fix`.
 
 on:
-  issue_comment:
+  issue_comment: # zizmor: ignore[dangerous-triggers]
     types: [ created ]
   pull_request_review_comment:
     types: [ created ]

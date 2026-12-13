@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Decides which CI checks a PR needs from its changed files (ci.yml's `changes` job). Reads one path
-# per line on stdin and prints GITHUB_OUTPUT lines: build, unit, android, lint (true/false) and
+# per line on stdin and prints GITHUB_OUTPUT lines: build, unit, android, lint, ktlint (true/false) and
 # skipped (the skipped check names, comma-separated, empty when none).
 #
 #   gh api --paginate repos/OWNER/REPO/pulls/N/files --jq '.[].filename' | ci-changes.sh
@@ -12,6 +12,7 @@
 #   - anything else (all of app/src/main, GraphQL, :core:misc, Gradle and build config, ci.yml, the
 #     composite actions, unknown paths): all four. The instrumented tests import ui/, data/,
 #     domain/, network/, analytics/ and core/, so any main source change runs them.
+# ktlint is true whenever build, unit or android is (it checks Kotlin sources, tests included).
 # Fails open: an empty list means all four. Tests: tests/test-ci-changes.sh.
 set -euo pipefail
 
@@ -30,6 +31,9 @@ while IFS= read -r f || [ -n "$f" ]; do
 done
 if [ "$seen" = false ]; then build=true unit=true android=true lint=true; fi
 
+ktlint=false
+if [ "$build" = true ] || [ "$unit" = true ] || [ "$android" = true ]; then ktlint=true; fi
+
 skipped=""
 [ "$build" = true ] || skipped="$skipped, build"
 [ "$unit" = true ] || skipped="$skipped, unit-tests"
@@ -40,4 +44,5 @@ echo "build=$build"
 echo "unit=$unit"
 echo "android=$android"
 echo "lint=$lint"
+echo "ktlint=$ktlint"
 echo "skipped=${skipped#, }"
