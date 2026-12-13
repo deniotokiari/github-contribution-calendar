@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Posts the weekly agent-loop audit (agent-audit.yml): one summary issue, plus one issue per
 # finding. A finding whose id matches an open audit issue gets a "seen again" comment instead of
-# a duplicate. Issues are created with GITHUB_TOKEN, so they never start the issue agent.
+# a duplicate; one the owner closed as not planned (audit_closed.json, same id or same title) is
+# not filed again unless it is high severity. Counts (merged PRs by class) are computed here from prs.json, one population.
+# Merged PRs the analysis didn't list in `reviewed_prs` are flagged. Issues are created with GITHUB_TOKEN, so they never start the issue agent.
 #
 #   agent-audit-publish.sh <data-dir> <analysis.json>
 #
@@ -28,6 +30,9 @@ jq -e '(.summary_markdown | type) == "string" and (.findings | type) == "array"'
 [ "$PRINT_ONLY" = true ] || gh label create "$LABEL" -R "$REPO" --color 1D76DB \
   --description "Weekly audit of the agent loop: for human review" >/dev/null 2>&1 || true
 
+closed_file="$dir/audit_closed.json"
+[ -f "$closed_file" ] || { closed_file="$dir/.audit_closed.empty.json"; echo '[]' > "$closed_file"; }
+
 # ---------------------------------------------------------------- findings
 lines=""
 if [ "$valid" = true ]; then
@@ -36,7 +41,11 @@ if [ "$valid" = true ]; then
     title=$(jq -r .title <<<"$f")
     sev=$(jq -r .severity <<<"$f")
     existing=$(jq -r --arg id "$id" '[.[] | select(.audit_id == $id)][0].number // empty' "$dir/audit_issues.json")
-    if [ -n "$existing" ]; then
+    declined=$(jq -r --arg id "$id" --arg t "[audit] $title" '[.[] | select(.audit_id == $id or .title == $t)][0].number // empty' "$closed_file")
+    # A high finding is filed even when the owner declined an earlier one: only lower severities stay quiet.
+    if [ -z "$existing" ] && [ -n "$declined" ] && [ "$sev" != high ]; then
+      lines+="- #$declined **$sev** $title (closed as not planned: not filed again)"$'\n'
+    elif [ -n "$existing" ]; then
       act gh api "repos/$REPO/issues/$existing/comments" \
         -f body="$(printf 'Seen again in the audit of %s – %s.%s\n\n%s' "$since" "$until" "${RUN_LINK:+ [Run]($RUN_LINK)}" "$(jq -r .evidence <<<"$f")")" >/dev/null
       lines+="- #$existing **$sev** $title (seen again)"$'\n'
@@ -54,23 +63,34 @@ if [ "$valid" = true ]; then
 fi
 
 # ---------------------------------------------------------------- summary
-metrics_table=$(jq -r '
+# Merged bot PRs, one population (prs.json, merge_class): by the judge alone, after the owner's
+# approval, or by the owner. The parts always add up to the total.
+merged_counts=$(jq -r '[.[] | select(.merge_class != null)] as $m
+  | "\($m | length) / \([$m[] | select(.merge_class == "loop")] | length) / \([$m[] | select(.merge_class == "owner_approved")] | length) / \([$m[] | select(.merge_class == "owner")] | length)"' "$dir/prs.json")
+metrics_table=$(jq -r --arg merged "$merged_counts" '
   def row($k; $v): "| \($k) | \($v) |";
   "| Metric | Value |", "|---|---|",
-  row("**Outcome:** bot PRs merged / by the loop alone / by the owner"; (.outcome // {}) as $o | "\($o.bot_prs_merged // "?") / \(.merged_by_loop) / \($o.bot_prs_merged_by_owner // "?")"),
+  row("**Outcome:** bot PRs merged / by the loop alone / owner-approved / by the owner (total = the three parts)"; $merged),
   row("**Outcome:** Claude cost per loop merge (USD)"; (.outcome.cost_per_loop_merge_usd // "n/a")),
   row("Issue agent runs / agent PRs opened"; "\(.issue_agent_runs) / \(.agent_prs_opened)"),
-  row("Judge runs / merged by the loop / handed off"; "\(.judge_runs) / \(.merged_by_loop) / \(.handed_off)"),
+  row("Judge runs / PRs whose last judge decision is a hand-off"; "\(.judge_runs) / \(.handed_off)"),
   row("Fix agent runs / PRs with fix rounds / at the cap"; "\(.fix_runs) / \(.prs_with_rounds) / \(.prs_at_round_cap)"),
   row("PRs without a review result"; .reviews_missing),
   row("Failed agent runs"; .agent_run_failures),
   row("CI on main: runs / failures"; "\(.main_ci_runs) / \(.main_ci_failures)"),
-  row("Open needs-human / stuck PRs"; "\(.open_needs_human) / \(.stuck_prs)"),
+  row("Open needs-human / ready-to-merge / stuck PRs"; "\(.open_needs_human) / \(.ready_to_merge // 0) / \(.stuck_prs)"),
   row("Claude cost (USD)"; "\(.claude_cost_usd) (" + (.claude_cost_by_workflow | to_entries | map("\(.key): \(.value)") | join(", ")) + ")"),
   row("MERGE_TOKEN days left"; (.merge_token_days_left // "unknown"))' "$dir/metrics.json")
 
 if [ "$valid" = true ]; then
   analysis_md=$(jq -r .summary_markdown "$analysis")
+  # The judge's merges (alone or owner-approved) must each have been re-reviewed.
+  missing=$(jq -r --slurpfile a "$analysis" '($a[0].reviewed_prs | if type == "array" then . else [] end) as $r
+    | [.[] | select(.merge_class == "loop" or .merge_class == "owner_approved") | .number | select(. as $n | $r | index($n) | not)]
+    | map("#\(.)") | join(", ")' "$dir/prs.json")
+  if [ -n "$missing" ]; then
+    analysis_md+=$'\n\n'"**Merged PRs not reported as reviewed:** $missing. The analysis skipped them; re-review them by hand."
+  fi
 else
   analysis_md="**The analysis step produced no result**, so only the metrics are shown. See the run."
 fi

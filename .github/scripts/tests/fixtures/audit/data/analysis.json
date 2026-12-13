@@ -1,0 +1,3 @@
+{"summary_markdown":"Quiet week.","reviewed_prs":[101],"findings":[
+ {"id":"lint-gap","title":"Lint gap","severity":"medium","category":"quality","evidence":"e1","recommendation":"r1"},
+ {"id":"new-problem","title":"New problem","severity":"low","category":"process","evidence":"e2","recommendation":"r2"}]}

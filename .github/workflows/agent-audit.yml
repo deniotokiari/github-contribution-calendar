@@ -1,10 +1,15 @@
 name: Agent audit
 
-# Weekly audit of the agent loop. A script collects the week's runs, PRs, judge decisions, review
-# results, hand-offs, CI on main and Claude cost. Claude re-reviews every PR the loop merged by
-# itself and looks for anomalies. Results: one summary issue, plus one issue per finding, labeled
-# `agent-audit` and assigned to the owner. They're created with GITHUB_TOKEN, so they never start
-# the issue agent; add `auto-fix` to one to hand it to the loop. Overview: .github/README.md.
+# Weekly audit of the agent loop, in three jobs so the model never runs next to a write token:
+#
+#   collect (read-only, no model) ─▶ analyze (Claude, contents: read) ─▶ publish (issues: write, no model)
+#
+# collect gathers the week's runs, PRs, judge decisions, review results, hand-offs, CI on main and
+# Claude cost with main's scripts. analyze re-reviews every PR the loop merged by itself and looks
+# for anomalies, with a read-only GITHUB_TOKEN and no GH_TOKEN. publish (main's script, jq only on
+# the model's text) files one summary issue plus one issue per finding, labeled `agent-audit` and
+# assigned to the owner. They're created with GITHUB_TOKEN, so they never start the issue agent; add
+# `auto-fix` to one to hand it to the loop. Overview: .github/README.md.
 #
 # Manual run: gh workflow run agent-audit.yml [-f days=14]
 
@@ -26,28 +31,31 @@ concurrency:
 permissions: {}
 
 jobs:
-  audit:
+  collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    # Read-only. MERGE_TOKEN is here only for its expiry date (one /rate_limit call); no model runs in this job.
     permissions:
       contents: read
-      issues: write
       pull-requests: read
+      issues: read
       actions: read
-      id-token: write
+    outputs:
+      activity: ${{ steps.collect.outputs.activity }}
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       OWNER: ${{ github.repository_owner }}
-      RUN_LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
-          # Don't leave this job's GITHUB_TOKEN in the git config: the Claude step's git would
-          # push with it (github-actions[bot], whose PR runs need approval) instead of the
-          # Claude App token, and the code it runs could read it.
+          fetch-depth: 0   # reverts.txt reads the history of main
           persist-credentials: false
+
+      # Main's scripts, never the PR's or the branch's.
+      - uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main
+        with:
+          scripts: "true"
 
       - name: Collect the week's data
         id: collect
@@ -56,15 +64,46 @@ jobs:
           MERGE_TOKEN: ${{ secrets.MERGE_TOKEN }}
         run: |
           dir="$RUNNER_TEMP/audit"
-          echo "AUDIT_DIR=$dir" >> "$GITHUB_ENV"
-          .github/scripts/agent-audit-collect.sh "$dir"
+          "$MAIN_SCRIPTS/agent-audit-collect.sh" "$dir"
           echo "activity=$(cat "$dir/activity")" >> "$GITHUB_OUTPUT"
+
+      - name: Quiet week
+        if: steps.collect.outputs.activity == 'none'
+        run: echo "The agent loop did nothing in this window; no audit posted."
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: agent-audit-data
+          path: ${{ runner.temp }}/audit
+          retention-days: 30
+          overwrite: true
+
+  analyze:
+    needs: collect
+    if: needs.collect.outputs.activity != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Read-only on purpose: no write token, no GH_TOKEN, no MERGE_TOKEN, and claude-code-action gets
+    # this job's read-only GITHUB_TOKEN instead of minting a Claude App token (that needs id-token: write).
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Outside the workspace, so nothing the audit reads as "the project" comes from the artifact.
+      - uses: actions/download-artifact@v8
+        with:
+          name: agent-audit-data
+          path: ${{ runner.temp }}/audit
 
       # Main's output schema and skills, never the PR's: a run can't change its own contract or
       # instructions. Remote at main (see the action).
       - name: Load main's schema and skills
         id: prep
-        if: steps.collect.outputs.activity != 'none'
         uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main
         with:
           schema: audit
@@ -72,21 +111,20 @@ jobs:
 
       # The prompt is only inputs: the instructions are in the skill, so a missing one must stop here.
       - name: Check the agent-audit skill
-        if: steps.collect.outputs.activity != 'none'
         run: test -s "$MAIN_SKILLS/agent-audit/SKILL.md" || { echo "::error::main has no .claude/skills/agent-audit/SKILL.md"; exit 1; }
 
       # A failed analysis (max turns, auth, API error) must not stop the audit: the publisher then
       # posts the metrics alone.
       - name: Analyze with Claude
         id: claude
-        if: steps.collect.outputs.activity != 'none'
         continue-on-error: true
         uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
           prompt: |
             REPO: ${{ github.repository }}
-            DATA: ${{ env.AUDIT_DIR }} (collected by .github/scripts/agent-audit-collect.sh)
+            DATA: ${{ runner.temp }}/audit (collected by .github/scripts/agent-audit-collect.sh)
 
             Read ${{ env.MAIN_SKILLS }}/agent-audit/SKILL.md (main's agent-audit skill) and follow it.
           claude_args: |
@@ -107,22 +145,54 @@ jobs:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
           redact-values: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
-      - name: Post the audit
-        if: ${{ !cancelled() && steps.collect.outcome == 'success' && steps.collect.outputs.activity != 'none' }}
+      - name: Save the analysis
+        if: ${{ !cancelled() }}
         env:
           STRUCTURED: ${{ steps.claude.outputs.structured_output }}
         run: |
-          printf '%s' "$STRUCTURED" > "$AUDIT_DIR/analysis.json"
-          .github/scripts/agent-audit-publish.sh "$AUDIT_DIR" "$AUDIT_DIR/analysis.json"
+          mkdir -p "$RUNNER_TEMP/analysis"
+          printf '%s' "$STRUCTURED" > "$RUNNER_TEMP/analysis/analysis.json"
 
-      - name: Quiet week
-        if: steps.collect.outputs.activity == 'none'
-        run: echo "The agent loop did nothing in this window; no audit posted."
-
-      - name: Upload audit data
-        if: always() && env.AUDIT_DIR != ''
-        uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
         with:
-          name: agent-audit-data-${{ github.run_attempt }}
-          path: ${{ env.AUDIT_DIR }}
+          name: agent-audit-analysis
+          path: ${{ runner.temp }}/analysis
           retention-days: 30
+          overwrite: true
+
+  publish:
+    needs: [collect, analyze]
+    if: ${{ !cancelled() && needs.collect.result == 'success' && needs.collect.outputs.activity != 'none' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # No model and no checkout in this job: main's scripts only (agent-prep@main).
+    permissions:
+      issues: write
+    steps:
+      - uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main
+        with:
+          scripts: "true"
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: agent-audit-data
+          path: ${{ runner.temp }}/audit
+
+      # Missing when the analyze job failed early; the publisher then posts the metrics alone.
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: agent-audit-analysis
+          path: ${{ runner.temp }}/analysis
+
+      - name: Post the audit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          RUN_LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          analysis="$RUNNER_TEMP/analysis/analysis.json"
+          [ -f "$analysis" ] || { mkdir -p "$RUNNER_TEMP/analysis"; echo '{}' > "$analysis"; }
+          "$MAIN_SCRIPTS/agent-audit-publish.sh" "$RUNNER_TEMP/audit" "$analysis"
