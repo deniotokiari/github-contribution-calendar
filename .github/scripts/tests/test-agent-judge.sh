@@ -435,6 +435,13 @@ base; echo '{"behind_by": null}' > "$F/compare.json"
       expect_not "behind unreadable: no merge" merge 'decision: merged$'
 base; expect_not "merge without needs-human: no label removal" merge 'labels/needs-human'
 
+base; thread; set_fx threads.json '.data.repository.pullRequest.reviewThreads.pageInfo = {hasNextPage: true}'
+      expect "more threads than one page: hands off" merge "decision: handed off$"
+base; thread; set_fx threads.json '.data.repository.pullRequest.reviewThreads.pageInfo = {hasNextPage: true}'
+      expect "more threads than one page: says why" merge 'too many review threads to judge reliably'
+base; thread; set_fx threads.json '.data.repository.pullRequest.reviewThreads.pageInfo = {hasNextPage: true}'
+      expect_not "more threads than one page: no merge" merge 'decision: merged$'
+
 base; expect "mode off: nothing" off "mode 'off': nothing to do"
 
 echo "$pass passed, $fail failed"

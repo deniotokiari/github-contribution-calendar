@@ -288,7 +288,15 @@ risk=$review_risk
 # ---------------------------------------------------------------- facts: findings
 # Open = unresolved blocking threads (the review resolved the ones it judged fixed; a thread it
 # didn't mention stays unresolved, so it counts) + findings it couldn't post as a thread.
-REPO=$REPO OWNER=$OWNER "$SCRIPTS/pr-threads.sh" "$pr" --tracked > "$WORK/open.json"
+threads_rc=0
+REPO=$REPO OWNER=$OWNER "$SCRIPTS/pr-threads.sh" "$pr" --tracked > "$WORK/open.json" || threads_rc=$?
+if [ "$threads_rc" = 3 ]; then
+  # More threads than pr-threads.sh reads: the open count would be too low, so don't judge.
+  hand_off "too many review threads to judge reliably"
+  exit 0
+elif [ "$threads_rc" != 0 ]; then
+  exit "$threads_rc"
+fi
 open_threads=$(jq length "$WORK/open.json")
 jq '.unposted // []' "$review" > "$WORK/unposted.json"
 unposted=$(jq length "$WORK/unposted.json")
