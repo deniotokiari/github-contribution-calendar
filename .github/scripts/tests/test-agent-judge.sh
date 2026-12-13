@@ -397,6 +397,34 @@ base; needs_human_red; echo "Could not resolve com.android.tools.build:gradle:9.
       expect_not "approved needs-human PR, flaky-looking red CI: no re-run" merge 're-running'
 base; needs_human_red; thread; set_fx pr.json '.labels = [{"name": "needs-human"}, {"name": "fix-round-3"}]'
       expect_not "approved needs-human PR at the round cap: no new hand-off" merge 'handed off|labels\[\]=needs-human'
+# Update-branch thrash: skip the update when main gained only docs/design commits, and stop at 3.
+prev_updates() {   # <n>: the last state comment says the judge already updated this PR n times
+  jq -n --argjson n "$1" '[{id: 1, user: {login: "github-actions[bot]"}, body: "<!-- claude-judge -->\n<!-- judge-state {\"key\":\"x\",\"action\":\"updating branch\",\"updates\":\($n)} -->"}]' > "$F/comments.json"
+}
+base; echo '{"behind_by": 3, "files": [{"filename": "README.md"}, {"filename": "design/x.png"}]}' > "$F/compare.json"
+      expect "behind only by docs/design commits: merges without update" merge 'decision: merged$'
+base; echo '{"behind_by": 3, "files": [{"filename": "README.md"}, {"filename": "design/x.png"}]}' > "$F/compare.json"
+      expect_not "behind only by docs/design commits: no update" merge 'decision: updating branch$'
+base; echo '{"behind_by": 3, "files": [{"filename": "README.md"}, {"filename": "app/src/main/java/B.kt"}]}' > "$F/compare.json"
+      expect "behind by a code commit too: updates" merge 'decision: updating branch$'
+base; echo '{"behind_by": 3, "files": [{"filename": ".github/workflows/ci.yml"}]}' > "$F/compare.json"
+      expect "behind by a ci.yml change: updates" merge 'decision: updating branch$'
+base; echo '{"behind_by": 3, "files": []}' > "$F/compare.json"
+      expect "behind with an empty file list: updates (fail closed)" merge 'decision: updating branch$'
+base; echo '{"behind_by": 1}' > "$F/compare.json"; prev_updates 3
+      expect "third update reached: ready to merge instead of a 4th update" merge 'decision: ready to merge$'
+base; echo '{"behind_by": 1}' > "$F/compare.json"; prev_updates 3
+      expect_not "third update reached: no 4th update" merge 'decision: updating branch$'
+base; echo '{"behind_by": 1}' > "$F/compare.json"; prev_updates 3
+      expect "third update reached: tells the owner" merge 'already updated the branch 3 times'
+base; echo '{"behind_by": 1}' > "$F/compare.json"; prev_updates 2
+      expect "second update still happens" merge 'decision: updating branch$'
+base; echo '{"behind_by": 1}' > "$F/compare.json"; prev_updates 1
+      expect "update increments the counter" merge '"updates":2'
+base; echo '{"behind_by": 1}' > "$F/compare.json"
+      expect "first update starts the counter" merge '"updates":1'
+base; expect_not "no update: no counter in the state" merge '"updates"'
+
 base; echo '{"behind_by": null}' > "$F/compare.json"
       expect "behind unreadable: waits" merge "decision: waiting: can't read behind$"
 base; echo '{"behind_by": null}' > "$F/compare.json"

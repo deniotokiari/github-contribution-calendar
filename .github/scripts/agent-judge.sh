@@ -55,7 +55,9 @@ state_comment() { marker_comment "$pr" "$MARKER"; }
 
 write_state() {
   local action=$1 text=$2 state body id
-  state=$(jq -cn --arg k "$KEY" --arg a "$action" '{key: $k, action: $a}')
+  # `updates`: how many times the judge updated this PR's branch (carried over from the last state).
+  state=$(jq -cn --arg k "$KEY" --arg a "$action" --argjson u "${UPDATES:-0}" \
+    '{key: $k, action: $a} + (if $u > 0 then {updates: $u} else {} end)')
   body=$(printf '%s\n<!-- judge-state %s -->\n### Agent judge\n\n**Decision:** %s\n\n%s\n\n---\n<sub>Head %s · mode `%s`%s</sub>\n' \
     "$MARKER" "$state" "$action" "$text" "${head:0:7}" "$MODE" "${RUN_LINK:+ · [run]($RUN_LINK)}")
   log "decision: $action"
@@ -161,6 +163,8 @@ fi
 
 STATE_COMMENT=$(state_comment)
 prev_state=$(jq -r '.body // ""' <<<"$STATE_COMMENT" | sed -n 's/^<!-- judge-state \(.*\) -->$/\1/p' | head -n1)
+UPDATES=$(jq -r '.updates // 0' <<<"${prev_state:-null}" 2>/dev/null || echo 0)
+[[ $UPDATES =~ ^[0-9]+$ ]] || UPDATES=0
 
 check_token_expiry
 
@@ -385,13 +389,35 @@ update_branch() {
     hand_off "Clean but behind \`$base\`, and updating the branch failed: \`$out\`"$'\n\n'"$facts"
     exit 0
   fi
+  UPDATES=$((UPDATES + 1))
   write_state "updating branch" "$1"$'\n\n'"$facts"
   exit 0
 }
 
+MAX_UPDATES=3
+# Do the commits the base gained since this head all classify as "no Gradle checks" (ci-changes.sh)?
+# Fails closed: an API error, an empty or truncated (300 files) list says no.
+main_gain_needs_no_ci() {
+  local files out
+  files=$(gh api "repos/$REPO/compare/$head...$base" --jq '.files[].filename' 2>/dev/null) || return 1
+  [ -n "$files" ] && [ "$(wc -l <<<"$files")" -lt 300 ] || return 1
+  out=$("$SCRIPTS/ci-changes.sh" <<<"$files") || return 1
+  [ "$(grep -cx -e 'build=false' -e 'unit=false' -e 'android=false' -e 'lint=false' <<<"$out")" = 4 ]
+}
+
 # Behind the base branch: update. When the owner's Approve is what lets this PR merge (High risk, or
 # labeled needs-human), it was for the old head: say that they approve the updated head. Exits.
+# Not when main only gained docs/design/repo-automation commits (nothing CI builds), and not a 4th
+# time: a PR that needed 3 updates goes to the owner. In both cases it returns (skip) or exits (cap).
 update_behind() {
+  if main_gain_needs_no_ci; then
+    log "behind \`$base\` only by commits that need no Gradle CI: not updating"
+    return 0
+  fi
+  if [ "$UPDATES" -ge "$MAX_UPDATES" ]; then
+    ready "Clean but still behind \`$base\`: the judge already updated the branch $UPDATES times, so it stops. Merge it or update the branch yourself."$'\n\n'"$facts"
+    exit 0
+  fi
   if [ "$owner_approved" = true ] && { [ "$risk" = High ] || grep -qx needs-human <<<"$labels"; }; then
     update_branch "Approved by @$OWNER, but behind \`$base\`: merged \`$base\` in. The approval was on the old head: once CI is green on the updated head, Approve the updated head to merge it."
   fi
