@@ -12,8 +12,8 @@ so be accurate about what is still wrong.
 
 ## Inputs
 
-The prompt that sent you here says where the change is (a PR to read with `gh pr view` and
-`gh pr diff`, or a commit to read with `git show`) and may give:
+The prompt that sent you here says where the change is (a PR, as files to Read or to read with
+`gh pr view` and `gh pr diff`, or a commit to read with `git show`) and may give:
 
 - **CI results** and the CI run link;
 - **review threads**: every earlier thread on the PR (trusted authors only);
@@ -21,7 +21,9 @@ The prompt that sent you here says where the change is (a PR to read with `gh pr
 - **the owner's latest "Request changes" body**;
 - **your previous summary**.
 
-An input the prompt doesn't give is empty.
+An input the prompt doesn't give is empty. In CI, Bash runs only the allowed commands, one per call: a
+call that chains commands (`;`, `&&`, `|`, `cd`) is denied whole. Run each command on its own, read files
+with Read, and don't give up on the change after one denial.
 
 ## Steps
 
