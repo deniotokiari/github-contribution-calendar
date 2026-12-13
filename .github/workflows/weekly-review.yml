@@ -13,7 +13,7 @@ name: Weekly review
 #
 # The model never holds a write token: the angle and triage jobs get `contents: read` only and pass
 # claude-code-action that read-only GITHUB_TOKEN (so it fetches no Claude App token), with read-only
-# tools. Their output is data: the publish job, which holds `issues: write`, runs no model and no
+# tools (`--allowedTools` plus `--permission-mode dontAsk`: anything not listed is denied). Their output is data: the publish job, which holds `issues: write`, runs no model and no
 # checkout, uses main's scripts via agent-prep@main and only passes model text through jq into
 # issue bodies. Every verified finding is filed (no cap on issues); the drip limits how many bundles
 # the agent works on at once. Does nothing while AGENT_LOOP_MODE is off/unset. Overview:
@@ -28,7 +28,7 @@ name: Weekly review
 
 on:
   schedule:
-    - cron: "0 4 * * 6"   # Saturdays 04:00 UTC: away from Monday's audit, PRs ready by Monday
+    - cron: "23 4 * * 6"   # Saturdays 04:23 UTC: away from Monday's audit, PRs ready by Monday
   workflow_dispatch:
     inputs:
       dry_run:
@@ -143,7 +143,7 @@ jobs:
         id: claude
         if: steps.sugg.outputs.empty != 'true'
         continue-on-error: true
-        uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
@@ -159,6 +159,8 @@ jobs:
             --max-turns ${{ matrix.max_turns }}
             --allowedTools "Read,Glob,Grep,Bash(git log:*),Bash(git show:*)"
             --json-schema '${{ steps.prep.outputs.schema }}'
+            --disallowedTools "WebFetch,WebSearch"
+            --permission-mode dontAsk
 
       # Remote at main, not ./: the action and the redact.sh it runs can't be changed by the branch.
       - name: Upload Claude transcript (redacted)
@@ -267,7 +269,7 @@ jobs:
         id: claude
         if: steps.angles.outputs.findings != '0'
         continue-on-error: true
-        uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
@@ -283,6 +285,8 @@ jobs:
             --max-turns 40
             --allowedTools "Read,Glob,Grep,Bash(git log:*),Bash(git show:*)"
             --json-schema '${{ steps.prep.outputs.schema }}'
+            --disallowedTools "WebFetch,WebSearch"
+            --permission-mode dontAsk
 
       - name: Upload Claude transcript (redacted)
         if: always() && steps.claude.outputs.execution_file != ''

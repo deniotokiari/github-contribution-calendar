@@ -8,9 +8,8 @@ the `add-data-layer` and `ui-test` skills under `.claude/skills/`.
 Your result also drives the agent loop: blocker and should-fix findings become review threads that
 block an automatic merge until they're resolved, and a High risk stops the merge for the owner. The
 judge raises risk to High on its own for what it can recognize without a model (`.github/`, `CLAUDE.md`,
-`.claude/`, `.mcp.json`, manifest, R8 rules, build-logic, Gradle wrapper, `gradle.properties`, GraphQL, golden screenshots, version/signing lines,
-new dependencies/plugins/repositories, Dependabot majors, fewer or ignored tests, diffs over 400 lines
-outside tests); the rest of the rubric is yours to apply. Don't lower your risk because the judge may
+`.claude/`, `.mcp.json`, version/signing lines, Dependabot majors, fewer or ignored tests); the rest of
+the rubric is yours to apply. Don't lower your risk because the judge may
 raise it: judge the change yourself.
 
 ## Severity
@@ -24,23 +23,17 @@ Don't raise formatting, naming taste or anything a formatter would fix.
 ## Risk rubric
 
 - **Low**: docs, tests, refactors with no behavior change and good test coverage, isolated UI tweaks.
-- **Medium**: new behavior in one layer, dependency minor/patch bumps, new screens, changes to error
-  handling, anything without tests that touches data or domain code.
+- **Medium**: new behavior in one layer, dependency bumps, new screens, changes to error handling,
+  manifest, R8 rules, WorkManager, GraphQL or Remote Config, build logic or Gradle changes, anything
+  without tests that touches data or domain code. Medium merges when clean: raise a real defect in these
+  areas as a blocker or should-fix finding, not as risk.
 - **High**: anything on this list:
   - Widget state vs DataStore drift: Glance widget state (`AppWidget.*_KEY`) and the DataStores are two
     copies; a change that updates one but not the other.
   - DataStore key or format changes (`"<userName>:<widgetId>"`, serialized config/colors) without a
     migration: existing installs lose widgets or crash on upgrade.
-  - WorkManager: unique periodic work name, policy, interval or constraints; workers that can't be built
-    by Koin's `workManagerFactory()`.
-  - GraphQL query, schema or Remote Config keys (`years`, `repeat_interval`, `support_email`) and their
-    defaults.
-  - R8/ProGuard and kotlinx.serialization: classes that need keep rules, renamed serialized fields.
-  - Manifest: permissions, exported components, receivers, initializers.
-  - Background work, network or wakeups that cost battery or data.
-  - Major dependency upgrades, Gradle/AGP/Kotlin version changes, build-logic changes.
-  - Release signing, `versionCode`/`versionName`, CI workflows, `CLAUDE.md` (it steers the agents and
-    this review).
+  - Release signing, `versionCode`/`versionName`, CI workflows, `CLAUDE.md`, skills and agent settings
+    (they steer the agents and this review).
   - Anything users see that could break the brand rule.
 
 ## Kotlin
@@ -48,7 +41,7 @@ Don't raise formatting, naming taste or anything a formatter would fix.
 - Null safety: no `!!` on values that can be null at runtime; no platform types leaking.
 - Prefer immutable data (`val`, read-only collections, `data class`/`value class`) and exhaustive `when`
   over sealed types.
-- No swallowed exceptions; `runCatching` must not hide `CancellationException` in suspend code.
+- No swallowed exceptions; `catchingData` rethrows `CancellationException`; a hand-written `catch` in suspend code must too.
 - Extension functions and scope functions used for clarity, not cleverness.
 
 ## Coroutines and Flow
@@ -78,7 +71,7 @@ Don't raise formatting, naming taste or anything a formatter would fix.
 - Dependency direction: code in `data/`, `domain/`, `ui/` etc. doesn't import from the app root files
   (`AppModule.kt`, the `Application` class); shared constants live with the layer that owns them. A new
   import against that direction is at least a `consider`.
-- Errors: no exceptions across layers. Data returns `Result<V, DataError>` via `runCatching { }.fold(…)`;
+- Errors: no exceptions across layers. Data returns `Result<V, DataError>` via `catchingData { }` (never `runCatching`, see the add-data-layer skill);
   domain maps to `DomainError`; chain with `flatMap`/`mapSuccess`/`mapFailure`/`fold`.
 - Use cases implement `UseCase`/`FlowUseCase`, do one thing, and are registered in `domainModule`.
 - Koin: new classes wired in the right module (`appModule`, `dataModule`, `domainModule`, `workModule`,
@@ -93,11 +86,9 @@ Don't raise formatting, naming taste or anything a formatter would fix.
 - Tests check behavior, not implementation details; one reason to fail each.
 - Tests aren't weakened, skipped or deleted to make CI pass.
 - Coroutine tests use `runTest` and test dispatchers, no real delays.
-- A change to UI behavior (`ui/` except `ui/viewmodel/` and `ui/theme/`) needs an instrumented
-  test in `app/src/androidTest`. The judge adds that finding itself (`.github/scripts/ui-test-gap.sh`, for
-  `ui/` changes except `ui/viewmodel/` and `ui/theme/` without an androidTest change), so don't post a thread
-  for a missing UI test. A golden screenshot (`app/src/androidTest/assets/goldens/*.png`) doesn't count as
-  that test.
+- A UI behavior change (`ui/` except `ui/viewmodel/` and `ui/theme/`) doesn't need an instrumented test.
+  Don't post a blocking finding for a missing one; at most a `nit` when a test would be cheap and catch a
+  real regression.
 - Golden screenshots are reference images of the UI. A PR that changes one changes what the app looks
   like: say what changed visually and whether the PR means to change it. A golden re-recorded with no UI
   change in the PR, or only to turn `android-test` green, is a blocker.

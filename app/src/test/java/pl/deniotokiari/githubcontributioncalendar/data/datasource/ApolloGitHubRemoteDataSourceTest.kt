@@ -14,6 +14,7 @@ import pl.deniotokiari.githubcontributioncalendar.core.Failed
 import pl.deniotokiari.githubcontributioncalendar.core.Success
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
+import pl.deniotokiari.githubcontributioncalendar.data.model.DateRange
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.Year
 import pl.deniotokiari.githubcontributioncalendar.network.GitHubService
@@ -39,7 +40,7 @@ class ApolloGitHubRemoteDataSourceTest {
             every { appConfiguration.getGitHubToken() } returns ""
 
             // When
-            val result = dataSource.getUserContributions(user, listOf(now to now))
+            val result = dataSource.getUserContributions(user, listOf(DateRange(now, now)))
 
             // Then
             assertTrue(result is Failed)
@@ -55,7 +56,7 @@ class ApolloGitHubRemoteDataSourceTest {
         val result = dataSource.getDateRangesFor(Year(1), jan3)
 
         // Then
-        assertEquals(Success(listOf(LocalDateTime.of(2026, 1, 4, 0, 0) to jan3)), result)
+        assertEquals(Success(listOf(DateRange(LocalDateTime.of(2026, 1, 4, 0, 0), jan3))), result)
         val (from, to) = (result as Success).value.single()
         assertEquals(365, ChronoUnit.DAYS.between(from.toLocalDate(), to.toLocalDate()) + 1)
     }
@@ -69,10 +70,10 @@ class ApolloGitHubRemoteDataSourceTest {
         val ranges = (result as Success).value
         assertEquals(2, ranges.size)
         val (first, second) = ranges
-        assertEquals(LocalDateTime.of(2025, 12, 6, 0, 0), second.first)
-        assertEquals(now, second.second)
-        assertEquals(LocalDateTime.of(2024, 12, 6, 0, 0), first.first)
-        assertEquals(second.first.minusNanos(1), first.second)
+        assertEquals(LocalDateTime.of(2025, 12, 6, 0, 0), second.from)
+        assertEquals(now, second.to)
+        assertEquals(LocalDateTime.of(2024, 12, 6, 0, 0), first.from)
+        assertEquals(second.from.minusNanos(1), first.to)
     }
 
     @Test
@@ -81,7 +82,7 @@ class ApolloGitHubRemoteDataSourceTest {
         val result = dataSource.getDateRangesFor(Year(0), now)
 
         // Then
-        assertEquals(Success(emptyList<Pair<LocalDateTime, LocalDateTime>>()), result)
+        assertEquals(Success(emptyList<DateRange>()), result)
     }
 
     @Test
@@ -97,8 +98,8 @@ class ApolloGitHubRemoteDataSourceTest {
     fun `given several ranges, when getUserContributions, then each range is queried in order and colors are concatenated`() =
         runTest {
             // Given
-            val first = LocalDateTime.of(2025, 1, 1, 0, 0) to LocalDateTime.of(2025, 12, 31, 23, 59, 59, 999_999_999)
-            val second = LocalDateTime.of(2026, 1, 1, 0, 0) to now
+            val first = DateRange(LocalDateTime.of(2025, 1, 1, 0, 0), LocalDateTime.of(2025, 12, 31, 23, 59, 59, 999_999_999))
+            val second = DateRange(LocalDateTime.of(2026, 1, 1, 0, 0), now)
             coEvery {
                 gitHubService.queryUserContribution("octo", "2025-01-01T00:00:00", "2025-12-31T23:59:59.999999999")
             } returns listOf("#a", "#b")
@@ -135,7 +136,7 @@ class ApolloGitHubRemoteDataSourceTest {
             coEvery { gitHubService.queryUserContribution(any(), any(), any()) } returns null
 
             // When
-            val result = dataSource.getUserContributions(user, listOf(now.minusDays(1) to now))
+            val result = dataSource.getUserContributions(user, listOf(DateRange(now.minusDays(1), now)))
 
             // Then
             assertTrue(
@@ -154,7 +155,7 @@ class ApolloGitHubRemoteDataSourceTest {
             coEvery { gitHubService.queryUserContribution(any(), any(), any()) } throws failure
 
             // When
-            val result = dataSource.getUserContributions(user, listOf(now.minusDays(1) to now))
+            val result = dataSource.getUserContributions(user, listOf(DateRange(now.minusDays(1), now)))
 
             // Then
             assertSame(failure, ((result as Failed<DataError>).value).throwable)

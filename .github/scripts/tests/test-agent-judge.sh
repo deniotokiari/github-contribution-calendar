@@ -99,11 +99,11 @@ base; expect "clean in fix mode: would merge" fix 'decision: would merge$'
 base; echo '{"behind_by": 2}' > "$F/compare.json"
       expect "clean but behind: update branch" merge 'decision: updating branch$'
 base; set_fx review.json '.risk = "High"'
-      expect "review says High: hand off" merge 'decision: handed off$'
+      expect "review says High: ready to merge" merge 'decision: ready to merge$'
 base; echo '[{"filename": "app/src/main/AndroidManifest.xml", "patch": "+x"}]' > "$F/files.json"
-      expect "manifest touched (path floor): hand off" merge 'decision: handed off$'
+      expect "manifest touched (no path floor): merge" merge 'decision: merged$'
 base; echo '[{"filename": "app/src/androidTest/assets/goldens/widget_data_light.png", "status": "modified"}]' > "$F/files.json"
-      expect "golden screenshot changed (path floor): hand off" merge 'decision: handed off$'
+      expect "golden screenshot changed (no path floor): merge" merge 'decision: merged$'
 base; set_fx jobs.json '.jobs[0].conclusion = "failure"'
       expect "red CI: fix round 1" merge 'decision: fix round started$'
 base; set_fx jobs.json '.jobs[0].conclusion = "failure"'
@@ -119,9 +119,9 @@ base; thread; set_fx pr.json '.labels = [{"name": "fix-round-3"}]'
 base; set_fx review.json '.unposted = [{"severity": "blocker", "path": "A.kt", "line": 1, "body": "x"}]'
       expect "unposted finding counts as open" merge 'decision: fix round started$'
 base; set_fx pr.json '.user.login = "dependabot[bot]" | .title = "Bump koin from 3.5.6 to 4.0.0"'
-      expect "Dependabot major: hand off" merge 'decision: handed off$'
+      expect "Dependabot major, clean: ready to merge" merge 'decision: ready to merge$'
 base; set_fx pr.json '.user.login = "dependabot[bot]" | .title = "Bump okio from 0.3.1 to 0.4.0"'
-      expect "Dependabot 0.x minor counts as major" merge 'decision: handed off$'
+      expect "Dependabot 0.x minor counts as major" merge 'decision: ready to merge$'
 base; set_fx pr.json '.user.login = "dependabot[bot]" | .title = "Bump okio from 3.9.0 to 3.9.1"'
       expect "Dependabot patch, clean: merge" merge 'decision: merged$'
 base; thread; echo '[{"filename": ".github/workflows/ci.yml", "patch": "+x"}]' > "$F/files.json"
@@ -142,7 +142,7 @@ base; set_fx jobs.json '.jobs[1].status = "in_progress" | .jobs[1].conclusion = 
       expect "CI still running: wait" merge 'CI not finished'
 base; seq 1 20 | jq -s 'map({number: .})' > "$F/merged.json"
       printf '%s\n' '[{"id": 1, "user": {"login": "github-actions[bot]"}, "body": "<!-- claude-judge -->\n<!-- judge-state {\"key\":\"x\",\"action\":\"merged\"} -->"}]' > "$F/comments.json"
-      expect "24 h merge cap reached: hand off" merge 'decision: handed off$'
+      expect "24 h merge cap reached: wait" merge 'decision: waiting: merge cap$'
 base; set_fx jobs.json '.jobs[2].conclusion = "failure"'
       expect "android-test failed: fix round" merge 'decision: fix round started$'
 base; set_fx jobs.json '.jobs[2].status = "in_progress" | .jobs[2].conclusion = null'
@@ -169,82 +169,66 @@ base; jq -n '[{id: 9, user: {login: "someone"}, body: "<!-- claude-pr-review -->
       touch "$F/no-digest"
       expect "digest posted by an outsider: wait" merge 'decision: waiting: review unavailable$'
 
-# Merge cap (default 4 per 24 h).
+# Merge cap (default 20 per 24 h): at the cap the PR waits for the sweep.
 merged_by_loop() {   # <n>: n PRs merged in the last 24 h, each with a "merged" judge state
   seq 1 "$1" | jq -s 'map({number: .})' > "$F/merged.json"
   printf '%s\n' '[{"id": 1, "user": {"login": "github-actions[bot]"}, "body": "<!-- claude-judge -->\n<!-- judge-state {\"key\":\"x\",\"action\":\"merged\"} -->"}]' > "$F/comments.json"
 }
-base; merged_by_loop 20; expect "20 loop merges in 24 h: hand off" merge 'decision: handed off$'
+base; merged_by_loop 20; expect "20 loop merges in 24 h: wait" merge 'decision: waiting: merge cap$'
 base; merged_by_loop 19; expect "19 loop merges in 24 h: merge" merge 'decision: merged$'
 
-# Supply chain: dependencies, plugins, repositories and Gradle properties are High risk.
+# Build and dependency changes have no path floor: the review rates them.
 files() { printf '%s' "$1" > "$F/files.json"; }
 base; files '[{"filename": "gradle/libs.versions.toml", "patch": "+okio = \"3.9.1\""}]'
-      expect "version catalog changed by an agent: hand off" merge 'decision: handed off$'
+      expect "version catalog changed by an agent: merge" merge 'decision: merged$'
 base; files '[{"filename": "gradle/libs.versions.toml", "patch": "+okio = \"3.9.1\""}]'
       set_fx pr.json '.user.login = "dependabot[bot]" | .title = "Bump okio from 3.9.0 to 3.9.1"'
       expect "version catalog changed by Dependabot (patch): merge" merge 'decision: merged$'
 base; files '[{"filename": "app/build.gradle.kts", "patch": "+    implementation(libs.okio)"}]'
-      expect "build script adds a dependency: hand off" merge 'decision: handed off$'
+      expect "build script adds a dependency: merge" merge 'decision: merged$'
 base; files '[{"filename": "core/misc/build.gradle.kts", "patch": "+    testImplementation(libs.junit)"}]'
-      expect "build script adds a test dependency: hand off" merge 'decision: handed off$'
+      expect "build script adds a test dependency: merge" merge 'decision: merged$'
 base; files '[{"filename": "build.gradle.kts", "patch": "+repositories { maven(\"https://x\") }"}]'
-      expect "build script adds a repository: hand off" merge 'decision: handed off$'
+      expect "build script adds a repository: merge" merge 'decision: merged$'
 base; files '[{"filename": "app/build.gradle.kts", "patch": "+        minSdk = 26"}]'
       expect "build script change without a dependency: merge" merge 'decision: merged$'
+base; files '[{"filename": "app/build.gradle.kts", "patch": "+        versionCode = 18"}]'
+      expect "versionCode changed: ready to merge" merge 'decision: ready to merge$'
 base; files '[{"filename": "gradle.properties", "patch": "+org.gradle.jvmargs=-Xmx6g"}]'
-      expect "gradle.properties: hand off" merge 'decision: handed off$'
+      expect "gradle.properties: merge" merge 'decision: merged$'
 
 # Agent config: instructions, skills, settings and MCP servers are High risk.
 base; files '[{"filename": "CLAUDE.md", "patch": "+x"}]'
-      expect "CLAUDE.md: hand off" merge 'decision: handed off$'
+      expect "CLAUDE.md: ready to merge" merge 'decision: ready to merge$'
 base; files '[{"filename": ".claude/skills/pr-review/SKILL.md", "patch": "+x"}]'
-      expect "a skill: hand off" merge 'decision: handed off$'
+      expect "a skill: ready to merge" merge 'decision: ready to merge$'
 base; files '[{"filename": ".claude/settings.json", "patch": "+x"}]'
-      expect ".claude/settings.json: hand off" merge 'decision: handed off$'
+      expect ".claude/settings.json: ready to merge" merge 'decision: ready to merge$'
 base; files '[{"filename": ".mcp.json", "patch": "+x"}]'
-      expect ".mcp.json: hand off" merge 'decision: handed off$'
+      expect ".mcp.json: ready to merge" merge 'decision: ready to merge$'
 base; files '[{"filename": "app/src/main/java/claude/A.kt", "patch": "+x"}]'
       expect "a path that only mentions claude: merge" merge 'decision: merged$'
 
-# Quality gates: fewer tests, deleted test files, @Ignore, large changes.
+# Quality gates: fewer tests, deleted test files, @Ignore. No size limit.
 base; files '[{"filename": "app/src/test/java/p/ATest.kt", "patch": "-    @Test\n-    fun a() {}"}]'
-      expect "a @Test removed: hand off" merge 'decision: handed off$'
+      expect "a @Test removed: ready to merge" merge 'decision: ready to merge$'
 base; files '[{"filename": "app/src/test/java/p/ATest.kt", "patch": "-    @Test\n-    fun a() {}\n+    @Test\n+    fun b() {}"}]'
       expect "a @Test renamed (one out, one in): merge" merge 'decision: merged$'
 base; files '[{"filename": "app/src/test/java/p/ATest.kt", "status": "removed"}]'
-      expect "test file deleted: hand off" merge 'decision: handed off$'
+      expect "test file deleted: ready to merge" merge 'decision: ready to merge$'
 base; files '[{"filename": "app/src/test/java/p/ATest.kt", "patch": "+    @Ignore(\"flaky\")"}]'
-      expect "@Ignore added: hand off" merge 'decision: handed off$'
+      expect "@Ignore added: ready to merge" merge 'decision: ready to merge$'
 base; files '[{"filename": "app/src/main/java/p/A.kt", "additions": 300, "deletions": 150, "patch": "+x"}]'
-      expect "450 changed lines: hand off" merge 'decision: handed off$'
-base; files '[{"filename": "app/src/main/java/p/A.kt", "additions": 100, "deletions": 50, "patch": "+x"},
-              {"filename": "app/src/test/java/p/ATest.kt", "additions": 600, "deletions": 0, "patch": "+x"}]'
-      expect "large change in tests only: merge" merge 'decision: merged$'
-base; files '[{"filename": "app/src/main/java/p/A.kt", "additions": 300, "deletions": 150, "patch": "+x"}]'
-      expect "large change listed in the facts" merge 'large change: 450 lines outside tests'
+      expect "450 changed lines: merge" merge 'decision: merged$'
 
 # Dependabot: no fix rounds.
 base; set_fx pr.json '.user.login = "dependabot[bot]" | .title = "Bump okio from 3.9.0 to 3.9.1"'
       set_fx jobs.json '.jobs[0].conclusion = "failure"'
       expect "Dependabot patch, red CI: hand off without a round" merge 'decision: handed off$'
 
-# UI-test gap (ui-test-gap.sh): a ui/ change without an instrumented test is an open finding.
-GAP_TEXT='`ui/` changed without an instrumented test: add or update one in app/src/androidTest (see CLAUDE.md, UI tests)'
+# No UI-test gate: a ui/ change without an instrumented test merges like any other.
 base; echo '[{"filename": "app/src/main/java/p/ui/compose/HomeScreen.kt", "patch": "+x"}]' > "$F/files.json"
-      expect "ui change without androidTest: fix round" merge 'decision: fix round started$'
-base; echo '[{"filename": "app/src/main/java/p/ui/compose/HomeScreen.kt", "patch": "+x"}]' > "$F/files.json"
-      expect "ui gap listed in the facts" merge 'blocker `app/src/androidTest:file` `ui/` changed without an instrumented test'
-base; echo '[{"filename": "app/src/main/java/p/ui/compose/HomeScreen.kt", "patch": "+x"},
-             {"filename": "app/src/androidTest/java/p/ui/screen/HomeScreenTest.kt", "patch": "+x"}]' > "$F/files.json"
-      expect "ui change with androidTest: merge" merge 'decision: merged$'
-base; echo '[{"filename": "app/src/main/java/p/ui/viewmodel/HomeViewModel.kt", "patch": "+x"}]' > "$F/files.json"
-      expect "viewmodel-only change: merge" merge 'decision: merged$'
-base; echo '[{"filename": "app/src/main/java/p/ui/theme/Color.kt", "patch": "+x"}]' > "$F/files.json"
-      expect "theme-only change: merge" merge 'decision: merged$'
-base; echo '[{"filename": "app/src/main/java/p/ui/widget/AppWidget.kt", "patch": "+x"}]' > "$F/files.json"
-      set_fx pr.json '.labels = [{"name": "fix-round-3"}]'
-      expect "ui gap after 3 rounds: hand off" merge 'decision: handed off$'
+      expect "ui change without androidTest: merge" merge 'decision: merged$'
 
 # Emulator infrastructure failures (Gradle Managed Devices) are flaky: one free re-run.
 emulator_flaky() {   # <name> <log line>
@@ -272,32 +256,6 @@ base; set_fx jobs.json '.jobs[2].conclusion = "failure"'
         "There were failing tests. See the report at: file:///app/build/reports/androidTests/managedDevice/debug/pixel6Api34/index.html" > "$F/failed.log"
       expect "UI test assertion failure is not flaky: fix round" merge 'decision: fix round started$'
 
-# ui-test-gap.sh directly: stdin (PR files) -> JSON findings.
-GAP="$TESTS/../ui-test-gap.sh"
-gap_case() {   # <name> <files json> <expected compact output>
-  local got
-  got=$(printf '%s' "$2" | "$GAP" | jq -c .) || got="(exit $?)"
-  if [ "$got" = "$3" ]; then pass=$((pass + 1)); echo "ok   $1"
-  else fail=$((fail + 1)); echo "FAIL $1: expected $3, got $got"; fi
-}
-GAP_FINDING=$(jq -cn --arg b "$GAP_TEXT" '[{severity: "blocker", path: "app/src/androidTest", line: null, body: $b}]')
-gap_case "gap script: ui change alone" '[{"filename": "app/src/main/java/p/ui/compose/A.kt"}]' "$GAP_FINDING"
-gap_case "gap script: ui change + androidTest" \
-  '[{"filename": "app/src/main/java/p/ui/compose/A.kt"}, {"filename": "app/src/androidTest/java/p/ATest.kt"}]' '[]'
-gap_case "gap script: viewmodel and theme only" \
-  '[{"filename": "app/src/main/java/p/ui/viewmodel/V.kt"}, {"filename": "app/src/main/java/p/ui/theme/T.kt"}]' '[]'
-gap_case "gap script: non-ui main code" '[{"filename": "app/src/main/java/p/data/D.kt"}]' '[]'
-gap_case "gap script: ui path outside main/java" '[{"filename": "app/src/test/java/p/ui/compose/ATest.kt"}]' '[]'
-gap_case "gap script: no files" '[]' '[]'
-gap_case "gap script: removed ui file only" '[{"filename": "app/src/main/java/p/ui/compose/A.kt", "status": "removed"}]' '[]'
-gap_case "gap script: ui change + removed androidTest" \
-  '[{"filename": "app/src/main/java/p/ui/compose/A.kt", "status": "modified"}, {"filename": "app/src/androidTest/java/p/ATest.kt", "status": "removed"}]' "$GAP_FINDING"
-gap_case "gap script: ui change + added androidTest" \
-  '[{"filename": "app/src/main/java/p/ui/compose/A.kt", "status": "modified"}, {"filename": "app/src/androidTest/java/p/ATest.kt", "status": "added"}]' '[]'
-gap_case "gap script: ui change + golden screenshot only" \
-  '[{"filename": "app/src/main/java/p/ui/compose/A.kt"}, {"filename": "app/src/androidTest/assets/goldens/home_content_light.png"}]' "$GAP_FINDING"
-gap_case "gap script: ui change + golden screenshot + androidTest" \
-  '[{"filename": "app/src/main/java/p/ui/compose/A.kt"}, {"filename": "app/src/androidTest/assets/goldens/home_content_light.png"}, {"filename": "app/src/androidTest/java/p/ui/golden/ScreenGoldenTest.kt"}]' '[]'
 base; set_fx review.json '.risk = "High"'
       expect "hand-off removes in-progress from the issue" merge 'would run: gh api -X DELETE repos/o/r/issues/3/labels/in-progress'
 base; expect "merge removes in-progress from the issue" merge 'would run: gh api -X DELETE repos/o/r/issues/3/labels/in-progress'
@@ -306,7 +264,7 @@ base; set_fx pr.json '.body = "Fixes #3, fixes #4"'; set_fx review.json '.risk =
 base; set_fx review.json '.risk = "High"'
       expect_not "comment mode leaves in-progress" comment 'labels/in-progress'
 base; set_fx pr.json '.body = ""'; set_fx review.json '.risk = "High"'
-      expect "hand-off with no linked issue still hands off" merge 'decision: handed off$'
+      expect "ready with no linked issue" merge 'decision: ready to merge$'
 base; set_fx pr.json '.body = "" | .head.ref = "feature/x"'; set_fx review.json '.risk = "High"'
       expect_not "hand-off with no linked issue touches no issue label" merge 'labels/in-progress'
 base; set_fx pr.json '.body = ""'; set_fx review.json '.risk = "High"'
@@ -315,6 +273,175 @@ base; set_fx pr.json '.body = ""'; set_fx review.json '.risk = "High"'
       expect_not "branch-only issue does not get needs-human" merge 'issues/3/labels .*labels\[\]=needs-human'
 base; set_fx review.json '.risk = "High"'
       expect_count "body and branch issue: one in-progress removal" merge 'issues/3/labels/in-progress' 1
+# Hand-offs label only the PR, never its issues.
+stuck() { thread; set_fx pr.json '.labels = [{"name": "fix-round-3"}]'; }   # round cap: a real hand-off
+base; stuck; expect "hand-off labels the PR" merge 'issues/7/labels -f labels\[\]=needs-human'
+base; stuck; expect_not "hand-off doesn't label the linked issue" merge 'issues/3/labels -f labels\[\]=needs-human'
+base; stuck; expect "hand-off still clears in-progress on the issue" merge 'DELETE repos/o/r/issues/3/labels/in-progress'
+
+# Clean but High risk: ready-to-merge, not needs-human.
+base; set_fx review.json '.risk = "High"'
+      expect "ready: adds ready-to-merge" merge 'issues/7/labels -f labels\[\]=ready-to-merge'
+base; set_fx review.json '.risk = "High"'
+      expect_not "ready: no needs-human" merge 'labels\[\]=needs-human'
+base; set_fx review.json '.risk = "High"'
+      expect "ready, bot PR: assigns the owner" merge 'issues/7/assignees -f assignees\[\]=owner'
+base; set_fx review.json '.risk = "High"'; set_fx pr.json '.user.login = "owner"'
+      expect_not "ready, owner's PR: no assignment" merge 'assignees'
+base; set_fx review.json '.risk = "High"'
+      expect "ready in comment mode: would mark" comment 'decision: would mark ready to merge$'
+base; set_fx review.json '.risk = "High"'
+      expect_not "ready in comment mode: no label" comment 'labels\[\]=ready-to-merge'
+base; thread; set_fx pr.json '.labels = [{"name": "ready-to-merge"}]'
+      expect "a new finding takes ready-to-merge away" merge 'DELETE repos/o/r/issues/7/labels/ready-to-merge'
+base; set_fx review.json '.risk = "High"'; set_fx pr.json '.labels = [{"name": "ready-to-merge"}]'
+      expect_not "still ready: label stays" merge 'DELETE repos/o/r/issues/7/labels/ready-to-merge'
+
+# The owner's Approve on the current head merges a clean High-risk PR.
+approved() { jq -n --arg h "${1:-$HEAD}" '[{user: {login: "owner"}, state: "APPROVED", commit_id: $h}]' > "$F/reviews.json"; }
+base; set_fx review.json '.risk = "High"'; approved
+      expect "owner approved this head, High: merge" merge 'decision: merged$'
+base; set_fx review.json '.risk = "High"'; approved
+      expect "approved merge says so on the issue" merge 'approved by @owner'
+base; set_fx review.json '.risk = "High"'; approved 2222222222222222222222222222222222222222
+      expect "owner approved an older head: ready" merge 'decision: ready to merge$'
+base; set_fx review.json '.risk = "High"'; approved; echo '{"behind_by": 3}' > "$F/compare.json"
+      expect "approved but behind: update, not merge (approval was for the old head)" merge 'decision: updating branch$'
+base; set_fx review.json '.risk = "High"'; approved; merged_by_loop 20
+      expect "approved at the merge cap: merge" merge 'decision: merged$'
+base; set_fx review.json '.risk = "High"'; approved; set_fx jobs.json '.jobs[0].conclusion = "failure"'
+      expect "approved but red CI: fix round" merge 'decision: fix round started$'
+base; approved; files '[{"filename": ".github/workflows/ci.yml", "patch": "+x"}]'
+      expect "approved workflow PR: ready, not merged" merge 'decision: ready to merge$'
+base; set_fx review.json '.risk = "High"'; approved
+      expect "approved in fix mode: would merge" fix 'decision: would merge$'
+base; set_fx pr.json '.user.login = "dependabot[bot]" | .title = "Bump koin from 3.5.6 to 4.0.0"'; approved
+      expect "Dependabot major approved: merge" merge 'decision: merged$'
+base; set_fx pr.json '.user.login = "dependabot[bot]" | .title = "Bump koin from 3.5.6 to 4.0.0"'
+      set_fx jobs.json '.jobs[0].conclusion = "failure"'
+      expect "Dependabot major, red CI: hand off" merge 'decision: handed off$'
+
+# A UI test timeout, when android-test is the only failed job: one free re-run.
+base; set_fx jobs.json '.jobs[2].conclusion = "failure"'
+      printf '%s\n' "AppWidgetConfigurationScreenTest > typedUsernameSurvivesRecreation[pixel6Api34] FAILED" \
+        "    androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 15000 ms" > "$F/failed.log"
+      expect "UI test timeout, only android-test red: re-run" merge 'decision: re-running flaky CI$'
+base; set_fx jobs.json '.jobs[2].conclusion = "failure" | .jobs[1].conclusion = "failure"'
+      echo "androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied" > "$F/failed.log"
+      expect "UI test timeout plus red unit tests: fix round" merge 'decision: fix round started$'
+base; set_fx jobs.json '.jobs[2].conclusion = "failure"'; set_fx runs.json '.workflow_runs[0].run_attempt = 2'
+      echo "androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied" > "$F/failed.log"
+      expect "UI test timeout on attempt 2: fix round" merge 'decision: fix round started$'
+
+# Merge preconditions the judge enforces itself (MERGE_TOKEN bypasses the ruleset): main is green,
+# the branch is still up to date, and a `.github/` change passed Lint automation. (In PRINT_ONLY the
+# merge and update-branch calls land in a captured $out, so the decision line is what shows them.)
+main_red() { echo '{"workflow_runs": [{"status": "completed", "conclusion": "failure"}]}' > "$F/main-runs.json"; }
+base; main_red; expect "main red: clean PR waits" merge 'decision: waiting: main is red$'
+base; main_red; expect_not "main red: clean PR, no merge" merge 'decision: merged$'
+base; main_red; echo '{"behind_by": 2}' > "$F/compare.json"
+      expect_not "main red: clean behind PR waits, no update" merge 'decision: (would )?updat'
+base; main_red; echo '{"behind_by": 2}' > "$F/compare.json"
+      expect "main red: clean behind PR says why" merge 'decision: waiting: main is red$'
+base; touch "$F/main-runs.fail"
+      expect "main CI lookup errors: waits" merge "decision: waiting: can't read main CI$"
+base; touch "$F/main-runs.fail"
+      expect_not "main CI lookup errors: no merge" merge 'decision: merged$'
+base; echo '{"workflow_runs": []}' > "$F/main-runs.json"
+      expect "no main run yet: merges as before" merge 'decision: merged$'
+base; echo '{"workflow_runs": [{"status": "completed", "conclusion": "success"}]}' > "$F/main-runs.json"
+      expect "main green: merges" merge 'decision: merged$'
+base; echo '{"workflow_runs": [{"status": "completed", "conclusion": "cancelled"}]}' > "$F/main-runs.json"
+      expect "main's last run cancelled: not red, merges" merge 'decision: merged$'
+base; set_fx review.json '.risk = "High"'; approved; main_red
+      expect "approved High PR on red main: waits" merge 'decision: waiting: main is red$'
+base; set_fx review.json '.risk = "High"'; approved; echo '{"behind_by": 1}' > "$F/compare.json"
+      expect "approved High PR behind: updates instead of merging" merge 'decision: updating branch$'
+base; set_fx review.json '.risk = "High"'; approved; echo '{"behind_by": 1}' > "$F/compare.json"
+      expect_not "approved High PR behind: no merge" merge 'decision: merged$'
+base; set_fx review.json '.risk = "High"'; approved; echo '{"behind_by": 1}' > "$F/compare.json"
+      expect "approved High PR behind: asks for a new Approve" merge 'Approve the updated head'
+base; set_fx review.json '.risk = "High"'; approved; echo '{"behind_by": 1}' > "$F/compare.json"
+      expect "approved High PR behind, comment mode: would update" comment 'decision: would update the branch$'
+dotgithub() { files '[{"filename": ".github/scripts/x.sh", "patch": "+x"}]'; }
+base; approved; dotgithub
+      expect "approved High PR touching .github/scripts without green Lint automation: waits" merge 'decision: waiting: Lint automation$'
+base; approved; dotgithub
+      expect_not "approved .github PR without green Lint automation: no merge" merge 'decision: merged$'
+base; approved; dotgithub
+      echo '{"workflow_runs": [{"status": "completed", "conclusion": "failure"}]}' > "$F/lint-runs.json"
+      expect "approved .github PR with red Lint automation: waits" merge 'decision: waiting: Lint automation$'
+base; approved; dotgithub
+      echo '{"workflow_runs": [{"status": "completed", "conclusion": "success"}]}' > "$F/lint-runs.json"
+      expect "approved .github PR with green Lint automation: merges" merge 'decision: merged$'
+
+# An owner Approve on a needs-human PR's head merges it; hold always wins.
+base; set_fx pr.json '.labels = [{"name": "needs-human"}]'; approved
+      expect "approve on needs-human PR merges" merge 'decision: merged$'
+base; set_fx pr.json '.labels = [{"name": "needs-human"}]'; approved
+      expect "approve on needs-human PR removes the label" merge 'DELETE repos/o/r/issues/7/labels/needs-human'
+base; set_fx pr.json '.labels = [{"name": "needs-human"}]'; approved; echo '{"behind_by": 1}' > "$F/compare.json"
+      expect "approve on behind needs-human PR (Low): update, asks for a new Approve" merge 'Approve the updated head'
+base; set_fx pr.json '.labels = [{"name": "needs-human"}]'; approved 2222222222222222222222222222222222222222
+      expect "needs-human, approval on an older head: do nothing" merge 'labeled hold/needs-human'
+base; set_fx pr.json '.labels = [{"name": "needs-human"}]'
+      expect "needs-human, no approval: do nothing" merge 'labeled hold/needs-human'
+base; set_fx pr.json '.labels = [{"name": "hold"}, {"name": "needs-human"}]'; approved
+      expect "hold still wins over approve" merge 'labeled hold'
+base; set_fx pr.json '.labels = [{"name": "hold"}]'; approved
+      expect_not "hold with approve: no merge" merge 'decision: merged$'
+needs_human_red() { set_fx pr.json '.labels = [{"name": "needs-human"}]'; approved; set_fx jobs.json '.jobs[0].conclusion = "failure"'; }
+base; needs_human_red; expect "approved needs-human PR, red CI: stops" merge 'decision: approved, but not clean$'
+base; needs_human_red; expect_not "approved needs-human PR, red CI: no fix round" merge 'fix round'
+base; needs_human_red; echo "Could not resolve com.android.tools.build:gradle:9.0.0" > "$F/failed.log"
+      expect_not "approved needs-human PR, flaky-looking red CI: no re-run" merge 're-running'
+base; needs_human_red; thread; set_fx pr.json '.labels = [{"name": "needs-human"}, {"name": "fix-round-3"}]'
+      expect_not "approved needs-human PR at the round cap: no new hand-off" merge 'handed off|labels\[\]=needs-human'
+# Update-branch thrash: skip the update when main gained only docs/design commits, and stop at 3.
+prev_updates() {   # <n>: the last state comment says the judge already updated this PR n times
+  jq -n --argjson n "$1" '[{id: 1, user: {login: "github-actions[bot]"}, body: "<!-- claude-judge -->\n<!-- judge-state {\"key\":\"x\",\"action\":\"updating branch\",\"updates\":\($n)} -->"}]' > "$F/comments.json"
+}
+base; echo '{"behind_by": 3, "files": [{"filename": "README.md"}, {"filename": "design/x.png"}]}' > "$F/compare.json"
+      expect "behind only by docs/design commits: merges without update" merge 'decision: merged$'
+base; echo '{"behind_by": 3, "files": [{"filename": "README.md"}, {"filename": "design/x.png"}]}' > "$F/compare.json"
+      expect_not "behind only by docs/design commits: no update" merge 'decision: updating branch$'
+base; echo '{"behind_by": 3, "files": [{"filename": "README.md"}, {"filename": "app/src/main/java/B.kt"}]}' > "$F/compare.json"
+      expect "behind by a code commit too: updates" merge 'decision: updating branch$'
+base; echo '{"behind_by": 3, "files": [{"filename": ".github/workflows/ci.yml"}]}' > "$F/compare.json"
+      expect "behind by a ci.yml change: updates" merge 'decision: updating branch$'
+base; echo '{"behind_by": 3, "files": []}' > "$F/compare.json"
+      expect "behind with an empty file list: updates (fail closed)" merge 'decision: updating branch$'
+base; echo '{"behind_by": 1}' > "$F/compare.json"; prev_updates 3
+      expect "third update reached: ready to merge instead of a 4th update" merge 'decision: ready to merge$'
+base; echo '{"behind_by": 1}' > "$F/compare.json"; prev_updates 3
+      expect_not "third update reached: no 4th update" merge 'decision: updating branch$'
+base; echo '{"behind_by": 1}' > "$F/compare.json"; prev_updates 3
+      expect "third update reached: tells the owner" merge 'already updated the branch 3 times and stops there. Merge it yourself'
+base; echo '{"behind_by": 1, "files": [{"filename": "docs/X.md", "previous_filename": "app/src/main/X.kt", "status": "renamed"}]}' > "$F/compare.json"
+      expect "main renamed a source file into docs: updates" merge 'decision: updating branch$'
+base; prev_updates 2
+      expect "counter survives a non-update decision" merge '"action":"merged","updates":2'
+base; echo '{"behind_by": 1}' > "$F/compare.json"; prev_updates 2
+      expect "second update still happens" merge 'decision: updating branch$'
+base; echo '{"behind_by": 1}' > "$F/compare.json"; prev_updates 1
+      expect "update increments the counter" merge '"updates":2'
+base; echo '{"behind_by": 1}' > "$F/compare.json"
+      expect "first update starts the counter" merge '"updates":1'
+base; expect_not "no update: no counter in the state" merge '"updates"'
+
+base; echo '{"behind_by": null}' > "$F/compare.json"
+      expect "behind unreadable: waits" merge "decision: waiting: can't read behind$"
+base; echo '{"behind_by": null}' > "$F/compare.json"
+      expect_not "behind unreadable: no merge" merge 'decision: merged$'
+base; expect_not "merge without needs-human: no label removal" merge 'labels/needs-human'
+
+base; thread; set_fx threads.json '.data.repository.pullRequest.reviewThreads.pageInfo = {hasNextPage: true}'
+      expect "more threads than one page: hands off" merge "decision: handed off$"
+base; thread; set_fx threads.json '.data.repository.pullRequest.reviewThreads.pageInfo = {hasNextPage: true}'
+      expect "more threads than one page: says why" merge 'too many review threads to judge reliably'
+base; thread; set_fx threads.json '.data.repository.pullRequest.reviewThreads.pageInfo = {hasNextPage: true}'
+      expect_not "more threads than one page: no merge" merge 'decision: merged$'
+
 base; expect "mode off: nothing" off "mode 'off': nothing to do"
 
 echo "$pass passed, $fail failed"

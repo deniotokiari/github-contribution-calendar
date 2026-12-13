@@ -4,28 +4,28 @@
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `ci.yml` (**CI**) | PRs, push to `main`, called by `release.yml` | `build` (`assembleDebug`), `unit-tests` (`testDebugUnitTest`), `android-test` (`ciGroupDebugAndroidTest` on a Gradle Managed Device, API 34 emulator with KVM; uploads `android-test-results`) and `lint` (`lintDebug`, uploads `lint-report`) in parallel, all four required; on PRs from this repo, a `review` job runs Claude after them |
-| `agent-issue.yml` | Owner opens an issue, or adds `auto-fix`; or dispatched (by the drip) | Agent loop: Claude turns the issue into a fix PR, or declines with `needs-human` (instructions: the `issue-fix` skill) |
-| `agent-issue-drip.yml` | Daily 06:00 UTC, an agent PR closed, manual, or `workflow_call` | Agent loop: dispatches `agent-issue.yml` for queued weekly-review bundle issues while agent slots are free; closes a bundle as not planned when its agent PR was closed unmerged |
-| `agent-judge.yml` | CI finished on a PR, or manual | Agent loop: merges the PR, starts a fix round, or hands it to the owner (rules, no model) |
+| `ci.yml` (**CI**) | PRs, push to `main`, called by `release.yml` | `build` (`assembleDebug`, plus an unsigned `assembleRelease` R8 smoke on pushes to `main` only), `unit-tests` (`testDebugUnitTest`), `android-test` (`ciGroupDebugAndroidTest` on a Gradle Managed Device, API 34 emulator with KVM; uploads `android-test-results`) and `lint` (`lintDebug`, uploads `lint-report`, plus `ktlintCheck`) in parallel, all four required; on PRs from this repo, a `review` job runs Claude after them |
+| `agent-issue.yml` | Owner opens an issue, adds `auto-fix`, or comments on a `needs-info` issue; or dispatched (by the drip) | Agent loop: Claude turns the issue into a fix PR, asks a question (`needs-info`), or declines with `needs-human` (instructions: the `issue-fix` skill) |
+| `agent-issue-drip.yml` | Daily 06:17 UTC (best-effort backstop; re-adding `queued` as the owner starts it at once), an agent PR closed, manual, or `workflow_call` | Agent loop: dispatches `agent-issue.yml` for queued weekly-review bundle issues while agent slots are free; closes a bundle as not planned when its agent PR was closed unmerged |
+| `agent-judge.yml` | CI finished on a PR, manual, or every 2 h (job `sweep`) | Agent loop: merges the PR, starts a fix round, marks it `ready-to-merge`, or hands it to the owner (rules, no model). The sweep decides again on PRs waiting for the merge cap or for mergeability |
 | `agent-pr-fix.yml` | Dispatched by the judge, by `agent-events.yml`, or by hand | Agent loop: Claude fixes open review threads, failed CI and conflicts on the PR branch (instructions: the `pr-fix` skill) |
-| `agent-events.yml` | Owner removes `hold`/`needs-human` from an in-scope PR (job `judge`), or submits "Request changes" on one (job `fix`) | Only dispatches: `agent-judge.yml` for the PR, or `agent-pr-fix.yml` with `reason=owner-review`, so the jobs with secrets run from main, not the PR's merge ref |
-| `weekly-review.yml` | Saturdays 04:00 UTC, or manual | Weekly project review (instructions: the `weekly-review` skill): six read-only Claude angles and a triage file bundle issues for the agent loop (`weekly-review` + `queued`), held-back issues for the owner and a summary; then runs the drip |
-| `agent-audit.yml` | Mondays 05:00 UTC, or manual | Weekly audit of the agent loop (instructions: the `agent-audit` skill): metrics, a re-review of every PR it merged by itself, anomalies; posts issues labeled `agent-audit` |
+| `agent-events.yml` | Owner removes `hold`/`needs-human` from an in-scope PR (job `judge`), submits "Request changes" (job `fix`) or approves (job `approve`); any PR merged into the default branch (job `merged`) | Dispatches `agent-judge.yml` for the PR, or `agent-pr-fix.yml` with `reason=owner-review`, so the jobs with secrets run from main, not the PR's merge ref. `merged` cancels the PR's in-flight `agent-pr-fix.yml` runs (run-name `fix PR #<n>`) and removes labels: `needs-human`/`ready-to-merge` from the PR, `needs-human`/`in-progress` from its issues |
+| `weekly-review.yml` | Saturdays 04:23 UTC, or manual | Weekly project review (instructions: the `weekly-review` skill): six read-only Claude angles and a triage file bundle issues for the agent loop (`weekly-review` + `queued`), held-back issues for the owner and a summary; then runs the drip |
+| `agent-audit.yml` | Mondays 05:37 UTC, or manual | Weekly audit of the agent loop (instructions: the `agent-audit` skill): metrics, a re-review of every PR it merged by itself, anomalies; posts issues labeled `agent-audit` |
 | `review-eval.yml` | Weekly (Sunday), or manual | Runs the review skill on seeded-bug patches and scores the results (no model in the scoring) |
-| `branch-cleanup.yml` | Sundays 03:00 UTC, or manual (dry run by default) | Deletes old remote branches: those whose merged PR has their current head, those whose PR was closed unmerged more than 14 days ago, and those with no PR and no commit for 14 days. Never `main`, `archive/*` or a branch with an open PR. Runs main's `branch-cleanup.sh` with `contents: write` and no checkout. To keep a branch for good, move it under `archive/` |
-| `claude.yml` | `@claude` in issues, PR comments, reviews, by someone with write access | Claude answers, investigates or opens a fix PR |
+| `branch-cleanup.yml` | Sundays 02:47 UTC, or manual (dry run by default) | Deletes old remote branches: those whose merged PR has their current head, those whose PR was closed unmerged more than 14 days ago, and those with no PR and no commit for 14 days. Never `main`, `archive/*` or a branch with an open PR or that is the base of one. Runs main's `branch-cleanup.sh` with `contents: write` and no checkout. To keep a branch for good, move it under `archive/` |
+| `claude.yml` | `@claude` in an issue or PR comment, or a PR review, by someone with write access (an issue's own text never starts it) | Claude answers, investigates or opens a fix PR |
 | `release.yml` | Manual | Runs CI on main HEAD (skipped when `build`, `unit-tests` and `android-test` already passed on that commit), writes release notes in a read-only job (Claude with the `release-notes` skill, or your input), builds a signed bundle, uploads to Google Play, then tags `versionName` and bumps the patch version on main |
-| `lint.yml` (**Lint automation**) | PRs and pushes to `main` that change `.github/` | `actionlint` (with shellcheck on `run:` blocks), `zizmor` (Actions security audit, settings in `zizmor.yml`), shellcheck on `.github/scripts/` (tests included), the judge's decision tests, the CI change classifier tests (`tests/test-ci-changes.sh`), the branch cleanup tests (`tests/test-branch-cleanup.sh`), the weekly-review tests (`tests/test-weekly-review.sh`), the review-eval scoring tests and patch check, Python syntax check. Not a required check |
+| `lint.yml` (**Lint automation**) | PRs and pushes to `main` that change `.github/` | `actionlint` (with shellcheck on `run:` blocks), `zizmor` (Actions security audit, settings in `zizmor.yml`), shellcheck on `.github/scripts/` (tests included), every `tests/test-*.sh` (one loop, so a new test needs no workflow edit), the review-eval patch check (every patch must apply), Python syntax check. Not a required check |
 
 Environment setup (`google-services.json` from its secret, JDK 17, Android SDK, Gradle cache) lives in one
 composite action, `.github/actions/setup-android-env`, used by every workflow that runs Gradle. CI writes no
 `local.properties`: the SDK comes from `ANDROID_HOME`, and the app reads the GitHub token from Remote Config
 at runtime, so no build input is secret.
 
-**Gradle cache.** Only runs on main save the Actions cache (Gradle home, including the build cache);
-PR runs, forks included, restore it read-only and get `FROM-CACHE` task hits. The release job doesn't
-save it (`cache-read-only: "true"`), so the R8 mapping file never reaches a cache PRs can restore. The
+**Gradle cache.** Only a push to main saves the Actions cache (Gradle home, including the build cache),
+and in CI `android-test` is the only writer; PR runs, forks and agent runs restore it read-only
+and get `FROM-CACHE` task hits. The release job doesn't save it (`cache-read-only: "true"`), so the R8 mapping file never reaches a cache PRs can restore. The
 configuration cache isn't saved: setup-gradle needs a `cache-encryption-key` secret for it, and the release
 job's entries would hold the signing passwords, for a few seconds of configuration time.
 
@@ -50,14 +50,34 @@ the PR (or from the agent's edits mid-run):
 - `weekly-review.yml`'s `publish` job (`issues: write`) runs `weekly-review-publish.sh` the same way (main's
   copy, no checkout, no model). Its `angle` and `triage` jobs run Claude with `contents: read` only and
   pass claude-code-action that read-only `GITHUB_TOKEN`, so no write token is ever minted for them;
+- the job where Claude runs (`fix` in `agent-pr-fix.yml`, `issue` in `agent-issue.yml`) holds `contents: write`,
+  `pull-requests: write` and `id-token: write`, never `issues: write` or `actions: write`, and sets no `GH_TOKEN`.
+  Each workflow is three jobs: `prepare` (gate, labels, comments and the agent's inputs; no checkout;
+  `issues: write`, `actions: read`) → the Claude job (reads the inputs as the artifact `fix-input` /
+  `issue-input`) → `finish` (`needs:` both, `if: always()` unless the Claude job was skipped). `finish` runs on
+  a fresh runner, so nothing the agent ran (`./gradlew`, git hooks and aliases) can have changed its env files,
+  PATH or `$RUNNER_TEMP`: it loads main's scripts through `agent-prep`, downloads the artifacts, has no checkout
+  (never the PR's code) and runs `pr-fix-finish.sh` / the issue hand-off with `issues: write` (and `actions: write`
+  to re-run the review job, for the fix). The Claude job hands over data only: the artifact `fix-result` /
+  `issue-result` (`structured.json`, recovered from the transcript when the action dropped it, plus `suggest.diff`
+  in suggest mode, for `post-suggestions.py`, which has no workspace in `finish`; retention 1 day) and the short
+  outputs `outcome`, `local_head` and `unpushed` (read from the workspace in a step after Claude, with no token). `findings.json`
+  comes to `finish` from `prepare`'s artifact, not from the Claude job, whose agent can write in its folder.
+  Neither is ever interpolated into a script with `${{ }}`;
 - `GH_TOKEN` is set only on the steps that call `gh`, never on the Claude step: `./gradlew` and
-  `git` (aliases) can run any command, so a `--allowedTools` list isn't a sandbox. claude-code-action
+  `git` (aliases) can run any command, so a `--allowedTools` list isn't a sandbox. Every Claude step
+  passes `--allowedTools` plus `--permission-mode dontAsk` (last in `claude_args`, so it beats the
+  action's own `auto`): anything not listed is denied, not sent to a classifier. claude-code-action
   brings its own token for pushing;
 - those jobs check out with `persist-credentials: false`: `actions/checkout` otherwise keeps the job's
   `GITHUB_TOKEN` in a git credentials file that claude-code-action doesn't remove, so Claude's pushes go
   out as `github-actions[bot]` (their PR runs wait for approval) and the code Claude runs can read the token;
-- workflows triggered by comments or labels put `concurrency` on the job, not the workflow: GitHub keeps
-  one pending run per group, so a run skipped by `if` in a workflow-level group would cancel a queued one;
+- workflows triggered by comments or labels must not share a concurrency group with runs their `if` skips:
+  GitHub keeps one pending run per group, so a skipped run would cancel a queued one. `agent-pr-fix.yml` is
+  started only by dispatch, so its group is on the workflow. `agent-issue.yml` has three jobs that must stay
+  under one lock, so its group is on the workflow too, and the expression repeats `prepare`'s `if`: a run
+  that job would skip gets a group of its own (`agent-issue-skip-<run id>`). `test-workflow-policy.sh`
+  checks the two conditions share their terms;
 - the judge runs from main via `workflow_run`, the fix agent only via `workflow_dispatch` (also for
   owner reviews), and the review reads main's `CLAUDE.md` and `review-guidelines.md`;
 - agent skills live in `.claude/skills/` (local sessions find them there). A job that uses one gets
@@ -84,14 +104,18 @@ Who can do what, and what stops it. The repo is public; the loop merges without 
 | Outsider | Open issues/PRs, comment, reply on threads, fork PRs | Agents and the review read only text by the owner, `claude[bot]`, `github-actions[bot]`; fork PRs get no secrets, no review, no judge; marker comments are checked for author |
 | Dependabot | Version bumps; its PR code runs in CI | Majors and `github-actions` updates go to the owner; no fix rounds on its PRs; 7-day cooldown |
 | A misled agent (prompt injection via an issue, a dependency, code comments) | Push to `claude/*` and other unprotected branches with the Claude App token; write code that runs in CI | App token can't push `.github/workflows/` or bypass the ruleset; jobs with a write token run main's scripts; the judge reads CI from the run's jobs and trusts the review artifact only with its digest; path floor and quality gates send risky diffs to the owner; merge cap, round caps, daily Claude budget |
-| PR code in `build`/`unit-tests`/`android-test`/`lint` | Run anything on the runner with a read-only token (and the job's runtime token, which a process can read from memory) | Can't write comments, so it can't fake the review digest; check runs by name aren't trusted; the cache is written by main only |
+| PR code in `build`/`unit-tests`/`android-test`/`lint` | Run anything on the runner with a read-only token (and the job's runtime token, which a process can read from memory) | Can't write comments, so it can't fake the review digest; check runs by name aren't trusted; the cache is saved only by a push to main (`android-test` is the only CI writer) |
+
+Workflows that run on `pull_request` from same-repo branches are safe only because agents cannot push `.github/workflows/`.
 
 | Token | Where | Power |
 |---|---|---|
-| `GITHUB_TOKEN` | Every job, scoped per job (`permissions: {}` at the top) | Read code; labels, comments, dispatch where granted; never set on a Claude step |
+| `GITHUB_TOKEN` | Every job, scoped per job (`permissions: {}` at the top) | Read code; labels, comments, dispatch where granted; never set on a Claude step. The agent-issue and agent-pr-fix jobs where Claude runs have no `issues: write` or `actions: write` (`test-workflow-policy.sh` checks); their `prepare` and `finish` jobs hold them, with no PR code |
 | Claude App token | Minted by claude-code-action in the issue/fix/`@claude` jobs; not in the review, weekly-review or eval jobs (they pass `github_token`) | Push branches (not workflows), open PRs; can't bypass the ruleset |
-| `MERGE_TOKEN` (owner PAT) | `agent-judge.yml` only, which runs from main and no PR code | Merge and update branches; bypasses the ruleset, so the judge checks CI itself |
-| `RELEASE_BUMP_DEPLOY_KEY` | `release.yml` bump job | Push the version bump to main |
+| `MERGE_TOKEN` (owner PAT) | `agent-judge.yml`, which runs from main and no PR code; also read, for its expiry date only, by `agent-audit.yml`'s `collect` job, which runs no model | Merge and update branches; bypasses the ruleset, so the judge checks CI itself |
+| `RELEASE_BUMP_DEPLOY_KEY` | `release.yml` prepare and bump jobs | Push the version bump to main |
+| Keystore and Play key secrets (repo secrets) | `release.yml` `release` job, the only job with `environment: release` | Sign and upload; the owner approves each run. Repo secrets, so other workflows on main could read them too: the environment gates the release, not the secrets |
+| `GITHUB_TOKEN` with `contents: write` | `release.yml` `tag` job only | Push the release tag; the `release` job has `contents: read` and no persisted credentials |
 
 ## Action pinning
 
@@ -109,10 +133,13 @@ package by default, Google no longer serves it, and the step fails.
 
 ## Releasing
 
-`release.yml` (manual dispatch: track, status, optional notes) pins main HEAD and builds a signed
-`:app:bundleRelease` (`RELEASE_*` secrets → env vars read in `app/build.gradle.kts`). **Bump
-`versionCode`/`versionName` in `app/build.gradle.kts` on main first**: the run fails early if the tag
-already exists on another commit. Use status `draft` while the listing has never been published.
+`release.yml` (manual dispatch: track, status, optional notes, `dry_run`) pins main HEAD and builds a signed
+`:app:bundleRelease` (`RELEASE_*` secrets → env vars read in `app/build.gradle.kts`) in the `release` job, which
+waits for the owner to approve the `release` environment. A separate `tag` job pushes the tag, then the bump job
+runs. The run fails early if the tag already exists on another commit; if it is already on the release commit
+(`already_released`), a re-run skips build and upload. `dry_run` builds and signs only. Fallback notes are
+`• Bug fixes and performance improvements`, and notes naming GitHub fail (owner) or are replaced (Claude). Use
+status `draft` while the listing has never been published. Recovery steps: the `release` skill.
 `gradle.properties` turns on Gradle's build cache, configuration cache and parallel builds.
 
 ## Required checks
@@ -195,20 +222,26 @@ bumped. A red CI on a Dependabot PR usually means that, not a broken library.
 |---|---|---|
 | `GOOGLE_SERVICES` | all Gradle jobs | `app/google-services.json` |
 | `CLAUDE_CODE_OAUTH_TOKEN` | review, `claude.yml`, agent loop, release notes, review eval | Claude Code OAuth token |
-| `MERGE_TOKEN` | `agent-judge.yml` (merge, update branch) | Owner's fine-grained PAT: this repo only, Contents and Pull requests read/write. Events from it start workflows, so CI runs on main after an auto-merge. The judge opens an issue 14 days before it expires |
-| `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` | `release.yml` | Upload keystore and its credentials |
-| `PLAY_SERVICE_ACCOUNT_JSON` | `release.yml` | Google Play service account key |
-| `RELEASE_BUMP_DEPLOY_KEY` | `release.yml` (bump-version) | Private key of the write deploy key `release-version-bump` |
+| `MERGE_TOKEN` | `agent-judge.yml` (merge, update branch); `agent-audit.yml`'s `collect` job reads its expiry date only (no model in that job) | Owner's fine-grained PAT: this repo only, Contents and Pull requests read/write. Events from it start workflows, so CI runs on main after an auto-merge. The judge opens an issue 14 days before it expires |
+| `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` | `release.yml` | Upload keystore and its credentials. Repo secrets; the `release` environment only adds the owner's approval |
+| `PLAY_SERVICE_ACCOUNT_JSON` | `release.yml` | Google Play service account key; a repo secret like the keystore |
+| `RELEASE_BUMP_DEPLOY_KEY` | `release.yml` (prepare, bump-version) | Private key of the write deploy key `release-version-bump` |
 
 ## Agent loop
 
 Takes work from "issue opened" to "merged on main" without the owner, only for work the owner
-started or approved, and hands off with `needs-human` when it can't finish.
+started or approved. Two labels mean "the owner's turn", and they are different:
+
+- `ready-to-merge`: the PR is clean but High risk (agent config, release lines, quality gates, or the
+  review's call). It's the intended human gate, not a failure. On a bot's PR, **Approve** it and the
+  judge merges that head; your own PR you merge yourself.
+- `needs-human`: the loop is stuck (round cap, a fix agent that can't go on, a failed merge, a
+  declined issue). Only the PR gets it, never its "Fixes #n" issue.
 
 ```
 issue (owner's, or labeled auto-fix) ─▶ agent-issue ─▶ PR (claude/issue-<n>, label agent)
 PR (owner's, claude[bot]'s, Dependabot's) ─▶ CI: build, unit-tests, android-test, lint, review ─▶ agent-judge
-agent-judge ─▶ merge │ update branch (re-runs CI) │ agent-pr-fix (push re-runs CI) │ needs-human
+agent-judge ─▶ merge │ update branch (re-runs CI) │ agent-pr-fix (push re-runs CI) │ ready-to-merge │ needs-human
 ```
 
 **Mode.** Repo variable `AGENT_LOOP_MODE` (Settings → Secrets and variables → Actions → Variables):
@@ -226,7 +259,8 @@ Optional repo variable `AGENT_DAILY_CLAUDE_RUNS` (default 40): the daily Claude 
 with its decision and the facts behind it.
 
 1. Skip: closed, draft, fork, author not the owner/`claude[bot]`/`dependabot[bot]`, labeled `hold` or
-   `needs-human`, CI not finished, or the owner's "Request changes" is on the current head. CI status
+   `needs-human`, CI not finished, or the owner's "Request changes" is on the current head. (The
+   owner's Approve on the current head is noted for step 8.) CI status
    comes from the jobs of the head's CI run (`ci_jobs` in `lib.sh`), not from check runs by name, which
    any token with `checks: write` could create.
 2. No valid review result for the current head → wait. Nothing is merged or fixed without one. Valid
@@ -237,54 +271,64 @@ with its decision and the facts behind it.
    token. If such a PR still has no review result, it's handed off instead of waiting. (Its risk is
    High by path anyway.)
 3. Risk = the review's risk, raised to High without a model by:
-   - paths: `.github/**`, `CLAUDE.md`, `.claude/**` (skills, settings), `.mcp.json`, manifest, R8 rules, `build-logic/`, Gradle wrapper,
-     `settings.gradle.kts`, `gradle.properties`, GraphQL files, golden screenshots
-     (`app/src/androidTest/assets/goldens/`), version/signing lines in `app/build.gradle.kts`, a
-     Dependabot major update;
-   - supply chain: `gradle/libs.versions.toml` (except Dependabot's minor/patch PRs), or a build script
-     that adds a dependency, plugin or repository;
-   - quality gates: fewer `@Test` methods than before, a deleted test file, a new `@Ignore`/`@Disabled`,
-     or more than `DIFF_LIMIT` (400) changed lines outside tests and Markdown.
+   - paths: `.github/**`, `CLAUDE.md`, `.claude/**` (skills, settings), `.mcp.json`, version/signing
+     lines in `app/build.gradle.kts`, a Dependabot major update;
+   - quality gates: fewer `@Test` methods than before, a deleted test file, a new `@Ignore`/`@Disabled`.
+
+   Build, dependency, manifest, R8, GraphQL and golden-screenshot changes and large diffs have no
+   floor: the review's risk decides.
 4. Open findings = unresolved blocking threads (bot findings, and owner threads from "Request changes")
    plus findings the review couldn't post as a thread.
-5. Dependabot major → hand off. Not clean and changes `.github/workflows/` → hand off, and start
+5. Dependabot major and not clean → hand off (a clean one goes to step 8). Not clean and changes `.github/workflows/` → hand off, and start
    the fix agent in **suggest mode**: the Claude App token can't push workflow files, so the agent
    edits without committing and `.github/scripts/post-suggestions.py` posts its edits as one-click
    suggested changes on the PR. Edits outside the PR's diff go in one comment to apply by hand.
    Commit them with "Commit suggestion" (or batch them into one commit).
-6. CI failed with an infrastructure-looking log on the first attempt → re-run the failed jobs once
-   (`looks_flaky` in `lib.sh`).
+6. CI failed on the first attempt with an infrastructure-looking log (`looks_flaky` in `lib.sh`), or
+   only android-test failed and on a UI test timeout or a dead instrumentation run (`looks_ui_flaky`)
+   → re-run the failed jobs once.
 7. Clean (CI green, no open findings, mergeable) and not High: behind main → update the branch with
    `MERGE_TOKEN` (CI runs again); else merge (merge commit, `--match-head-commit`, deletes `claude/*`
-   branches), unless 20 PRs were auto-merged in the last 24 h (`MERGE_CAP`) → hand off.
-8. Clean but High → hand off ("waiting for you").
+   branches), unless 20 PRs were auto-merged in the last 24 h (`MERGE_CAP`) → "waiting: merge cap";
+   the scheduled sweep (`agent-judge-sweep.sh`, every 2 h) decides again later.
+8. Clean but High → merge if the owner approved the current head (no branch update and no merge cap:
+   a human decided; not for workflow changes, which `MERGE_TOKEN` can't merge). Otherwise
+   `ready-to-merge`: the owner is assigned on a bot's PR, and the label goes away on the next decision
+   that isn't "ready to merge".
 9. Not clean → next fix round (`fix-round-N` label, cap 3), or hand off at the cap. Dependabot PRs get
    no rounds: hand off.
 
-A hand-off adds `needs-human` to the PR and its "Fixes #n" issue, assigns the owner and says why. It also removes `in-progress` from that issue. Known gaps: merging an agent PR by hand leaves `in-progress` on the closed issue (`is:open` hides it), and restarting a handed-off PR doesn't add it back.
+A hand-off adds `needs-human` to the PR only, assigns the owner and says why. It also removes `in-progress` from the PR's issue. Any merge, by the loop or by hand, clears the loop's labels (`agent-events.yml`, job `merged`). Known gap: restarting a handed-off PR doesn't add `in-progress` back.
+
+The fix agent hands off only when it pushed nothing. After a push, a `needs_human` from the agent is
+posted as a note and the judge decides on the new head (`pr-fix-finish.sh`). When the agent committed
+on the runner but nothing reached the branch, the hand-off says so.
 
 **Main is not fixed automatically.** Every PR needs `build`, `unit-tests`, `android-test` and `lint`
 green before it merges, so main should stay green. If CI on main fails anyway, nothing reacts by
 itself: the weekly audit reports it, and the owner fixes or reverts.
 
-**Daily Claude budget.** Every Claude run uploads a transcript artifact, so the loop counts those of the
-last 24 h across all workflows (`claude_runs_24h` in `lib.sh`). At `AGENT_DAILY_CLAUDE_RUNS` (repo
+**Daily Claude budget.** The loop counts its own runs of the last 24 h: the unexpired transcript artifacts
+named `claude-transcript-issue-<n>`, `claude-transcript-fix-<n>` and `claude-transcript-claude-<n>`
+(`claude_runs_24h` in `lib.sh`, paginated). CI review, review eval, weekly-review and audit transcripts
+are not counted. At `AGENT_DAILY_CLAUDE_RUNS` (repo
 variable, default 40) the automated starts stop: judge fix rounds and suggest runs hand the PR off,
-drip dispatches put the bundle back in the queue. The
+drip dispatches nothing (the bundles stay queued). The
 owner's own requests (opening an issue, `auto-fix`, "Request changes", manual dispatch, `@claude`) always run.
 
 **Weekly-review bundles and the drip.** `agent-issue.yml` also runs on dispatch
 (`gh workflow run agent-issue.yml -f issue=<n>`). The gate accepts a dispatched issue only if it is a
 `weekly-review` issue filed by `github-actions[bot]`, the owner's, or labeled `auto-fix`; otherwise
 it stops. The weekly review files bundles labeled `weekly-review` and `queued` instead of
-starting the agent on all of them. `agent-issue-drip.yml` (daily, when an agent PR closes, or
+starting the agent on all of them. `agent-issue-drip.yml` (daily best-effort backstop; re-adding `queued` starts it at once; also when an agent PR closes, or
 manual) dispatches the oldest queued bundles into the free slots: 3 minus open `agent` PRs minus
 active (queued or in progress) `agent-issue.yml` runs. It removes `queued` first, then waits (up to
 60 s, then a warning) until its dispatched runs show in the run list, so the next drip counts them.
 If the agent loop is full when a dispatched bundle's run starts, the gate puts `queued` back (no
 comment); the cap backstop only applies once the PRs exist, which is why the drip counts runs. Other
-dispatch stops (issue closed, `needs-human`, a PR already open, `@claude`, not eligible) don't re-add
-`queued`. Dispatch needs `AGENT_LOOP_MODE` `comment`/`fix`/`merge`; rejection runs in every mode. If
+dispatch stops (issue closed, `needs-human`, `needs-info`, a PR already open, not eligible) don't re-add
+`queued`. A bundle whose agent run fails (not a decline or a question) goes back in the queue once,
+marked in its comment; a second failure hands it off. Dispatch needs `AGENT_LOOP_MODE` `comment`/`fix`/`merge`; rejection runs in every mode. If
 the loop was turned off while a bundle was dispatched, re-add `queued` after turning it back on.
 When a bundle's agent PR is closed without merging, the drip closes the issue as not planned; a PR
 closed by `GITHUB_TOKEN` fires no event, so that case isn't auto-rejected. Re-queue a bundle: reopen
@@ -300,7 +344,9 @@ a rejected one first, then add `queued`.
 | `weekly-review-summary` | The weekly review's summary issue |
 | `queued` | Weekly-review bundle waiting for a free agent slot; the drip removes it on dispatch |
 | `fix-round-1` … `fix-round-3` | Fix rounds done on the PR |
-| `needs-human` | The loop stopped; the owner must act |
+| `needs-human` | The loop is stuck; the owner must act. PRs and declined issues only, never a PR's linked issue |
+| `ready-to-merge` | Clean but High risk: the owner approves (bot PRs: the judge then merges) or merges |
+| `needs-info` | The issue agent asked a question; the owner's next comment starts it again |
 | `in-progress` | Issue the agent loop is working on: added when the issue agent starts, removed on merge, hand-off or an agent PR closed unmerged. List them with `is:open label:in-progress` |
 | `hold` | Owner's stop switch for one PR |
 
@@ -315,9 +361,15 @@ a rejected one first, then add `queued`.
   review result; remove `fix-round-*` labels to give more rounds).
 - Ask for suggestions on a workflow PR again (for example after your own push):
   `gh workflow run agent-pr-fix.yml -f pr=<n> -f reason=suggest`.
+- Merge a `ready-to-merge` bot PR: **Approve** it (`agent-events.yml`, job `approve`, runs the judge,
+  which merges a clean PR approved on its current head). An Approve whose text mentions `@claude` goes
+  only to `claude.yml`, so the PR merges on a later Approve or the 2-hourly sweep.
+- Answer a `needs-info` issue: comment on it; the issue agent starts again with your comment.
 - Retry a declined issue: remove `needs-human` and `auto-fix`, then add `auto-fix` again.
 
-**Weekly audit** (`agent-audit.yml`). `.github/scripts/agent-audit-collect.sh` gathers the week:
+**Weekly audit** (`agent-audit.yml`), in three jobs: `collect` (read-only, no model), `analyze` (Claude with
+`contents: read` only: no write token, no `GH_TOKEN`, no `MERGE_TOKEN`, no `id-token`) and `publish`
+(`issues: write`, no model). `.github/scripts/agent-audit-collect.sh` pages every list to the end and gathers the week:
 runs of the agent workflows and CI (with Claude cost), in-scope PRs with the judge's
 decision and the review's risk, the diff and threads of every PR the loop merged by itself, open
 hand-offs, stuck PRs, CI on main, reverts and `MERGE_TOKEN` expiry. The metrics come from this
@@ -327,16 +379,19 @@ script, not from the model. Claude then re-reviews each loop-merged PR and looks
 
 - one summary issue, "Agent loop audit: <from> – <to>" (metrics table and analysis); the previous
   summary is closed. The table starts with the **outcome** rows, the ones that say whether the loop is
-  worth it: bot PRs merged (by the loop alone vs. by the owner), and Claude cost per loop merge;
+  worth it: bot PRs merged (one population: by the loop alone, owner-approved High-risk PRs, merged by
+  the owner; the parts add up to the total), and Claude cost per loop merge. Merged PRs the analysis
+  didn't list in `reviewed_prs` are flagged in the summary;
 - one `[audit] …` issue per finding (high/medium/low), assigned to the owner. A finding that matches
-  an open audit issue (same id) gets a "seen again" comment instead of a duplicate.
+  an open audit issue (same id) gets a "seen again" comment instead of a duplicate; one the owner
+  closed as not planned (same id or title) isn't filed again.
 
 The issues are created with `GITHUB_TOKEN`, so they never start the issue agent; add `auto-fix` to
 one to hand it to the loop. A week with no loop activity posts nothing. The collected data is kept as
-the `agent-audit-data-<attempt>` artifact for 30 days. Run it now: `gh workflow run agent-audit.yml`
+the `agent-audit-data` artifact for 30 days. Run it now: `gh workflow run agent-audit.yml`
 (add `-f days=14` for a longer window).
 
-**Weekly review** (`weekly-review.yml`, Saturdays 04:00 UTC). Runs only while `AGENT_LOOP_MODE` is
+**Weekly review** (`weekly-review.yml`, Saturdays 04:23 UTC). Runs only while `AGENT_LOOP_MODE` is
 `comment`/`fix`/`merge`. `prepare` (`weekly-review-collect.sh`, no model) collects the known
 weekly-review issues and writes `suggestions.json`: the `consider` lines (non-blocking suggestions) from the automatic "Claude
 review" comments of PRs merged strictly after the last weekly review's commit (the last 7 days when
@@ -366,7 +421,7 @@ failed angle doesn't stop the run.
 
 Dedupe: issue bodies carry hidden bundle and finding ids. The triage reuses the ids of known issues,
 and the publisher drops anything whose id or finding ids match an open issue or one rejected (closed as
-not planned, or closed while labeled `needs-human`) in the last 90 days, and duplicates within one
+not planned, or a held-back item closed while still labeled `needs-human`) in the last 90 days, and duplicates within one
 triage. Re-running publish is safe (it re-checks existing issues). Owner controls:
 
 - Reject a bundle or held-back item: close it as not planned (closing its agent PR unmerged does the same).
@@ -383,7 +438,7 @@ transcripts `claude-transcript-weekly-review-<angle>-<attempt>` (also
 
 **Safety.** The repo is public, so only text by the owner, `claude[bot]` and `github-actions[bot]`
 reaches an agent or the review; Dependabot release notes are marked untrusted. The judge runs from
-main (`workflow_run`), never runs PR code, and is the only place `MERGE_TOKEN` is used. The owner's PAT
+main (`workflow_run`), never runs PR code, and is the only place `MERGE_TOKEN` is used to act (the audit's `collect` job only reads its expiry). The owner's PAT
 bypasses the ruleset, so the judge checks `build`, `unit-tests`, `android-test` and `lint` itself.
 
 ## Review eval

@@ -1,6 +1,7 @@
 package pl.deniotokiari.githubcontributioncalendar.data.model
 
 import android.graphics.Color
+import java.time.LocalDateTime
 
 @JvmInline
 value class DataError(
@@ -33,13 +34,34 @@ value class Contributions(
     fun toLocalModel(): String = colors.joinToString(separator = ",")
 
     companion object {
-        /** Returns null when there is no stored model. */
-        fun fromLocalModel(model: String?): Contributions? =
-            model?.let {
-                Contributions(if (it.isEmpty()) emptyList() else it.split(","))
-            }
+        private val HEX_COLOR = Regex("#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})")
+
+        /** Returns null when there is no stored model or an entry is not a hex color. */
+        fun fromLocalModel(model: String?): Contributions? {
+            if (model == null) return null
+            if (model.isEmpty()) return Contributions(emptyList())
+
+            val colors = model.split(",")
+
+            return if (colors.all(HEX_COLOR::matches)) Contributions(colors) else null
+        }
     }
 }
+
+data class DateRange(
+    val from: LocalDateTime,
+    val to: LocalDateTime,
+)
+
+data class UserContributions(
+    val userName: UserName,
+    val contributions: Contributions,
+)
+
+data class WidgetUser(
+    val widgetId: WidgetId,
+    val userName: UserName,
+)
 
 @JvmInline
 value class Padding(

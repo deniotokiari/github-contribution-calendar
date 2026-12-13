@@ -52,10 +52,17 @@
           "recommendation"
         ]
       }
+    },
+    "reviewed_prs": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
     }
   },
   "required": [
     "summary_markdown",
+    "reviewed_prs",
     "findings"
   ]
 }

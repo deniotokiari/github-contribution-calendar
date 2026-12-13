@@ -6,11 +6,16 @@ name: Agent issue
 # weekly review's bundle issues: the gate checks who may be run that way.
 # The PR then goes through CI → review → agent-judge.yml. Overview: .github/README.md ("Agent loop").
 #
+# Questions: when the agent needs an answer it labels the issue `needs-info`; the owner's next
+# comment on that issue runs it again, with the comment in its input.
 # Re-run after a decline: remove `needs-human` and `auto-fix`, then add `auto-fix` again.
 
 on:
   issues:
     types: [ opened, labeled ]
+  # The owner's answer to a `needs-info` issue; the gates are in the prepare job.
+  issue_comment: # zizmor: ignore[dangerous-triggers]
+    types: [ created ]
   workflow_dispatch:
     inputs:
       issue:
@@ -18,31 +23,47 @@ on:
         required: true
         type: string
 
+# One run per issue from the gate to the hand-off, across the jobs below. An issue opened with
+# `auto-fix` already set fires both events: the second run queues behind the first and stops at the
+# gate (open PR or needs-human). Runs the `if` of `prepare` skips get a group of their own: in a shared
+# group they would cancel a queued run. Keep this expression in step with that `if`.
+concurrency:
+  group: ${{ (
+      contains(fromJSON('["comment","fix","merge"]'), vars.AGENT_LOOP_MODE) &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.action == 'opened' && github.event.issue.user.login == github.repository_owner) ||
+       (github.event.action == 'labeled' && github.event.label.name == 'auto-fix' && github.event.sender.login == github.repository_owner) ||
+       (github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
+        github.event.comment.user.login == github.repository_owner &&
+        contains(github.event.issue.labels.*.name, 'needs-info') &&
+        !contains(github.event.comment.body, '@claude')))
+    ) && format('agent-issue-{0}', inputs.issue || github.event.issue.number) || format('agent-issue-skip-{0}', github.run_id) }}
+  cancel-in-progress: false
+
 permissions: {}
 
 jobs:
-  issue:
+  # Gate and input, in a job of their own: the labels and comments they need are `issues: write`,
+  # which the job where Claude runs must not hold. No code is checked out here.
+  prepare:
     if: |
       contains(fromJSON('["comment","fix","merge"]'), vars.AGENT_LOOP_MODE) &&
       (github.event_name == 'workflow_dispatch' ||
        (github.event.action == 'opened' && github.event.issue.user.login == github.repository_owner) ||
-       (github.event.action == 'labeled' && github.event.label.name == 'auto-fix' && github.event.sender.login == github.repository_owner))
-    # An issue opened with `auto-fix` already set fires both events. The second run queues behind the
-    # first and stops at the check below (open PR or needs-human), not here. Job level, so runs for
-    # other labels (skipped by `if`) don't join the group and cancel a pending run.
-    concurrency:
-      group: agent-issue-${{ inputs.issue || github.event.issue.number }}
-      cancel-in-progress: false
+       (github.event.action == 'labeled' && github.event.label.name == 'auto-fix' && github.event.sender.login == github.repository_owner) ||
+       (github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
+        github.event.comment.user.login == github.repository_owner &&
+        contains(github.event.issue.labels.*.name, 'needs-info') &&
+        !contains(github.event.comment.body, '@claude')))
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 10
     permissions:
-      contents: write
-      pull-requests: write
-      issues: write
-      actions: read    # count the day's Claude runs (budget)
-      id-token: write
-    # GH_TOKEN is set only on the steps that call gh, not here: the Claude step runs ./gradlew and git,
-    # which can run any command, and claude-code-action brings its own token for pushing.
+      issues: write          # labels, comments
+      pull-requests: read    # the open agent PRs
+      actions: read          # count the day's Claude runs (budget)
+    outputs:
+      go: ${{ steps.gate.outputs.go }}
+      author: ${{ steps.gate.outputs.author }}
     env:
       REPO: ${{ github.repository }}
       OWNER: ${{ github.repository_owner }}
@@ -51,13 +72,11 @@ jobs:
       MAX_OPEN_AGENT_PRS: 3
       AGENT_DAILY_CLAUDE_RUNS: ${{ vars.AGENT_DAILY_CLAUDE_RUNS }}
     steps:
-      # Main's helper scripts (lib.sh, for the gate), output schema and skills, never a branch's: a
-      # run can't change its own contract or instructions. Remote at main (see the action).
-      - name: Load main's scripts, schema and skills
-        id: prep
+      # Main's helper scripts (lib.sh, for the gate) and skills, never a branch's: a run can't change
+      # its own instructions. Remote at main (see the action).
+      - name: Load main's scripts and skills
         uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main
         with:
-          schema: issue
           scripts: "true"
           skills: "true"
 
@@ -72,9 +91,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          stop() { echo "Skipping: $*"; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; }
           dispatch=false
           [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && dispatch=true
+          # The drip adds in-progress when it dispatches (so the next drip sees the bundle as busy);
+          # a dispatched run that stops here never starts the agent, so it takes the label off again.
+          # stop_keep leaves it: with an open PR for the issue the label belongs to that PR.
+          stop_keep() { echo "Skipping: $*"; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          stop() {
+            if [ "$dispatch" = true ]; then
+              gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/in-progress" >/dev/null 2>&1 || true
+            fi
+            stop_keep "$@"
+          }
           # The dispatch input is free text: digits only, before it reaches any API call.
           if [ "$dispatch" = true ] && ! [[ $ISSUE =~ ^[0-9]+$ ]]; then
             echo "::error::dispatch: issue input is not a number"
@@ -92,6 +120,12 @@ jobs:
               || stop "dispatch: issue not eligible"
           fi
           jq -e '.labels | any(.name == "needs-human")' <<<"$issue" >/dev/null && stop "labeled needs-human"
+          # `needs-info`: waiting for the owner's answer. The drip doesn't start it; the owner's comment
+          # or `auto-fix` does, and the answer is in issue.md below.
+          if jq -e '.labels | any(.name == "needs-info")' <<<"$issue" >/dev/null; then
+            [ "$dispatch" = true ] && stop "dispatch: waiting for the owner's answer (needs-info)"
+            gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/needs-info" >/dev/null 2>&1 || true
+          fi
           # Daily Claude budget, for automated starts only (the drip): the owner's own issue or
           # `auto-fix` label always runs. A weekly-review bundle goes back in the queue.
           if [ "$dispatch" = true ]; then
@@ -106,10 +140,9 @@ jobs:
               stop "daily Claude budget used"
             fi
           fi
-          jq -e '((.title // "") + (.body // "")) | contains("@claude")' <<<"$issue" >/dev/null && stop "@claude: claude.yml handles it"
           open_prs=$(gh pr list -R "$REPO" --state open --limit 100 --json number,headRefName,labels)
           jq -e --arg n "$ISSUE" 'any(.[]; .headRefName | test("^claude/issue-\($n)(-|$)"))' <<<"$open_prs" >/dev/null \
-            && stop "a PR for this issue is already open"
+            && stop_keep "a PR for this issue is already open"
           agent_prs=$(jq '[.[] | select(.labels | any(.name == "agent"))] | length' <<<"$open_prs")
           if [ "$agent_prs" -ge "$MAX_OPEN_AGENT_PRS" ]; then
             if [ "$dispatch" = true ]; then
@@ -136,8 +169,81 @@ jobs:
           echo "author=$(jq -r .user.login <<<"$issue")" >> "$GITHUB_OUTPUT"
           echo "go=true" >> "$GITHUB_OUTPUT"
 
-      - name: Checkout code
+      - name: Upload the input
         if: steps.gate.outputs.go == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: issue-input
+          path: ${{ runner.temp }}/issue
+          retention-days: 1
+
+      # The gate never opened (a failed gh call, agent-prep or the skill check) in a dispatched run:
+      # `finish` won't run, and the drip already put in-progress on the bundle, which would block it
+      # (and its files) for good. Take the label off; a bundle goes back in the queue once, anything
+      # else is handed off. Every call tolerates failure: this step must not fail itself.
+      - name: Release the dispatched issue after a failed setup
+        if: failure() && github.event_name == 'workflow_dispatch' && steps.gate.outputs.go != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ $ISSUE =~ ^[0-9]+$ ]] || { echo "::warning::issue input is not a number; nothing to release"; exit 0; }
+          retry_marker='<!-- agent-issue-requeued -->'
+          gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/in-progress" >/dev/null 2>&1 || true
+          bundle=$(gh api "repos/$REPO/issues/$ISSUE" --jq 'any(.labels[]; .name == "weekly-review")' 2>/dev/null) || bundle=false
+          requeued=$(gh api --paginate "repos/$REPO/issues/$ISSUE/comments" \
+            --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"$retry_marker\")))] | length" \
+            2>/dev/null | jq -s add 2>/dev/null) || requeued=0
+          if [ "$bundle" = true ] && [ "${requeued:-0}" -eq 0 ]; then
+            gh issue comment "$ISSUE" -R "$REPO" --body "$(printf '%s\n**Setup failed** before the agent started; back in the queue for one more try.\n\n[Run](%s)' "$retry_marker" "$RUN_LINK")" || true
+            gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=queued' >/dev/null || echo "::warning::could not re-queue #$ISSUE"
+            echo "Re-queued once."
+          else
+            gh issue comment "$ISSUE" -R "$REPO" --body "$(printf '**Setup failed** before the agent started; handing off.\n\n[Run](%s)' "$RUN_LINK")" || true
+            gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=needs-human' >/dev/null || echo "::warning::could not label #$ISSUE"
+            echo "Handed off."
+          fi
+          exit 0
+
+  # Where Claude runs: it executes ./gradlew and git on the repo's code, so this job holds no
+  # `issues: write` and no step after Claude writes anything to GitHub. The answer goes to the finish
+  # job as the `issue-result` artifact and the outcome as an output.
+  issue:
+    needs: prepare
+    if: needs.prepare.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+    outputs:
+      outcome: ${{ steps.result.outputs.outcome }}
+    # GH_TOKEN is set on no step here: the Claude step runs ./gradlew and git, which can run any
+    # command, and claude-code-action brings its own token for pushing.
+    env:
+      ISSUE: ${{ inputs.issue || github.event.issue.number }}
+    steps:
+      - name: Load main's schema and skills
+        id: prep
+        uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main
+        with:
+          schema: issue
+          scripts: "true"
+          skills: "true"
+
+      - name: Check the issue-fix skill
+        run: test -s "$MAIN_SKILLS/issue-fix/SKILL.md" || { echo "::error::main has no .claude/skills/issue-fix/SKILL.md"; exit 1; }
+
+      - name: Download the input
+        uses: actions/download-artifact@v8
+        with:
+          name: issue-input
+          path: ${{ runner.temp }}/issue
+
+      - name: Point the prompt at the input
+        run: echo "ISSUE_DIR=$RUNNER_TEMP/issue" >> "$GITHUB_ENV"
+
+      - name: Checkout code
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -150,15 +256,13 @@ jobs:
       # instrumented tests but doesn't run them (an emulator run outlasts the job's budget); the PR's
       # android-test check runs them, and agent-pr-fix.yml handles a failure.
       - name: Set up Android build environment
-        if: steps.gate.outputs.go == 'true'
         uses: ./.github/actions/setup-android-env
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
 
       - name: Fix with Claude
         id: claude
-        if: steps.gate.outputs.go == 'true'
-        uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # The drip (agent-issue-drip.yml) dispatches this workflow with GITHUB_TOKEN, so the actor is
@@ -167,14 +271,16 @@ jobs:
           allowed_bots: "github-actions[bot]"
           prompt: |
             REPO: ${{ github.repository }}
-            ISSUE: #${{ env.ISSUE }} (opened by ${{ steps.gate.outputs.author }})
+            ISSUE: #${{ env.ISSUE }} (opened by ${{ needs.prepare.outputs.author }})
             The issue: ${{ env.ISSUE_DIR }}/issue.md (title, body and the owner's comments)
 
             Read ${{ env.MAIN_SKILLS }}/issue-fix/SKILL.md (main's issue-fix skill) and follow it.
           claude_args: |
-            --max-turns 80
+            --max-turns 120
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git:*),Bash(./gradlew:*),Bash(gh pr create:*)"
             --json-schema '${{ steps.prep.outputs.schema }}'
+            --add-dir ${{ runner.temp }}/issue
+            --permission-mode dontAsk
 
       # The full Claude transcript, for auditing what the agent did.
       # Remote at main, not ./: the PR or the agent can't change the action or the redact.sh it runs.
@@ -187,14 +293,65 @@ jobs:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
           redact-values: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
-      # Every run ends in a PR or a hand-off, never in silence.
-      - name: Hand off if no PR
-        if: always() && steps.gate.outputs.go == 'true'
+      # The answer, recovered from the transcript when the action dropped it, handed over as data (no
+      # token in this step).
+      - name: Capture the result
+        id: result
+        if: always()
         env:
-          GH_TOKEN: ${{ github.token }}
           STRUCTURED: ${{ steps.claude.outputs.structured_output }}
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
           CLAUDE_OUTCOME: ${{ steps.claude.outcome }}
         run: |
+          dir="$RUNNER_TEMP/issue-result"
+          mkdir -p "$dir"
+          if [ -z "${STRUCTURED:-}" ] && [ -n "${EXECUTION_FILE:-}" ] && [ -x "$MAIN_SCRIPTS/structured-from-transcript.sh" ]; then
+            STRUCTURED=$("$MAIN_SCRIPTS/structured-from-transcript.sh" "$EXECUTION_FILE")
+          fi
+          printf '%s' "${STRUCTURED:-}" > "$dir/structured.json"
+          echo "outcome=$CLAUDE_OUTCOME" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: issue-result
+          path: ${{ runner.temp }}/issue-result
+          retention-days: 1
+          if-no-files-found: warn
+
+  # Every run ends in a PR, a question (`needs-info`), a re-queue or a hand-off, never in silence. On a
+  # fresh runner, after Claude's job is over: nothing the agent ran can have changed it. No checkout.
+  finish:
+    needs: [prepare, issue]
+    # Also when the Claude job was skipped because `prepare` failed after the gate opened: the run
+    # must still end in a hand-off, not in silence.
+    if: always() && needs.prepare.outputs.go == 'true' && (needs.issue.result != 'skipped' || needs.prepare.result == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write          # labels, comments
+      pull-requests: read    # the issue's open PR
+    env:
+      REPO: ${{ github.repository }}
+      ISSUE: ${{ inputs.issue || github.event.issue.number }}
+      RUN_LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      CLAUDE_OUTCOME: ${{ needs.issue.outputs.outcome }}
+    steps:
+      # Missing when the Claude job died before it could upload: the hand-off below then applies.
+      - name: Download the result
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: issue-result
+          path: ${{ runner.temp }}/issue-result
+
+      - name: Hand off if no PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          STRUCTURED=""
+          [ ! -f "$RUNNER_TEMP/issue-result/structured.json" ] || STRUCTURED=$(cat "$RUNNER_TEMP/issue-result/structured.json")
           hand_off() {
             gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/in-progress" >/dev/null 2>&1 || true
             gh issue comment "$ISSUE" -R "$REPO" --body "$(printf '%s\n\n[Run](%s)' "$1" "$RUN_LINK")"
@@ -207,8 +364,27 @@ jobs:
             --jq "[.[] | select(.headRefName | test(\"^claude/issue-$ISSUE(-|\$)\"))][0].number // empty")
           if [ -n "$pr" ]; then
             echo "PR #$pr is open."
+          elif [ "$action" = needs_info ]; then
+            gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/in-progress" >/dev/null 2>&1 || true
+            gh issue comment "$ISSUE" -R "$REPO" --body "$(printf '**Agent needs an answer.** %s\n\n<sub>Reply here: your comment starts the agent again. To drop the issue, close it.</sub> [Run](%s)' "$comment" "$RUN_LINK")"
+            gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=needs-info' >/dev/null
+            echo "Asked the owner (needs-info)."
           elif [ "$action" = decline ]; then
             hand_off "**Agent declined this issue.** $comment"
           else
-            hand_off "**Agent stopped without opening a PR** (outcome: $CLAUDE_OUTCOME). $comment"
+            # A failed run (not a decision) on a weekly-review bundle goes back in the drip's queue
+            # once; the marker in the comment makes the second failure a hand-off.
+            retry_marker='<!-- agent-issue-requeued -->'
+            bundle=$(gh api "repos/$REPO/issues/$ISSUE" --jq 'any(.labels[]; .name == "weekly-review")') || bundle=false
+            requeued=$(gh api --paginate "repos/$REPO/issues/$ISSUE/comments" \
+              --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"$retry_marker\")))] | length" \
+              | jq -s add) || requeued=0
+            if [ "$bundle" = true ] && [ "${requeued:-0}" -eq 0 ]; then
+              gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/in-progress" >/dev/null 2>&1 || true
+              gh issue comment "$ISSUE" -R "$REPO" --body "$(printf '%s\n**Agent run failed** (outcome: %s); back in the queue for one more try. %s\n\n[Run](%s)' "$retry_marker" "$CLAUDE_OUTCOME" "$comment" "$RUN_LINK")"
+              gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=queued' >/dev/null
+              echo "Re-queued once."
+            else
+              hand_off "**Agent stopped without opening a PR** (outcome: $CLAUDE_OUTCOME). $comment"
+            fi
           fi

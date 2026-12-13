@@ -49,6 +49,31 @@ echo '[]' > "$D/e.json"
 check "drip empty list" "" "$(wr_drip_pick 3 "$D/e.json")"
 check "drip free 0" "" "$(wr_drip_pick 0 "$D/a.json")"
 
+# overlap: a candidate is skipped when a file equals one in an open in-progress issue's files marker
+# issuef <number> <created_at> <body> <label>...
+issuef() {
+  local n=$1 at=$2 b=$3; shift 3
+  printf '%s\n' "$@" | jq -R . | jq -sc --argjson n "$n" --arg at "$at" --arg b "$b" \
+    '{number: $n, created_at: $at, body: $b, labels: map({name: .})}'
+}
+jq -s . <(issuef 20 2026-12-01T00:00:00Z $'<!-- files: app/A.kt,app/B.kt -->' weekly-review in-progress) \
+        <(issuef 21 2026-12-02T00:00:00Z $'<!-- files: app/B.kt,app/C.kt -->' weekly-review queued) \
+        <(issuef 22 2026-12-03T00:00:00Z $'<!-- files: app/D.kt -->' weekly-review queued) \
+        <(issuef 23 2026-12-04T00:00:00Z 'no marker here' weekly-review queued) > "$D/o1.json"
+check "drip skips a bundle overlapping an in-progress one" "22 23" "$(wr_drip_pick 5 "$D/o1.json" | tr '\n' ' ' | sed 's/ $//')"
+jq -s . <(issuef 20 2026-12-01T00:00:00Z 'no marker' weekly-review in-progress) \
+        <(issuef 21 2026-12-02T00:00:00Z $'<!-- files: app/B.kt -->' weekly-review queued) > "$D/o2.json"
+check "drip: an in-progress issue without a marker never blocks" "21" "$(wr_drip_pick 5 "$D/o2.json")"
+jq -s . <(issuef 21 2026-12-02T00:00:00Z $'<!-- files: app/B.kt -->' weekly-review queued) \
+        <(issuef 22 2026-12-03T00:00:00Z $'<!-- files: app/B.kt,app/E.kt -->' weekly-review queued) \
+        <(issuef 23 2026-12-04T00:00:00Z $'<!-- files: app/E.kt -->' weekly-review queued) > "$D/o3.json"
+check "drip: overlapping candidates in one batch: the older wins, a disjoint one still goes" "21 23" "$(wr_drip_pick 5 "$D/o3.json" | tr '\n' ' ' | sed 's/ $//')"
+
+# the drip marks a dispatched bundle in-progress in the same edit that removes queued, so the next drip
+# (which sees only the labels the first one left) skips an overlapping bundle
+check "drip edit: queued off and in-progress on at dispatch" 1 "$(grep -c 'issue edit "$n" -R "$REPO" --remove-label queued --add-label in-progress' "$TESTS/../agent-issue-drip.sh")"
+check "drip edit: a failed dispatch puts queued back and in-progress off" 1 "$(grep -c -- '--add-label queued --remove-label in-progress' "$TESTS/../agent-issue-drip.sh")"
+
 check "rejected: unmerged" 12 "$(wr_rejected_issue claude/issue-12 false)"
 check "rejected: suffix branch" 12 "$(wr_rejected_issue claude/issue-12-retry false)"
 check "rejected: merged" "" "$(wr_rejected_issue claude/issue-12 true)"
@@ -64,6 +89,17 @@ drip() {   # <merged>
 }
 check "drip: unmerged PR clears in-progress" 1 "$(drip false | grep -c 'issues/12/labels/in-progress' || true)"
 check "drip: merged PR leaves in-progress" 0 "$(drip true | grep -c 'labels/in-progress' || true)"
+
+# over budget: the drip dispatches nothing (40 loop transcripts in the last 24 h)
+f=$(mktemp -d)
+jq -nc --arg c "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{artifacts: [range(40) | {id: ., name: "claude-transcript-issue-\(.)", created_at: $c, expired: false}]}' >"$f/repo-artifacts.json"
+out=$(PATH="$TESTS:$PATH" FIXTURES="$f" PRINT_ONLY=true REPO=o/r MODE=fix bash "$TESTS/../agent-issue-drip.sh" 2>&1 || true)
+check "drip: over budget dispatches nothing" 1 "$(grep -c 'budget reached: dispatching nothing' <<<"$out" || true)"
+check "drip: over budget does not dispatch" 0 "$(grep -c 'dispatched #' <<<"$out" || true)"
+echo '{"artifacts":[]}' >"$f/repo-artifacts.json"
+out=$(PATH="$TESTS:$PATH" FIXTURES="$f" PRINT_ONLY=true REPO=o/r MODE=fix bash "$TESTS/../agent-issue-drip.sh" 2>&1 || true)
+check "drip: under budget carries on" 0 "$(grep -c 'budget reached' <<<"$out" || true)"
+rm -rf "$f"
 
 # --- wr_known / wr_filter_triage ---
 NOW=2026-12-06T04:00:00Z
@@ -89,6 +125,8 @@ jq -s . <(kissue 13 closed completed 2026-12-01T00:00:00Z "$BOT" "" $'<!-- weekl
         <(kissue 15 closed completed 2026-12-01T00:00:00Z "$BOT" "needs-human" $'<!-- weekly-review-id: z -->\n<!-- weekly-review-kind: held -->') > "$D/k5.json"
 check "rejected: not_planned or needs-human when closed" "false true true" "$(wr_known "$D/k5.json" | jq -r '[.[].rejected] | map(tostring) | join(" ")')"
 check "needs_human flag and held kind" "true held" "$(wr_known "$D/k5.json" | jq -r '.[2] | "\(.needs_human) \(.kind)"')"
+jq -s . <(kissue 16 closed completed 2026-12-01T00:00:00Z "$BOT" "weekly-review,needs-human" $'<!-- weekly-review-id: w -->\n<!-- weekly-review-kind: bundle -->') > "$D/k5b.json"
+check "bundle closed as completed with needs-human: not rejected" false "$(wr_known "$D/k5b.json" | jq -r '.[0].rejected')"
 
 # known item <id> <open> <rejected> <closed_at> [finding_id...]
 kitem() {
@@ -187,6 +225,7 @@ check "bundle body has id marker" 1 "$(grep -cxF '<!-- weekly-review-id: x -->' 
 check "bundle body has kind marker" 1 "$(grep -cxF '<!-- weekly-review-kind: bundle -->' <<<"$bb")"
 check "bundle body has one finding marker per finding" 2 "$(grep -c '^<!-- weekly-review-finding: ' <<<"$bb")"
 check "bundle body lists files as path:line" 1 "$(grep -cF '`a.kt:3`, `b.kt:9`' <<<"$bb")"
+check "bundle body has files marker, paths without lines" 1 "$(grep -cxF '<!-- files: a.kt,b.kt,c.kt -->' <<<"$bb")"
 check "bundle body has footer" 1 "$(grep -cF 'Filed by the weekly project review; the agent loop picks it up when a slot is free. Close as not planned to reject.' <<<"$bb")"
 held=$(jq -nc '{id: "h1", title: "H", reason: "R", files: ["x.kt"], what_the_owner_must_decide: "D", finding_ids: ["hf1", "hf2"]}')
 hb=$(wr_held_body "$held" "")
@@ -243,6 +282,41 @@ echo '{"missing_angles": ["performance", "tests"]}' > "$D/miss.json"
 out=$(pub "$D/miss.json")
 check "invalid triage: lists missing angles" 1 "$(grep 'would run: gh issue create' <<<"$out" | grep -c 'Angles that produced nothing.*- performance.*- tests')"
 check "nothing to file: posts nothing" 0 "$(pub "$D/none.json" | grep -c 'would run')"
+echo '{"summary_markdown": "S", "bundles": [], "held_back": [], "missing_angles": ["perf"]}' > "$D/nonemiss.json"
+check "empty triage with missing angles: still posts the summary" 1 "$(pub "$D/nonemiss.json" | grep 'would run: gh issue create' | grep -c 'Angles that produced nothing.*- perf')"
+
+# all-known run still posts a summary, with counts
+jq -s . <(ghissue 41 OPEN "" app/github-actions true 2026-12-06T05:00:00Z $'<!-- weekly-review-id: x -->') \
+        <(ghissue 42 OPEN "" app/github-actions true 2026-12-06T05:00:00Z $'<!-- weekly-review-id: y -->') \
+        <(ghissue 43 OPEN "" app/github-actions true 2026-12-06T05:00:00Z $'<!-- weekly-review-id: h1 -->') > "$D/fx/issue-list.json"
+out=$(pub "$D/ok.json")
+rm "$D/fx/issue-list.json"
+check "all-known run still posts a summary" 1 "$(grep 'would run: gh issue create' <<<"$out" | grep -c -- '--label weekly-review-summary')"
+check "all-known run: no bundle or held created" 1 "$(grep -c 'would run: gh issue create' <<<"$out")"
+check "all-known run: summary says 3 known" 1 "$(grep 'would run: gh issue create' <<<"$out" | grep -c 'Already known: 3')"
+out=$(pub "$D/ok.json")
+check "summary counts equal filed bundles" 1 "$(grep -- '--label weekly-review-summary' <<<"$out" | grep -c 'Filed: 2 bundles, 1 held back. Already known: 0. For the owner: 0.')"
+check "bundle issue carries the files marker" 2 "$(grep -- '--label queued' <<<"$out" | grep -c '<!-- files: a.kt,b.kt,c.kt -->')"
+# .github suggestions go to the owner section, not into a bundle
+jq -nc --argjson b "$bundle" '{summary_markdown: "S", held_back: [], bundles: [
+  ($b | .id = "gh" | .title = "Pin action" | .finding_ids = ["g1"] | .findings = [{files: [".github/workflows/ci.yml:3", "CLAUDE.md"], problem: "PINPROB", suggested_fix: "PINFIX"}]),
+  ($b | .id = "mixed" | .title = "Mixed" | .finding_ids = ["g2"] | .findings = [{files: [".github/a.yml", "app/X.kt:1"], problem: "P", suggested_fix: "S"}])]}' > "$D/own.json"
+echo '[{"pr": 9, "merged_at": "2026-12-08T10:00:00Z", "path": ".claude/skills/x.md", "line": 4, "text": "tighten the wording"}]' > "$D/pub/owner-suggestions.json"
+out=$(pub "$D/own.json")
+rm "$D/pub/owner-suggestions.json"
+check ".github suggestion goes to the owner section" 1 "$(grep -- '--label weekly-review-summary' <<<"$out" | grep -c 'For the owner.*PINPROB.*PINFIX')"
+check "owner section keeps a collected suggestion verbatim" 1 "$(grep -- '--label weekly-review-summary' <<<"$out" | grep -c 'tighten the wording')"
+check ".github-only bundle is not filed, the mixed one is" 1 "$(grep -- '--label queued' <<<"$out" | grep -c -- 'weekly-review-id: mixed')"
+check "owner count in the summary" 1 "$(grep -- '--label weekly-review-summary' <<<"$out" | grep -c 'For the owner: 2.')"
+echo '[{"pr": 9, "merged_at": "2026-12-08T10:00:00Z", "path": "CLAUDE.md", "line": null, "text": "hide <!-- the rest of the summary @claude"}]' > "$D/pub/owner-suggestions.json"
+out=$(pub "$D/ok.json")
+rm "$D/pub/owner-suggestions.json"
+check "owner suggestion: no raw comment opener, no raw mention" 0 "$(grep -- '--label weekly-review-summary' <<<"$out" | grep -c 'hide <!--\|@claude')"
+check "owner suggestion: the rest of the text is kept" 1 "$(grep -- '--label weekly-review-summary' <<<"$out" | grep -c 'hide &lt;!-- the rest of the summary')"
+# collect splits owner-path suggestions out
+echo '[{"pr":1,"path":".github/x.yml","line":1,"text":"a"},{"pr":2,"path":"app/A.kt","line":null,"text":"b"},{"pr":3,"path":"CLAUDE.md","line":null,"text":"c"},{"pr":4,"path":"design/v17/a.md","line":2,"text":"d"},{"pr":5,"path":"app/.github-x.kt","line":2,"text":"e"}]' > "$D/sp.json"
+check "split: owner paths" "1 3 4" "$(wr_split_owner_suggestions "$D/sp.json" | jq -r '[.owner[].pr] | join(" ")')"
+check "split: the rest" "2 5" "$(wr_split_owner_suggestions "$D/sp.json" | jq -r '[.rest[].pr] | join(" ")')"
 
 # --- sanitize / cap / failure tolerance ---
 jq -nc '{summary_markdown: "S", held_back: [{id: "!!!", title: "gone", reason: "r", files: [], what_the_owner_must_decide: "d"}, "junk"],

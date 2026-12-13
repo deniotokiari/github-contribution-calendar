@@ -11,10 +11,16 @@ name: Agent events
 #   here. A High-risk PR is handed off again: remove `needs-human` to retry the loop, merge to accept.
 # - fix: the owner submitted "Request changes" on an in-scope PR → agent-pr-fix.yml with
 #   reason=owner-review (no round, ignores the cap, clears needs-human).
+# - approve: the owner approved an in-scope PR → agent-judge.yml, which merges a clean PR approved on
+#   its current head even when it is High risk (not workflow changes: MERGE_TOKEN can't merge those).
+# - merged: a PR was merged into the default branch (by the loop or by hand) → cancel its in-flight
+#   agent-pr-fix runs, then drop the loop's labels that no longer apply:
+#   `needs-human` and `ready-to-merge` on the PR, `needs-human` and `in-progress` on the issues it
+#   fixes. Only label calls with numbers from the event; no checkout, no PR code.
 
 on:
   pull_request:
-    types: [ unlabeled ]
+    types: [ unlabeled, closed ]
   pull_request_review:
     types: [ submitted ]
 
@@ -25,6 +31,7 @@ jobs:
     if: |
       github.event_name == 'pull_request' &&
       contains(fromJSON('["comment","fix","merge"]'), vars.AGENT_LOOP_MODE) &&
+      github.event.action == 'unlabeled' &&
       contains(fromJSON('["hold","needs-human"]'), github.event.label.name) &&
       github.event.sender.login == github.repository_owner &&
       github.event.pull_request.head.repo.full_name == github.repository &&
@@ -67,3 +74,84 @@ jobs:
         run: |
           gh workflow run agent-pr-fix.yml -R "$REPO" --ref "$REF" -f pr="$PR" -f reason=owner-review
           echo "Dispatched agent-pr-fix.yml for PR #$PR (owner-review)."
+
+  approve:
+    if: |
+      github.event_name == 'pull_request_review' &&
+      contains(fromJSON('["comment","fix","merge"]'), vars.AGENT_LOOP_MODE) &&
+      github.event.review.state == 'approved' &&
+      github.event.review.user.login == github.repository_owner &&
+      !contains(github.event.review.body, '@claude') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write   # dispatch agent-judge.yml
+    steps:
+      - name: Run the judge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          REF: ${{ github.event.repository.default_branch }}
+        run: |
+          gh workflow run agent-judge.yml -R "$REPO" --ref "$REF" -f pr="$PR"
+          echo "Dispatched agent-judge.yml for PR #$PR (owner approved)."
+
+  merged:
+    if: |
+      github.event_name == 'pull_request' &&
+      github.event.action == 'closed' &&
+      github.event.pull_request.merged &&
+      github.event.pull_request.base.ref == github.event.repository.default_branch &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: write
+      actions: write   # cancel in-flight agent-pr-fix runs for the merged PR
+    steps:
+      - name: Cancel in-flight fix runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # A fix run still going on a merged PR would push to a merged branch. agent-pr-fix.yml's
+          # run-name is "fix PR #<n>".
+          # Best effort: a failed list or cancel (a run that just finished) warns, never fails the job.
+          ids=$(mktemp)
+          for status in in_progress queued waiting pending; do
+            gh run list -R "$REPO" --workflow agent-pr-fix.yml --status "$status" --json databaseId,displayTitle \
+              --jq ".[] | select(.displayTitle == \"fix PR #$PR\") | .databaseId" >>"$ids" \
+              || echo "::warning::could not list $status agent-pr-fix runs"
+          done
+          while read -r id; do
+            [ -n "$id" ] || continue
+            gh run cancel "$id" -R "$REPO" && echo "Cancelled agent-pr-fix run $id (PR #$PR merged)." \
+              || echo "::warning::could not cancel run $id"
+          done <"$ids"
+
+      - name: Clear the loop's labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          # The body comes from the API, not the event: the event's copy is size-limited and can be stale.
+          BODY=$(gh api "repos/$REPO/pulls/$PR" --jq '.body // ""')
+          drop() { gh api -X DELETE "repos/$REPO/issues/$1/labels/$2" >/dev/null 2>&1 && echo "#$1: removed $2" || true; }
+          drop "$PR" needs-human
+          drop "$PR" ready-to-merge
+          # Same patterns as linked_issues and branch_issue in .github/scripts/lib.sh.
+          issues=$(
+            grep -oiE '(fix(e[sd])?|close[sd]?|resolve[sd]?) +#[0-9]+' <<<"$BODY" | grep -oE '[0-9]+' || true
+            if [[ $BRANCH =~ ^claude/issue-([0-9]+)(-|$) ]]; then echo "${BASH_REMATCH[1]}"; fi
+          )
+          sort -u <<<"$issues" | while read -r i; do
+            [ -n "$i" ] || continue
+            drop "$i" needs-human
+            drop "$i" in-progress
+          done

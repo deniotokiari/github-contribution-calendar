@@ -19,7 +19,13 @@
 # --tracked keeps only the unresolved threads that block a merge: bot findings with a severity,
 # and owner threads from a "Request changes" review.
 #
-# Limits: first 100 threads and 50 comments per thread, plenty for this repo.
+# resolved_on_github is true only when the thread is resolved on GitHub by the owner or by
+# github-actions[bot] (the review job). On agent PRs the PR author is claude[bot], whose token can
+# resolve threads, so its resolution must not hide a blocking finding from the merge judge.
+#
+# Limits: first 100 threads and 50 comments per thread. When either has another page, the script
+# still prints what it read, warns on stderr and exits 3: fewer threads would mean fewer blocking
+# findings, so callers must treat 3 as "can't judge reliably" (judge: hand off; review: not clean).
 set -euo pipefail
 
 pr=${1:?usage: pr-threads.sh <pr> [--tracked]}
@@ -31,9 +37,12 @@ query='query($owner: String!, $name: String!, $pr: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $pr) {
       reviewThreads(first: 100) {
+        pageInfo { hasNextPage }
         nodes {
           id isResolved isOutdated path line
+          resolvedBy { login __typename }
           comments(first: 50) {
+            pageInfo { hasNextPage }
             nodes {
               author { login __typename }
               body
@@ -46,17 +55,18 @@ query='query($owner: String!, $name: String!, $pr: Int!) {
   }
 }'
 
-gh api graphql -f query="$query" -F owner="${REPO%%/*}" -F name="${REPO#*/}" -F pr="$pr" \
-  | jq --arg owner "$OWNER" --arg mode "$mode" '
+resp=$(gh api graphql -f query="$query" -F owner="${REPO%%/*}" -F name="${REPO#*/}" -F pr="$pr")
+jq --arg owner "$OWNER" --arg mode "$mode" '
     def login: if . == null then "ghost"
                elif .__typename == "Bot" then "\(.login)[bot]" else .login end;
+    def resolver: [$owner, "github-actions[bot]"];
     def trusted: . == $owner or . == "claude[bot]" or . == "github-actions[bot]";
     [ .data.repository.pullRequest.reviewThreads.nodes[]
       | .comments.nodes as $c
       | ($c[0].author | login) as $author
       | {
           id,
-          resolved_on_github: .isResolved,
+          resolved_on_github: (.isResolved and ((.resolvedBy | login) as $r | resolver | index($r) != null)),
           outdated: .isOutdated,
           path,
           line,
@@ -76,4 +86,10 @@ gh api graphql -f query="$query" -F owner="${REPO%%/*}" -F name="${REPO#*/}" -F 
         map(select((.resolved | not) and
                    ((.author != $owner and .severity != null) or .owner_request)))
       else . end
-  '
+  ' <<<"$resp"
+
+if jq -e '.data.repository.pullRequest.reviewThreads
+          | .pageInfo.hasNextPage or any(.nodes[]; .comments.pageInfo.hasNextPage)' <<<"$resp" >/dev/null; then
+  echo "::warning::pr-threads: PR #$pr has more threads/comments than one page; not all were read" >&2
+  exit 3
+fi

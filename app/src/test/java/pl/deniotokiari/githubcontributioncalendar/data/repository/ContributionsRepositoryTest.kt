@@ -15,6 +15,8 @@ import pl.deniotokiari.githubcontributioncalendar.data.datasource.GitHubLocalDat
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.GitHubRemoteDataSource
 import pl.deniotokiari.githubcontributioncalendar.data.model.Contributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
+import pl.deniotokiari.githubcontributioncalendar.data.model.DateRange
+import pl.deniotokiari.githubcontributioncalendar.data.model.UserContributions
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.Year
 import java.time.LocalDateTime
@@ -25,7 +27,7 @@ class ContributionsRepositoryTest {
     private val repository = ContributionsRepository(remote, local)
 
     private val user = UserName("octo")
-    private val ranges = listOf(LocalDateTime.of(2026, 1, 1, 0, 0) to LocalDateTime.of(2026, 12, 5, 0, 0))
+    private val ranges = listOf(DateRange(LocalDateTime.of(2026, 1, 1, 0, 0), LocalDateTime.of(2026, 12, 5, 0, 0)))
     private val contributions = Contributions(listOf("#a", "#b"))
 
     @Test
@@ -92,26 +94,26 @@ class ContributionsRepositoryTest {
         }
 
     @Test
-    fun `given caching fails, when updateContributions, then the fetched contributions are still returned`() =
+    fun `given caching fails, when updateContributions, then the write error is returned`() =
         runTest {
-            // Given: current behavior, the failed save is ignored.
+            // Given
+            val error = DataError(java.io.IOException("disk full"))
             every { remote.getDateRangesFor(Year(1), any()) } returns Success(ranges)
             coEvery { remote.getUserContributions(user, ranges) } returns Success(contributions)
-            coEvery { local.addContributions(user, contributions) } returns
-                Failed(DataError(java.io.IOException("disk full")))
+            coEvery { local.addContributions(user, contributions) } returns Failed(error)
 
             // When
             val result = repository.updateContributions(user, Year(1))
 
             // Then
-            assertEquals(Success(contributions), result)
+            assertEquals(Failed(error), result)
         }
 
     @Test
     fun `given the local cache, when reading or removing, then the calls go to the local data source`() =
         runTest {
             // Given
-            val all = flowOf(Success(listOf("octo" to contributions)))
+            val all = flowOf(Success(listOf(UserContributions(UserName("octo"), contributions))))
             val one = flowOf(Success(contributions))
             every { local.allContributions() } returns all
             every { local.contributions(user) } returns one

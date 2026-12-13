@@ -36,6 +36,23 @@ ci_run_for_sha() {
     --jq '.workflow_runs[0] // empty'
 }
 
+# Is main red? Looks at the newest completed CI (ci.yml) push run on main. Exit 0: it failed (or
+# timed out / failed to start). Exit 1: it passed, was cancelled or skipped, or there is none yet.
+# Exit 2: the API call failed; callers treat that like red and wait.
+main_ci_red() {
+  local conclusion
+  conclusion=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=1"     --jq '.workflow_runs[0].conclusion // ""') || return 2
+  case "$conclusion" in failure|timed_out|startup_failure) return 0 ;; *) return 1 ;; esac
+}
+
+# Exit 0 when a Lint automation (lint.yml) run for commit $1 completed with success. Any other
+# result, no run, or an API error: exit 1.
+lint_ok_for_sha() {
+  local n
+  n=$(gh api "repos/$REPO/actions/workflows/lint.yml/runs?head_sha=$1&per_page=5"     --jq '[.workflow_runs[] | select(.status == "completed" and .conclusion == "success")] | length') || return 1
+  [ "${n:-0}" -gt 0 ] 2>/dev/null
+}
+
 # Name of the newest review-<attempt> artifact of a CI run (the review job's review.json).
 # Empty if the review never uploaded one. Any job of the run can upload an artifact with this
 # name, so it proves nothing by itself: check it with review_digest (below) before trusting it.
@@ -64,18 +81,24 @@ review_digest() {
     | jq -r '.body // ""' | sed -n 's/^<!-- review-digest \([0-9a-f]\{40\}\) \([0-9a-f]\{64\}\) -->$/\1 \2/p' | head -n1
 }
 
-# Claude runs (uploaded transcripts, one per run) in the last 24 hours, across all workflows. The
-# daily budget (AGENT_DAILY_CLAUDE_RUNS, see over_budget) counts these.
+# Runs of the autonomous agent loop in the last 24 hours: unexpired transcript artifacts named
+# claude-transcript-(issue|fix|claude)-<run attempt> (agent-issue, agent-pr-fix, @claude). CI review
+# transcripts (review, review-eval-*), weekly-review-* and audit are not counted: the budget bounds the
+# loop, not the review. Paginated (the repo holds hundreds of artifacts: one page is ~1.5 h) and counted
+# as lines, since per-page lengths from --jq don't sum. The output is captured first so that a gh failure
+# fails the function (over_budget then doesn't block) instead of being hidden by the pipe.
 claude_runs_24h() {
-  local since
+  local since ids
   since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-24H +%Y-%m-%dT%H:%M:%SZ)
-  gh api "repos/$REPO/actions/artifacts?per_page=100" \
-    --jq "[.artifacts[] | select((.name | startswith(\"claude-transcript-\")) and .created_at >= \"$since\")] | length"
+  ids=$(gh api --paginate "repos/$REPO/actions/artifacts?per_page=100" \
+    --jq ".artifacts[] | select((.name | test(\"^claude-transcript-(issue|fix|claude)-[0-9]+\$\")) and (.expired | not) and .created_at >= \"$since\") | .id") || return 1
+  printf '%s' "$ids" | grep -c . || true
 }
 
-# Exit 0 when the loop's daily Claude budget is used up: AGENT_DAILY_CLAUDE_RUNS (default 40) runs in
-# 24 h. Automated starts (judge rounds, drip dispatches, CI fixes) check it; the owner's own requests
-# don't. Bounds a loop that stays inside every per-PR cap (CI fix → PR → rounds → warnings → CI fix).
+# Exit 0 when the loop's daily Claude budget is used up: AGENT_DAILY_CLAUDE_RUNS (default 40) loop runs
+# (claude_runs_24h) in 24 h. Automated starts (judge rounds, drip dispatches, CI fixes) check it;
+# the owner's own requests don't. Bounds a loop that stays inside every per-PR cap
+# (CI fix → PR → rounds → warnings → CI fix).
 over_budget() {
   local cap=${AGENT_DAILY_CLAUDE_RUNS:-40} n
   [[ $cap =~ ^[0-9]+$ ]] || cap=40
@@ -100,4 +123,11 @@ marker_comment() {
 # (AssertionError, "There were failing tests") matches none of them.
 looks_flaky() {
   grep -qiE 'Could not (resolve|download|GET|HEAD)|Connection (reset|refused|timed out)|Read timed out|ETIMEDOUT|ECONNRESET|50[234] (Bad Gateway|Service Unavailable|Gateway Time)|lost communication with the server|runner has received a shutdown signal|Unable to (download|resolve) action|Unable to start Android emulator for|Emulator process exited unexpectedly|Unable to find device serial for|Gradle was not able to complete device setup for|error: device offline'
+}
+
+# Does an android-test log (stdin) show a UI test that timed out or an instrumentation run that died,
+# rather than a failed assertion? The judge re-runs android-test once for these when it is the only
+# failed job: on the shared CI emulator they are usually timing, not the code. Exit status 0 = flaky.
+looks_ui_flaky() {
+  grep -qE 'ComposeTimeoutException|IdlingResourceTimeoutException|AppNotIdleException|Test run failed to complete|Instrumentation run failed due to'
 }

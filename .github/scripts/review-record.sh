@@ -50,7 +50,12 @@ if jq -e '(.review_markdown | type) == "string" and (.risk | IN("Low", "Medium",
 fi
 
 unposted=$(jq -s . "$REVIEW_DIR/unposted.jsonl")
-open=$(( $("$SCRIPTS/pr-threads.sh" "$PR" --tracked | jq length) + $(jq length <<<"$unposted") ))
+# Exit 3: more threads than one page. Use what was read, but never let the review look clean.
+threads_rc=0
+tracked_now=$("$SCRIPTS/pr-threads.sh" "$PR" --tracked) || threads_rc=$?
+[ "$threads_rc" = 0 ] || [ "$threads_rc" = 3 ] || exit "$threads_rc"
+open=$(( $(jq length <<<"$tracked_now") + $(jq length <<<"$unposted") ))
+[ "$threads_rc" = 3 ] && open=$((open + 1))
 [ -n "${GITHUB_ENV:-}" ] && echo "OPEN_FINDINGS=$open" >> "$GITHUB_ENV"
 jq -n --argjson ok "$ok" --argjson pr "$PR" --arg head "$HEAD_SHA" \
   --argjson run "$RUN_ID" --argjson attempt "$RUN_ATTEMPT" \

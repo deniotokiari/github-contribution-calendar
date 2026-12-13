@@ -16,7 +16,7 @@ name: Review eval
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 3 * * 0"   # Sundays 03:00 UTC: after Saturday's weekly review, before Monday's audit
+    - cron: "11 3 * * 0"   # Sundays 03:11 UTC: after Saturday's weekly review, before Monday's audit
 
 concurrency:
   group: review-eval
@@ -90,7 +90,7 @@ jobs:
 
       - name: Review with Claude
         id: claude
-        uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
@@ -103,6 +103,8 @@ jobs:
             --max-turns 30
             --allowedTools "Read,Glob,Grep,Bash(git log:*),Bash(git diff:*),Bash(git show:*)"
             --json-schema '${{ steps.prep.outputs.schema }}'
+            --disallowedTools "WebFetch,WebSearch"
+            --permission-mode dontAsk
 
       - name: Upload Claude transcript (redacted)
         if: always() && steps.claude.outputs.execution_file != ''

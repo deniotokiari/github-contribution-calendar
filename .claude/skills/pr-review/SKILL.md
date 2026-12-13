@@ -27,8 +27,8 @@ An input the prompt doesn't give is empty.
 
 1. **Rules.** Read `CLAUDE.md`, `.github/review-guidelines.md`, and the two skills next to this file that
    hold the coding rules: `../add-data-layer/SKILL.md` (error handling, data and widget flow,
-   WorkManager, dispatchers and scopes) and `../ui-test/SKILL.md` (when a UI change needs an
-   instrumented test, and how those tests are written). The guidelines are your checklist and risk
+   WorkManager, dispatchers and scopes) and `../ui-test/SKILL.md` (how instrumented tests are
+   written; they're optional for UI changes). The guidelines are your checklist and risk
    rubric; the skills' rules bind like `CLAUDE.md`. Judge the change by the versions in the working tree
    (in CI, the workflow puts the base branch's versions of `CLAUDE.md` and the guidelines there). If the change edits either file or a skill, read its new version with
    `git show HEAD:<path>` and review that edit like any other change.

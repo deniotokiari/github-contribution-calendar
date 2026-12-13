@@ -3,18 +3,21 @@ name: Agent issue drip
 # Hands queued weekly-review bundle issues (labels `weekly-review` + `queued`) to the issue agent
 # (agent-issue.yml) whenever the agent loop has free slots, oldest first. When an agent PR for a
 # bundle is closed without merging, closes the bundle as not planned. Also removes `in-progress` from
-# the issue of any agent PR closed unmerged. Runs daily, on every closed
-# PR, on demand, and as a callable workflow.
+# the issue of any agent PR closed unmerged. Runs daily (a best-effort backstop: scheduled runs can
+# start late), when the owner adds `queued` to an issue, on every closed PR, on demand, and as a
+# callable workflow.
 #
 # The script comes from main (agent-prep@main), never from a PR: this job holds a write token and a
 # PR's changes to .github/scripts/ must not run with it. There is no checkout. Overview:
 # .github/README.md.
 
 on:
+  issues:
+    types: [labeled]
   pull_request:
     types: [closed]
   schedule:
-    - cron: "0 6 * * *"
+    - cron: "17 6 * * *"
   workflow_dispatch:
   workflow_call:
 
@@ -22,11 +25,15 @@ permissions: {}
 
 jobs:
   drip:
-    # On pull_request only for the agent's own same-repo branches.
+    # On pull_request only for the agent's own same-repo branches; on issues only for `queued` added by
+    # the owner (any other label event is skipped at once). The concurrency below is job-level, so a
+    # skipped run never enters the group and cannot cancel or delay a real run.
     if: >-
-      github.event_name != 'pull_request' ||
+      (github.event_name != 'pull_request' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
-      startsWith(github.event.pull_request.head.ref, 'claude/issue-'))
+      startsWith(github.event.pull_request.head.ref, 'claude/issue-'))) &&
+      (github.event_name != 'issues' ||
+      (github.event.label.name == 'queued' && github.event.sender.login == github.repository_owner))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -48,5 +55,6 @@ jobs:
           MODE: ${{ vars.AGENT_LOOP_MODE }}
           EVENT_HEAD_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || '' }}
           EVENT_MERGED: ${{ github.event_name == 'pull_request' && toJSON(github.event.pull_request.merged) || '' }}
+          AGENT_DAILY_CLAUDE_RUNS: ${{ vars.AGENT_DAILY_CLAUDE_RUNS }}
         run: |
           "$MAIN_SCRIPTS/agent-issue-drip.sh"

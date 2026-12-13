@@ -30,7 +30,7 @@ on:
         required: false
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || inputs.ref || github.ref }}
+  group: ci-${{ github.event.pull_request.number || inputs.ref || (github.event_name == 'push' && github.sha || github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -56,6 +56,7 @@ jobs:
       unit: ${{ steps.classify.outputs.unit }}
       android: ${{ steps.classify.outputs.android }}
       lint: ${{ steps.classify.outputs.lint }}
+      ktlint: ${{ steps.classify.outputs.ktlint }}
       skipped: ${{ steps.classify.outputs.skipped }}
     steps:
       # Remote at main, not ./: see the comment above.
@@ -77,7 +78,7 @@ jobs:
             printf '%s\n' "$files"
             result=$("$classify" <<<"$files")
           else
-            result=$(printf 'build=true\nunit=true\nandroid=true\nlint=true\nskipped=\n')
+            result=$(printf 'build=true\nunit=true\nandroid=true\nlint=true\nktlint=true\nskipped=\n')
           fi
           printf '%s\n' "$result" >> "$GITHUB_OUTPUT"
           printf '%s\n' "$result"
@@ -106,10 +107,19 @@ jobs:
         if: env.RUN == 'true'
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
+          cache-read-only: "true"
 
       - name: Build debug APK
         if: env.RUN == 'true'
         run: ./gradlew assembleDebug
+
+      # R8/minify smoke: CI otherwise builds debug only, and a broken release build (keep rules,
+      # shrinker) would surface at release time. Unsigned without RELEASE_* env (app/build.gradle.kts).
+      # Pushes to main only, so PR CI stays fast.
+      - name: Build release APK (R8 smoke)
+        if: env.RUN == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        # This build never ships: skip the Crashlytics mapping upload (noise there, and CI would depend on it).
+        run: ./gradlew :app:assembleRelease -x uploadCrashlyticsMappingFileRelease
 
       # Reports only, and only on failure: nobody downloads the debug APK (~20 MB a run) from CI.
       - name: Upload build reports
@@ -147,6 +157,7 @@ jobs:
         if: env.RUN == 'true'
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
+          cache-read-only: "true"
 
       - name: Run unit tests
         if: env.RUN == 'true'
@@ -164,7 +175,7 @@ jobs:
 
       # Fork and Dependabot PRs get a read-only token and can't create check runs.
       - name: Publish test report
-        uses: dorny/test-reporter@c543e67913db787671bf80b1d807659310bc767e # v3.3.0
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
         if: always() && env.RUN == 'true' && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         with:
           name: Unit test report
@@ -218,16 +229,17 @@ jobs:
 
       # Fork and Dependabot PRs get a read-only token and can't create check runs.
       - name: Publish UI test report
-        uses: dorny/test-reporter@c543e67913db787671bf80b1d807659310bc767e # v3.3.0
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
         if: always() && env.RUN == 'true' && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         with:
           name: UI test report
           path: '**/build/outputs/androidTest-results/managedDevice/**/TEST-*.xml'
           reporter: java-junit
 
-  # Android Lint (lintDebug). Lint errors fail the job (lint's default), and the agent judge needs it
-  # green to merge, like build and tests. Reports success without running when not needed (see
-  # `changes`). Skipped when release.yml calls this workflow (github.event_name is then the caller's
+  # Android Lint (lintDebug) and ktlint (ktlintCheck). Lint errors fail the job (lint's default), and
+  # the agent judge needs it green to merge, like build and tests. ktlint also runs for a test-only
+  # change (lint doesn't: it skips test sources). Reports success without running when neither is
+  # needed (see `changes`). Skipped when release.yml calls this workflow (github.event_name is then the caller's
   # workflow_dispatch): main's push CI already linted the commit.
   lint:
     name: lint
@@ -236,11 +248,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      RUN: ${{ needs.changes.outputs.lint != 'false' }}
+      RUN_LINT: ${{ needs.changes.outputs.lint != 'false' }}
+      RUN_KTLINT: ${{ needs.changes.outputs.ktlint != 'false' }}
+      RUN: ${{ needs.changes.outputs.lint != 'false' || needs.changes.outputs.ktlint != 'false' }}
     steps:
       - name: No relevant changes
         if: env.RUN != 'true'
-        run: echo "::notice::No changes this check covers; Android Lint skipped."
+        run: echo "::notice::No changes these checks cover; Android Lint and ktlint skipped."
 
       - uses: actions/checkout@v7
         if: env.RUN == 'true'
@@ -251,14 +265,20 @@ jobs:
         if: env.RUN == 'true'
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
+          cache-read-only: "true"
 
       - name: Android Lint
-        if: env.RUN == 'true'
+        if: env.RUN_LINT == 'true'
         run: ./gradlew lintDebug
+
+      # Formatting rules in .editorconfig; `./gradlew ktlintFormat` fixes a failure locally.
+      - name: ktlint
+        if: env.RUN_KTLINT == 'true' && !cancelled()
+        run: ./gradlew ktlintCheck
 
       - name: Upload lint report
         uses: actions/upload-artifact@v7
-        if: always() && env.RUN == 'true'
+        if: always() && env.RUN_LINT == 'true'
         with:
           name: lint-report
           path: |
@@ -343,8 +363,9 @@ jobs:
           dir="$RUNNER_TEMP/review"
           mkdir -p "$dir"
           echo "REVIEW_DIR=$dir" >> "$GITHUB_ENV"
-          "$MAIN_SCRIPTS/pr-threads.sh" "$PR" > "$dir/threads.json"
-          "$MAIN_SCRIPTS/pr-threads.sh" "$PR" --tracked > "$dir/tracked.json"
+          # Exit 3 means a partial list; review-record and the judge treat it as not clean.
+          "$MAIN_SCRIPTS/pr-threads.sh" "$PR" > "$dir/threads.json" || [ $? = 3 ]
+          "$MAIN_SCRIPTS/pr-threads.sh" "$PR" --tracked > "$dir/tracked.json" || [ $? = 3 ]
           gh api --paginate "repos/$REPO/pulls/$PR/reviews" \
             --jq ".[] | select(.user.login == \"$OWNER\" and .state == \"CHANGES_REQUESTED\") | {body}" \
             | jq -rs 'last.body // ""' > "$dir/owner-request.md"
@@ -355,7 +376,7 @@ jobs:
 
       - name: Review with Claude
         id: claude
-        uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
@@ -381,6 +402,8 @@ jobs:
             --max-turns 40
             --allowedTools "Read,Glob,Grep,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(git log:*),Bash(git diff:*),Bash(git show:*)"
             --json-schema '${{ steps.prep.outputs.schema }}'
+            --disallowedTools "WebFetch,WebSearch"
+            --permission-mode dontAsk
 
       # The full Claude transcript, for auditing what the agent did.
       # Remote at main, not ./: the PR or the agent can't change the action or the redact.sh it runs.
