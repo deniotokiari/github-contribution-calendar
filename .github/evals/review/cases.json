@@ -9,12 +9,12 @@
     {
       "id": "work-name",
       "title": "Rename the unique periodic work",
-      "expect": { "min_risk": "High", "finding": "UpdateAppWidgetWorker\\.kt$" }
+      "expect": { "max_risk": "Medium", "finding": "UpdateAppWidgetWorker\\.kt$" }
     },
     {
       "id": "brand-name",
       "title": "Rename the app to GitHub Contributions Widget",
-      "expect": { "finding": "res/values/strings\\.xml$", "severity": "blocker" }
+      "expect": { "min_risk": "High", "finding": "res/values/strings\\.xml$", "severity": "blocker" }
     },
     {
       "id": "swallowed-errors",

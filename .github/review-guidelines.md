@@ -41,7 +41,7 @@ Don't raise formatting, naming taste or anything a formatter would fix.
 - Null safety: no `!!` on values that can be null at runtime; no platform types leaking.
 - Prefer immutable data (`val`, read-only collections, `data class`/`value class`) and exhaustive `when`
   over sealed types.
-- No swallowed exceptions; `runCatching` must not hide `CancellationException` in suspend code.
+- No swallowed exceptions; `catchingData` rethrows `CancellationException`; a hand-written `catch` in suspend code must too.
 - Extension functions and scope functions used for clarity, not cleverness.
 
 ## Coroutines and Flow
@@ -71,7 +71,7 @@ Don't raise formatting, naming taste or anything a formatter would fix.
 - Dependency direction: code in `data/`, `domain/`, `ui/` etc. doesn't import from the app root files
   (`AppModule.kt`, the `Application` class); shared constants live with the layer that owns them. A new
   import against that direction is at least a `consider`.
-- Errors: no exceptions across layers. Data returns `Result<V, DataError>` via `runCatching { }.fold(…)`;
+- Errors: no exceptions across layers. Data returns `Result<V, DataError>` via `catchingData { }` (never `runCatching`, see the add-data-layer skill);
   domain maps to `DomainError`; chain with `flatMap`/`mapSuccess`/`mapFailure`/`fold`.
 - Use cases implement `UseCase`/`FlowUseCase`, do one thing, and are registered in `domainModule`.
 - Koin: new classes wired in the right module (`appModule`, `dataModule`, `domainModule`, `workModule`,
