@@ -93,6 +93,8 @@ jobs:
             --max-turns 60
             --allowedTools "Read,Glob,Grep,Bash(git log:*),Bash(git show:*),Bash(git diff:*)"
             --json-schema '${{ steps.prep.outputs.schema }}'
+            --disallowedTools "WebFetch,WebSearch"
+            --permission-mode dontAsk
 
       # The full Claude transcript, for auditing the audit.
       # Remote at main, not ./: the PR or the agent can't change the action or the redact.sh it runs.

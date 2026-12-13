@@ -51,7 +51,9 @@ the PR (or from the agent's edits mid-run):
   copy, no checkout, no model). Its `angle` and `triage` jobs run Claude with `contents: read` only and
   pass claude-code-action that read-only `GITHUB_TOKEN`, so no write token is ever minted for them;
 - `GH_TOKEN` is set only on the steps that call `gh`, never on the Claude step: `./gradlew` and
-  `git` (aliases) can run any command, so a `--allowedTools` list isn't a sandbox. claude-code-action
+  `git` (aliases) can run any command, so a `--allowedTools` list isn't a sandbox. Every Claude step
+  passes `--allowedTools` plus `--permission-mode dontAsk` (last in `claude_args`, so it beats the
+  action's own `auto`): anything not listed is denied, not sent to a classifier. claude-code-action
   brings its own token for pushing;
 - those jobs check out with `persist-credentials: false`: `actions/checkout` otherwise keeps the job's
   `GITHUB_TOKEN` in a git credentials file that claude-code-action doesn't remove, so Claude's pushes go

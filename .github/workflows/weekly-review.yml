@@ -13,7 +13,7 @@ name: Weekly review
 #
 # The model never holds a write token: the angle and triage jobs get `contents: read` only and pass
 # claude-code-action that read-only GITHUB_TOKEN (so it fetches no Claude App token), with read-only
-# tools. Their output is data: the publish job, which holds `issues: write`, runs no model and no
+# tools (`--allowedTools` plus `--permission-mode dontAsk`: anything not listed is denied). Their output is data: the publish job, which holds `issues: write`, runs no model and no
 # checkout, uses main's scripts via agent-prep@main and only passes model text through jq into
 # issue bodies. Every verified finding is filed (no cap on issues); the drip limits how many bundles
 # the agent works on at once. Does nothing while AGENT_LOOP_MODE is off/unset. Overview:
@@ -159,6 +159,8 @@ jobs:
             --max-turns ${{ matrix.max_turns }}
             --allowedTools "Read,Glob,Grep,Bash(git log:*),Bash(git show:*)"
             --json-schema '${{ steps.prep.outputs.schema }}'
+            --disallowedTools "WebFetch,WebSearch"
+            --permission-mode dontAsk
 
       # Remote at main, not ./: the action and the redact.sh it runs can't be changed by the branch.
       - name: Upload Claude transcript (redacted)
@@ -283,6 +285,8 @@ jobs:
             --max-turns 40
             --allowedTools "Read,Glob,Grep,Bash(git log:*),Bash(git show:*)"
             --json-schema '${{ steps.prep.outputs.schema }}'
+            --disallowedTools "WebFetch,WebSearch"
+            --permission-mode dontAsk
 
       - name: Upload Claude transcript (redacted)
         if: always() && steps.claude.outputs.execution_file != ''

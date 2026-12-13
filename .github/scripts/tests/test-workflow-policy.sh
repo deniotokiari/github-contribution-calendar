@@ -39,5 +39,48 @@ done
 android_test_is_writer() { ! job_block "$CI" android-test | grep 'cache-read-only' >/dev/null; }
 ok_if "cache: ci.yml android-test is the single writer" android_test_is_writer
 
+# Permission mode: claude-code-action adds --permission-mode auto, where --allowedTools only
+# pre-approves and unlisted tools go to a classifier. A last `--permission-mode dontAsk` in claude_args wins.
+every_claude_step_sets_dontask() {
+  local f uses mode bad=0
+  for f in "$GH"/workflows/*.yml; do
+    uses=$(grep -cE '^ +uses: anthropics/claude-code-action' "$f" || true)
+    mode=$(grep -cE '^ +--permission-mode dontAsk$' "$f" || true)
+    if [ "$uses" != "$mode" ]; then echo "  $(basename "$f"): $uses steps, $mode dontAsk" >&2; bad=1; fi
+  done
+  return $bad
+}
+ok_if "every claude-code-action step sets --permission-mode dontAsk" every_claude_step_sets_dontask
+
+# dontAsk is the last claude_args line of its block
+dontask_is_last_flag() {
+  local f bad=0
+  for f in "$GH"/workflows/*.yml; do
+    awk '
+      /^ +claude_args: \|/ { inblk = 1; match($0, /^ +/); ind = RLENGTH; last = ""; next }
+      inblk { match($0, /^ */); if (RLENGTH > ind && length($0) > RLENGTH) { last = $0; next }
+              if (last !~ /^ +--permission-mode dontAsk$/) { print FILENAME ": block ends with: " last > "/dev/stderr"; bad = 1 } inblk = 0 }
+      END { if (inblk && last !~ /^ +--permission-mode dontAsk$/) { bad = 1 } exit bad }
+    ' "$f" || bad=1
+  done
+  return $bad
+}
+ok_if "dontAsk is the last flag of every claude_args block" dontask_is_last_flag
+
+read_only_jobs_disallow_web() {
+  local f n bad=0
+  for f in weekly-review.yml:2 review-eval.yml:1 agent-audit.yml:1 release.yml:1 ci.yml:1; do
+    n=$(grep -cF -- '--disallowedTools "WebFetch,WebSearch"' "$GH/workflows/${f%:*}" || true)
+    [ "$n" = "${f#*:}" ] || { echo "  ${f%:*}: $n disallowedTools lines, want ${f#*:}" >&2; bad=1; }
+  done
+  return $bad
+}
+ok_if "read-only Claude jobs disallow web tools" read_only_jobs_disallow_web
+
+release_cache_read_only() {
+  grep -E '^ +cache-read-only: "true"' "$GH/workflows/release.yml" >/dev/null
+}
+ok_if "release.yml keeps the Gradle cache read-only" release_cache_read_only
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

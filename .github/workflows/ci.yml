@@ -384,6 +384,8 @@ jobs:
             --max-turns 40
             --allowedTools "Read,Glob,Grep,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(git log:*),Bash(git diff:*),Bash(git show:*)"
             --json-schema '${{ steps.prep.outputs.schema }}'
+            --disallowedTools "WebFetch,WebSearch"
+            --permission-mode dontAsk
 
       # The full Claude transcript, for auditing what the agent did.
       # Remote at main, not ./: the PR or the agent can't change the action or the redact.sh it runs.
