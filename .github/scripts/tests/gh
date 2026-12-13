@@ -4,7 +4,7 @@
 # outside PRINT_ONLY mode, so any call it doesn't know fails loudly.
 #
 # Fixture files (all optional, defaults in brackets): pr.json, reviews.json [[]], files.json [[]],
-# comments.json [[]], jobs.json (CI run jobs), runs.json, artifacts.json, compare.json (behind_by, files: [{filename}]), threads.json (GraphQL
+# comments.json [[]], jobs.json (CI run jobs), runs.json, artifacts.json, repo-artifacts.json [{"artifacts":[]}] (repo-wide artifact list), compare.json (behind_by, files: [{filename}]), threads.json (GraphQL
 # response), review.json (the review artifact), failed.log [empty], merged.json [[]] (gh pr list
 # --state merged), open.json [[]] (gh pr list --state open), issue-list.json [[]] (gh issue list),
 # main-runs.json [{"workflow_runs":[]}] (ci.yml push runs on main; main-runs.fail makes that call fail),
@@ -59,6 +59,7 @@ case "$cmd" in
       repos/*/actions/workflows/ci.yml/runs*) out "$(fx runs.json)" ;;
       repos/*/actions/runs/*/jobs*) out "$(fx jobs.json '{"jobs":[]}')" ;;
       repos/*/actions/runs/*/artifacts*) out "$(fx artifacts.json '{"artifacts":[]}')" ;;
+      repos/*/actions/artifacts*) out "$(fx repo-artifacts.json '{"artifacts":[]}')" ;;
       repos/*/compare/*) out "$(fx compare.json '{"behind_by":0}')" ;;
       *) echo "fake gh: no fixture for api $path" >&2; exit 1 ;;
     esac ;;

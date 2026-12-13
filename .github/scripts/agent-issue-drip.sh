@@ -56,6 +56,11 @@ dispatch_runs() {
   echo "$total"
 }
 
+if over_budget; then
+  echo "budget reached: dispatching nothing"
+  exit 0
+fi
+
 prs=$(gh pr list -R "$REPO" --label agent --state open --json number --jq length)
 queued=$(gh run list -R "$REPO" -w agent-issue.yml -s queued --json databaseId --jq length)
 running=$(gh run list -R "$REPO" -w agent-issue.yml -s in_progress --json databaseId --jq length)

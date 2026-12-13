@@ -65,6 +65,17 @@ drip() {   # <merged>
 check "drip: unmerged PR clears in-progress" 1 "$(drip false | grep -c 'issues/12/labels/in-progress' || true)"
 check "drip: merged PR leaves in-progress" 0 "$(drip true | grep -c 'labels/in-progress' || true)"
 
+# over budget: the drip dispatches nothing (40 loop transcripts in the last 24 h)
+f=$(mktemp -d)
+jq -nc --arg c "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{artifacts: [range(40) | {id: ., name: "claude-transcript-issue-\(.)", created_at: $c, expired: false}]}' >"$f/repo-artifacts.json"
+out=$(PATH="$TESTS:$PATH" FIXTURES="$f" PRINT_ONLY=true REPO=o/r MODE=fix bash "$TESTS/../agent-issue-drip.sh" 2>&1 || true)
+check "drip: over budget dispatches nothing" 1 "$(grep -c 'budget reached: dispatching nothing' <<<"$out" || true)"
+check "drip: over budget does not dispatch" 0 "$(grep -c 'dispatched #' <<<"$out" || true)"
+echo '{"artifacts":[]}' >"$f/repo-artifacts.json"
+out=$(PATH="$TESTS:$PATH" FIXTURES="$f" PRINT_ONLY=true REPO=o/r MODE=fix bash "$TESTS/../agent-issue-drip.sh" 2>&1 || true)
+check "drip: under budget carries on" 0 "$(grep -c 'budget reached' <<<"$out" || true)"
+rm -rf "$f"
+
 # --- wr_known / wr_filter_triage ---
 NOW=2026-12-06T04:00:00Z
 BOT="github-actions[bot]"

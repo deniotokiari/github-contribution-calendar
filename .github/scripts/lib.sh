@@ -81,17 +81,22 @@ review_digest() {
     | jq -r '.body // ""' | sed -n 's/^<!-- review-digest \([0-9a-f]\{40\}\) \([0-9a-f]\{64\}\) -->$/\1 \2/p' | head -n1
 }
 
-# Claude runs (uploaded transcripts, one per run) in the last 24 hours, across all workflows. The
-# daily budget (AGENT_DAILY_CLAUDE_RUNS, see over_budget) counts these.
+# Runs of the autonomous agent loop in the last 24 hours: unexpired transcript artifacts named
+# claude-transcript-(issue|fix|claude)-<run attempt> (agent-issue, agent-pr-fix, @claude). CI review
+# transcripts (review, review-eval-*), weekly-review-* and audit are not counted: the budget bounds the
+# loop, not the review. Paginated (the repo holds hundreds of artifacts: one page is ~1.5 h) and counted
+# as lines, since per-page lengths from --jq don't sum. The output is captured first so that a gh failure
+# fails the function (over_budget then doesn't block) instead of being hidden by the pipe.
 claude_runs_24h() {
-  local since
+  local since ids
   since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-24H +%Y-%m-%dT%H:%M:%SZ)
-  gh api "repos/$REPO/actions/artifacts?per_page=100" \
-    --jq "[.artifacts[] | select((.name | startswith(\"claude-transcript-\")) and .created_at >= \"$since\")] | length"
+  ids=$(gh api --paginate "repos/$REPO/actions/artifacts?per_page=100" \
+    --jq ".artifacts[] | select((.name | test(\"^claude-transcript-(issue|fix|claude)-[0-9]+\$\")) and (.expired | not) and .created_at >= \"$since\") | .id") || return 1
+  printf '%s' "$ids" | grep -c . || true
 }
 
-# Exit 0 when the loop's daily Claude budget is used up: AGENT_DAILY_CLAUDE_RUNS (default 40) runs in
-# 24 h. Automated starts (judge rounds, drip dispatches, CI fixes) check it; the owner's own requests
+# Exit 0 when the loop's daily Claude budget is used up: AGENT_DAILY_CLAUDE_RUNS (default 40) loop runs
+# (claude_runs_24h) in 24 h. Automated starts (judge rounds, drip dispatches, CI fixes) check it; the owner's own requests
 # don't. Bounds a loop that stays inside every per-PR cap (CI fix → PR → rounds → warnings → CI fix).
 over_budget() {
   local cap=${AGENT_DAILY_CLAUDE_RUNS:-40} n

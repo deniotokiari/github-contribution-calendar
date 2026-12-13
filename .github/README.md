@@ -283,10 +283,12 @@ on the runner but nothing reached the branch, the hand-off says so.
 green before it merges, so main should stay green. If CI on main fails anyway, nothing reacts by
 itself: the weekly audit reports it, and the owner fixes or reverts.
 
-**Daily Claude budget.** Every Claude run uploads a transcript artifact, so the loop counts those of the
-last 24 h across all workflows (`claude_runs_24h` in `lib.sh`). At `AGENT_DAILY_CLAUDE_RUNS` (repo
+**Daily Claude budget.** The loop counts its own runs of the last 24 h: the unexpired transcript artifacts
+named `claude-transcript-issue-<n>`, `claude-transcript-fix-<n>` and `claude-transcript-claude-<n>`
+(`claude_runs_24h` in `lib.sh`, paginated). CI review, review eval, weekly-review and audit transcripts
+are not counted. At `AGENT_DAILY_CLAUDE_RUNS` (repo
 variable, default 40) the automated starts stop: judge fix rounds and suggest runs hand the PR off,
-drip dispatches put the bundle back in the queue. The
+drip dispatches nothing (the bundles stay queued). The
 owner's own requests (opening an issue, `auto-fix`, "Request changes", manual dispatch, `@claude`) always run.
 
 **Weekly-review bundles and the drip.** `agent-issue.yml` also runs on dispatch

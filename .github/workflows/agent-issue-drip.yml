@@ -48,5 +48,6 @@ jobs:
           MODE: ${{ vars.AGENT_LOOP_MODE }}
           EVENT_HEAD_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || '' }}
           EVENT_MERGED: ${{ github.event_name == 'pull_request' && toJSON(github.event.pull_request.merged) || '' }}
+          AGENT_DAILY_CLAUDE_RUNS: ${{ vars.AGENT_DAILY_CLAUDE_RUNS }}
         run: |
           "$MAIN_SCRIPTS/agent-issue-drip.sh"
