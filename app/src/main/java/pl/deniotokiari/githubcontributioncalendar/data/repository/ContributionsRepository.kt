@@ -17,8 +17,7 @@ class ContributionsRepository(
     private val gitHubRemoteDataSource: GitHubRemoteDataSource,
     private val gitHubLocalDataSource: GitHubLocalDataSource,
 ) {
-    fun allContributions(): Flow<Result<List<UserContributions>, DataError>> =
-        gitHubLocalDataSource.allContributions()
+    fun allContributions(): Flow<Result<List<UserContributions>, DataError>> = gitHubLocalDataSource.allContributions()
 
     fun contributions(userName: UserName): Flow<Result<Contributions, DataError>> =
         gitHubLocalDataSource.contributions(userName)
