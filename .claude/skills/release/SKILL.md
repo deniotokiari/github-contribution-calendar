@@ -25,8 +25,8 @@ description: Use when shipping a new version of Commit Grid Widget to Google Pla
    - `release_notes`: Play "What's new", 500 characters at most. Empty: Claude writes them from the
      commits since the last tag. To write them by hand, follow the `release-notes` skill.
 4. **Approve the deployment**: the `release` job waits for the owner's approval of the `release`
-   environment (main only; one click per release). The keystore secrets and `PLAY_SERVICE_ACCOUNT_JSON`
-   live in that environment.
+   environment (main only; one click per release). The environment holds no secrets: the keystore
+   secrets and `PLAY_SERVICE_ACCOUNT_JSON` are repo secrets.
 5. **Watch it**: `gh run list --workflow release.yml`, then `gh run view <id> --log-failed`.
 
 ## What the run does

@@ -112,7 +112,7 @@ Who can do what, and what stops it. The repo is public; the loop merges without 
 | Claude App token | Minted by claude-code-action in the issue/fix/`@claude` jobs; not in the review, weekly-review or eval jobs (they pass `github_token`) | Push branches (not workflows), open PRs; can't bypass the ruleset |
 | `MERGE_TOKEN` (owner PAT) | `agent-judge.yml`, which runs from main and no PR code; also read, for its expiry date only, by `agent-audit.yml`'s `collect` job, which runs no model | Merge and update branches; bypasses the ruleset, so the judge checks CI itself |
 | `RELEASE_BUMP_DEPLOY_KEY` | `release.yml` prepare and bump jobs | Push the version bump to main |
-| `release` environment secrets (keystore, Play key) | `release.yml` `release` job, the only job with `environment: release` | Sign and upload; the owner approves each run |
+| Keystore and Play key secrets (repo secrets) | `release.yml` `release` job, the only job with `environment: release` | Sign and upload; the owner approves each run. Repo secrets, so other workflows on main could read them too: the environment gates the release, not the secrets |
 | `GITHUB_TOKEN` with `contents: write` | `release.yml` `tag` job only | Push the release tag; the `release` job has `contents: read` and no persisted credentials |
 
 ## Action pinning
@@ -221,9 +221,9 @@ bumped. A red CI on a Dependabot PR usually means that, not a broken library.
 | `GOOGLE_SERVICES` | all Gradle jobs | `app/google-services.json` |
 | `CLAUDE_CODE_OAUTH_TOKEN` | review, `claude.yml`, agent loop, release notes, review eval | Claude Code OAuth token |
 | `MERGE_TOKEN` | `agent-judge.yml` (merge, update branch); `agent-audit.yml`'s `collect` job reads its expiry date only (no model in that job) | Owner's fine-grained PAT: this repo only, Contents and Pull requests read/write. Events from it start workflows, so CI runs on main after an auto-merge. The judge opens an issue 14 days before it expires |
-| `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` | `release.yml` | Upload keystore and its credentials. Live in the `release` environment (repo copies are visible to the job until deleted) |
-| `PLAY_SERVICE_ACCOUNT_JSON` | `release.yml` | Google Play service account key; in the `release` environment too |
-| `RELEASE_BUMP_DEPLOY_KEY` | `release.yml` (prepare, bump-version); stays a repo secret | Private key of the write deploy key `release-version-bump` |
+| `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` | `release.yml` | Upload keystore and its credentials. Repo secrets; the `release` environment only adds the owner's approval |
+| `PLAY_SERVICE_ACCOUNT_JSON` | `release.yml` | Google Play service account key; a repo secret like the keystore |
+| `RELEASE_BUMP_DEPLOY_KEY` | `release.yml` (prepare, bump-version) | Private key of the write deploy key `release-version-bump` |
 
 ## Agent loop
 

@@ -209,8 +209,8 @@ jobs:
           printf 'notes<<%s\n%s\n%s\n' "$delim" "$NOTES" "$delim" >> "$GITHUB_OUTPUT"
           printf -- '--- notes ---\n%s\n' "${NOTES:-(empty: the release job uses the fallback text)}"
 
-  # The only job with the `release` environment (owner approval, main only): the keystore secrets and
-  # the Play key live there. It holds no write token: the tag is pushed by the `tag` job.
+  # The only job with the `release` environment (owner approval, main only); the keystore secrets and
+  # the Play key are repo secrets. It holds no write token: the tag is pushed by the `tag` job.
   release:
     name: Sign and upload to Google Play
     # `notes` never blocks: its result isn't checked below, only waited for.
