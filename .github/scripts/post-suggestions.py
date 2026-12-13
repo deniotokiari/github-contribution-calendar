@@ -10,7 +10,9 @@ not). Each diff hunk becomes a review comment with a ```suggestion block on the 
 Hunks GitHub can't anchor (lines outside the PR's diff, deleted files) are posted together in one
 PR comment as a diff to apply by hand.
 
-Env: REPO, PR, GH_TOKEN, SUGGEST_PRINT_ONLY ("true": print the API calls, post nothing).
+Env: REPO, PR, GH_TOKEN, SUGGEST_PRINT_ONLY ("true": print the API calls, post nothing),
+SUGGEST_DIFF (optional: a file holding `git diff -U0 <base-sha>` taken elsewhere; then there is no
+working tree here, and the base file contents come from the contents API at <base-sha>).
 Prints a JSON summary: {"posted": [urls], "fallback": n}.
 """
 import json
@@ -18,11 +20,13 @@ import os
 import re
 import subprocess
 import sys
+import urllib.parse
 
 MAX_SUGGESTIONS = 30
 REPO = os.environ["REPO"]
 PR = os.environ["PR"]
 PRINT_ONLY = os.environ.get("SUGGEST_PRINT_ONLY") == "true"
+DIFF_FILE = os.environ.get("SUGGEST_DIFF", "")
 
 
 def run(*args, check=True, stdin=None):
@@ -39,6 +43,17 @@ def gh_api(endpoint, fields):
         print(f"::notice::{endpoint} rejected: {res.stderr.strip()[:200]}", file=sys.stderr)
         return None
     return json.loads(res.stdout)
+
+
+def base_lines(base, path):
+    """The lines of `path` at the PR head the agent started from."""
+    if not DIFF_FILE:
+        return run("git", "show", f"{base}:{path}", check=False).stdout.splitlines()
+    if PRINT_ONLY:
+        return []
+    res = run("gh", "api", "-H", "Accept: application/vnd.github.raw+json",
+              f"repos/{REPO}/contents/{urllib.parse.quote(path)}?ref={base}", check=False)
+    return res.stdout.splitlines() if res.returncode == 0 else []
 
 
 def fence(lines):
@@ -73,16 +88,23 @@ def parse_hunks(diff):
 
 def main():
     base = sys.argv[1]
-    # Include new files the agent created but didn't stage.
-    run("git", "add", "--intent-to-add", "--all", check=False)
-    diff = run("git", "diff", "-U0", "--no-color", "--no-ext-diff", base).stdout
+    if DIFF_FILE:
+        try:
+            with open(DIFF_FILE, encoding="utf-8", errors="replace") as f:
+                diff = f.read()
+        except OSError:
+            diff = ""
+    else:
+        # Include new files the agent created but didn't stage.
+        run("git", "add", "--intent-to-add", "--all", check=False)
+        diff = run("git", "diff", "-U0", "--no-color", "--no-ext-diff", base).stdout
     posted, fallback = [], []
 
     for path, old_start, old_len, new_lines, raw in parse_hunks(diff):
         if len(posted) >= MAX_SUGGESTIONS or path is None:
             fallback.append((path or "(deleted file)", raw))
             continue
-        original = run("git", "show", f"{base}:{path}", check=False).stdout.splitlines()
+        original = base_lines(base, path)
         if old_len == 0:
             # Pure insertion after line old_start (0 = top of file): anchor on a neighbouring line
             # and keep it in the suggestion.

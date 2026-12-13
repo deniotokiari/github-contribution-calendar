@@ -74,6 +74,17 @@ base; STRUCTURED='{"replies": [], "needs_human": false, "reason": "pushed it"}'
       export GITHUB_WORKSPACE=$git_repo
       expect "commits that never reached the branch: hand off saying so" 'Handed off: nothing reached the branch. The agent made 1 commit'
       unset GITHUB_WORKSPACE; rm -rf "$git_repo"
+# UNPUSHED (counted in the Claude job; this job has no checkout) is used when set, and git isn't asked.
+base; STRUCTURED='{"replies": [], "needs_human": false, "reason": "pushed it"}'; START=$HEAD; LOCAL_HEAD=$HEAD
+      export UNPUSHED=2
+      expect "UNPUSHED override: hand off saying 2 commits never reached the branch" 'Handed off: nothing reached the branch. The agent made 2 commit'
+      unset UNPUSHED
+base; STRUCTURED='{"replies": [], "needs_human": false, "reason": "x"}'; export UNPUSHED=0
+      expect "UNPUSHED=0: no lost commits, plain no-progress hand-off" 'Handed off: no progress'
+      unset UNPUSHED
+base; STRUCTURED='{"replies": [], "needs_human": false, "reason": "x"}'; export UNPUSHED=junk
+      expect "UNPUSHED not a number: treated as 0" 'Handed off: no progress'
+      unset UNPUSHED
 base; REASON=suggest; CLAUDE_OUTCOME=failure STRUCTURED=''
       expect "suggest mode: agent failed, only a note" 'Fix agent \(suggest mode\)'
 base; REASON=suggest; CLAUDE_OUTCOME=failure STRUCTURED=''

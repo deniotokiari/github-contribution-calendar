@@ -149,5 +149,33 @@ audit_write_only_in_publish() {
 }
 ok_if "agent-audit: only publish holds a write permission" audit_write_only_in_publish
 
+# The job where Claude runs executes ./gradlew and git on the PR's code, so it holds neither
+# `issues: write` nor `actions: write`: what writes to GitHub after it runs in a `finish` job on a
+# fresh runner (`needs:` the Claude job).
+claude_job_has_no_issue_or_actions_write() {
+  local pair f j b bad=0
+  for pair in agent-pr-fix.yml:fix agent-issue.yml:issue; do
+    f=${pair%:*} j=${pair#*:}
+    b=$(job_block "$GH/workflows/$f" "$j" | grep -vE '^ *#')
+    [ -n "$b" ] || { echo "  $f: no job $j" >&2; bad=1; continue; }
+    grep -qF 'anthropics/claude-code-action' <<<"$b" || { echo "  $f: job $j runs no claude-code-action" >&2; bad=1; }
+    if grep -qE 'issues: write|actions: write|GH_TOKEN' <<<"$b"; then echo "  $f: job $j has issues: write, actions: write or GH_TOKEN" >&2; bad=1; fi
+  done
+  return $bad
+}
+ok_if "agent-pr-fix, agent-issue: the Claude job has no issues: write, actions: write or GH_TOKEN" claude_job_has_no_issue_or_actions_write
+finish_job_on_fresh_runner() {
+  local pair f j b bad=0
+  for pair in agent-pr-fix.yml:fix agent-issue.yml:issue; do
+    f=${pair%:*} j=${pair#*:}
+    b=$(job_block "$GH/workflows/$f" finish | grep -vE '^ *#')
+    [ -n "$b" ] || { echo "  $f: no finish job" >&2; bad=1; continue; }
+    grep -qE "^    needs: \\[.*\\b$j\\b" <<<"$b" || { echo "  $f: finish doesn't need $j" >&2; bad=1; }
+    if grep -qE 'actions/checkout|claude-code-action' <<<"$b"; then echo "  $f: finish checks out code or runs a model" >&2; bad=1; fi
+  done
+  return $bad
+}
+ok_if "agent-pr-fix, agent-issue: the finish job needs the Claude job, has no checkout and no model" finish_job_on_fresh_runner
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

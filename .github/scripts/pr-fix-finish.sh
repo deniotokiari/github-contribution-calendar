@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The fix agent's last step (agent-pr-fix.yml, "Post replies and decide what's next"): answer the
+# The fix agent's last step (agent-pr-fix.yml, job `finish`, "Post replies and decide what's next"): answer the
 # threads the agent handled and decide what happens next. Every run ends in progress or a hand-off,
 # never in silence.
 # - Suggest mode: post the agent's edits as suggested changes (post-suggestions.py), answer the
@@ -15,8 +15,11 @@
 # Env: REPO, OWNER, GH_TOKEN, PR, REASON (judge | suggest | owner-review | manual), RUN_LINK,
 # START (PR head when the agent started), FIX_DIR (holds findings.json), CLAUDE_OUTCOME (the Claude
 # step's outcome), STRUCTURED (its structured output, may be empty), PRINT_ONLY ("true": change
-# nothing; also makes post-suggestions.py print only), LOCAL_HEAD (optional test hook: the workspace
-# HEAD, instead of asking git).
+# nothing; also makes post-suggestions.py print only). The job `finish` runs on a fresh runner with no
+# checkout, so what the workspace of the Claude job knew comes in as env, read there after Claude:
+# LOCAL_HEAD (the agent's HEAD; when set, even empty, git is not asked), UNPUSHED (commits in
+# START..HEAD; when set, git is not asked) and SUGGEST_DIFF (suggest mode: the agent's diff against
+# START, for post-suggestions.py). Unset, LOCAL_HEAD and UNPUSHED fall back to git in GITHUB_WORKSPACE.
 # shellcheck disable=SC2016 # GraphQL variables and jq programs in single quotes
 set -euo pipefail
 
@@ -74,7 +77,7 @@ now=""
 [ -n "$now" ] || now=$pr_head
 # "Pushed" means the agent's own commit is on the branch: the tip moving alone is not enough, since
 # the owner or the judge (update-branch) may have moved it during the run.
-local_head=${LOCAL_HEAD:-$(git -C "${GITHUB_WORKSPACE:-.}" rev-parse HEAD 2>/dev/null || true)}
+local_head=${LOCAL_HEAD-$(git -C "${GITHUB_WORKSPACE:-.}" rev-parse HEAD 2>/dev/null || true)}
 echo "local HEAD ${local_head:0:7}, branch tip ${now:0:7}, start ${START:0:7}" >&2
 pushed=false moved=false
 if [ "$now" != "$START" ]; then
@@ -146,10 +149,16 @@ if [ "$valid" = true ]; then
 fi
 
 # Commits the agent made on the runner that never reached the branch (a failed or skipped push).
-# START is the PR head the agent started from; the workspace is the PR branch checkout.
+# START is the PR head the agent started from; the workspace is the PR branch checkout. UNPUSHED
+# (counted in the Claude job) wins when set: this job has no checkout.
 unpushed=0
 if [ "$pushed" != true ]; then
-  unpushed=$(git -C "${GITHUB_WORKSPACE:-.}" rev-list --count "$START..HEAD") || unpushed=0
+  if [ -n "${UNPUSHED+set}" ]; then
+    unpushed=$UNPUSHED
+  else
+    unpushed=$(git -C "${GITHUB_WORKSPACE:-.}" rev-list --count "$START..HEAD") || unpushed=0
+  fi
+  [[ $unpushed =~ ^[0-9]+$ ]] || unpushed=0
 fi
 lost=""
 [ "$unpushed" -gt 0 ] && lost=" The agent made $unpushed commit(s) on the runner that never reached the branch (the push failed or was skipped): see the run's transcript."

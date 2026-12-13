@@ -22,10 +22,29 @@ on:
         required: true
         type: string
 
+# One run per issue from the gate to the hand-off, across the jobs below. An issue opened with
+# `auto-fix` already set fires both events: the second run queues behind the first and stops at the
+# gate (open PR or needs-human). Runs the `if` of `prepare` skips get a group of their own: in a shared
+# group they would cancel a queued run. Keep this expression in step with that `if`.
+concurrency:
+  group: ${{ (
+      contains(fromJSON('["comment","fix","merge"]'), vars.AGENT_LOOP_MODE) &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.action == 'opened' && github.event.issue.user.login == github.repository_owner) ||
+       (github.event.action == 'labeled' && github.event.label.name == 'auto-fix' && github.event.sender.login == github.repository_owner) ||
+       (github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
+        github.event.comment.user.login == github.repository_owner &&
+        contains(github.event.issue.labels.*.name, 'needs-info') &&
+        !contains(github.event.comment.body, '@claude')))
+    ) && format('agent-issue-{0}', inputs.issue || github.event.issue.number) || format('agent-issue-skip-{0}', github.run_id) }}
+  cancel-in-progress: false
+
 permissions: {}
 
 jobs:
-  issue:
+  # Gate and input, in a job of their own: the labels and comments they need are `issues: write`,
+  # which the job where Claude runs must not hold. No code is checked out here.
+  prepare:
     if: |
       contains(fromJSON('["comment","fix","merge"]'), vars.AGENT_LOOP_MODE) &&
       (github.event_name == 'workflow_dispatch' ||
@@ -35,22 +54,15 @@ jobs:
         github.event.comment.user.login == github.repository_owner &&
         contains(github.event.issue.labels.*.name, 'needs-info') &&
         !contains(github.event.comment.body, '@claude')))
-    # An issue opened with `auto-fix` already set fires both events. The second run queues behind the
-    # first and stops at the check below (open PR or needs-human), not here. Job level, so runs for
-    # other labels (skipped by `if`) don't join the group and cancel a pending run.
-    concurrency:
-      group: agent-issue-${{ inputs.issue || github.event.issue.number }}
-      cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 10
     permissions:
-      contents: write
-      pull-requests: write
-      issues: write
-      actions: read    # count the day's Claude runs (budget)
-      id-token: write
-    # GH_TOKEN is set only on the steps that call gh, not here: the Claude step runs ./gradlew and git,
-    # which can run any command, and claude-code-action brings its own token for pushing.
+      issues: write          # labels, comments
+      pull-requests: read    # the open agent PRs
+      actions: read          # count the day's Claude runs (budget)
+    outputs:
+      go: ${{ steps.gate.outputs.go }}
+      author: ${{ steps.gate.outputs.author }}
     env:
       REPO: ${{ github.repository }}
       OWNER: ${{ github.repository_owner }}
@@ -59,13 +71,11 @@ jobs:
       MAX_OPEN_AGENT_PRS: 3
       AGENT_DAILY_CLAUDE_RUNS: ${{ vars.AGENT_DAILY_CLAUDE_RUNS }}
     steps:
-      # Main's helper scripts (lib.sh, for the gate), output schema and skills, never a branch's: a
-      # run can't change its own contract or instructions. Remote at main (see the action).
-      - name: Load main's scripts, schema and skills
-        id: prep
+      # Main's helper scripts (lib.sh, for the gate) and skills, never a branch's: a run can't change
+      # its own instructions. Remote at main (see the action).
+      - name: Load main's scripts and skills
         uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main
         with:
-          schema: issue
           scripts: "true"
           skills: "true"
 
@@ -150,8 +160,54 @@ jobs:
           echo "author=$(jq -r .user.login <<<"$issue")" >> "$GITHUB_OUTPUT"
           echo "go=true" >> "$GITHUB_OUTPUT"
 
-      - name: Checkout code
+      - name: Upload the input
         if: steps.gate.outputs.go == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: issue-input
+          path: ${{ runner.temp }}/issue
+          retention-days: 1
+
+  # Where Claude runs: it executes ./gradlew and git on the repo's code, so this job holds no
+  # `issues: write` and no step after Claude writes anything to GitHub. The answer goes to the finish
+  # job as the `issue-result` artifact and the outcome as an output.
+  issue:
+    needs: prepare
+    if: needs.prepare.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+    outputs:
+      outcome: ${{ steps.result.outputs.outcome }}
+    # GH_TOKEN is set on no step here: the Claude step runs ./gradlew and git, which can run any
+    # command, and claude-code-action brings its own token for pushing.
+    env:
+      ISSUE: ${{ inputs.issue || github.event.issue.number }}
+    steps:
+      - name: Load main's schema and skills
+        id: prep
+        uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main
+        with:
+          schema: issue
+          scripts: "true"
+          skills: "true"
+
+      - name: Check the issue-fix skill
+        run: test -s "$MAIN_SKILLS/issue-fix/SKILL.md" || { echo "::error::main has no .claude/skills/issue-fix/SKILL.md"; exit 1; }
+
+      - name: Download the input
+        uses: actions/download-artifact@v8
+        with:
+          name: issue-input
+          path: ${{ runner.temp }}/issue
+
+      - name: Point the prompt at the input
+        run: echo "ISSUE_DIR=$RUNNER_TEMP/issue" >> "$GITHUB_ENV"
+
+      - name: Checkout code
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -164,14 +220,12 @@ jobs:
       # instrumented tests but doesn't run them (an emulator run outlasts the job's budget); the PR's
       # android-test check runs them, and agent-pr-fix.yml handles a failure.
       - name: Set up Android build environment
-        if: steps.gate.outputs.go == 'true'
         uses: ./.github/actions/setup-android-env
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
 
       - name: Fix with Claude
         id: claude
-        if: steps.gate.outputs.go == 'true'
         uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -181,7 +235,7 @@ jobs:
           allowed_bots: "github-actions[bot]"
           prompt: |
             REPO: ${{ github.repository }}
-            ISSUE: #${{ env.ISSUE }} (opened by ${{ steps.gate.outputs.author }})
+            ISSUE: #${{ env.ISSUE }} (opened by ${{ needs.prepare.outputs.author }})
             The issue: ${{ env.ISSUE_DIR }}/issue.md (title, body and the owner's comments)
 
             Read ${{ env.MAIN_SKILLS }}/issue-fix/SKILL.md (main's issue-fix skill) and follow it.
@@ -203,18 +257,63 @@ jobs:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
           redact-values: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
-      # Every run ends in a PR, a question (`needs-info`), a re-queue or a hand-off, never in silence.
-      - name: Hand off if no PR
-        if: always() && steps.gate.outputs.go == 'true'
+      # The answer, recovered from the transcript when the action dropped it, handed over as data (no
+      # token in this step).
+      - name: Capture the result
+        id: result
+        if: always()
         env:
-          GH_TOKEN: ${{ github.token }}
           STRUCTURED: ${{ steps.claude.outputs.structured_output }}
           EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
           CLAUDE_OUTCOME: ${{ steps.claude.outcome }}
         run: |
+          dir="$RUNNER_TEMP/issue-result"
+          mkdir -p "$dir"
           if [ -z "${STRUCTURED:-}" ] && [ -n "${EXECUTION_FILE:-}" ] && [ -x "$MAIN_SCRIPTS/structured-from-transcript.sh" ]; then
             STRUCTURED=$("$MAIN_SCRIPTS/structured-from-transcript.sh" "$EXECUTION_FILE")
           fi
+          printf '%s' "${STRUCTURED:-}" > "$dir/structured.json"
+          echo "outcome=$CLAUDE_OUTCOME" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: issue-result
+          path: ${{ runner.temp }}/issue-result
+          retention-days: 1
+          if-no-files-found: warn
+
+  # Every run ends in a PR, a question (`needs-info`), a re-queue or a hand-off, never in silence. On a
+  # fresh runner, after Claude's job is over: nothing the agent ran can have changed it. No checkout.
+  finish:
+    needs: [prepare, issue]
+    if: always() && needs.prepare.outputs.go == 'true' && needs.issue.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write          # labels, comments
+      pull-requests: read    # the issue's open PR
+    env:
+      REPO: ${{ github.repository }}
+      ISSUE: ${{ inputs.issue || github.event.issue.number }}
+      RUN_LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      CLAUDE_OUTCOME: ${{ needs.issue.outputs.outcome }}
+    steps:
+      # Missing when the Claude job died before it could upload: the hand-off below then applies.
+      - name: Download the result
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: issue-result
+          path: ${{ runner.temp }}/issue-result
+
+      - name: Hand off if no PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          STRUCTURED=""
+          [ ! -f "$RUNNER_TEMP/issue-result/structured.json" ] || STRUCTURED=$(cat "$RUNNER_TEMP/issue-result/structured.json")
           hand_off() {
             gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/in-progress" >/dev/null 2>&1 || true
             gh issue comment "$ISSUE" -R "$REPO" --body "$(printf '%s\n\n[Run](%s)' "$1" "$RUN_LINK")"
