@@ -18,7 +18,8 @@ inputs:
     default: "false"
   cache-read-only:
     description: >
-      "true" never saves the Gradle Actions cache, even on main. Default: only main saves it.
+      "true" never saves the Gradle Actions cache, even on a push to main. Default: only a push to
+      main saves it (in CI, android-test is the only writer; the other jobs pass "true").
       The release job sets it: its R8 outputs (mapping.txt) must not reach a cache PRs can restore.
     required: false
     default: "false"
@@ -62,10 +63,11 @@ runs:
     - name: Set up Gradle
       uses: gradle/actions/setup-gradle@v6
       with:
-        # Only main writes the cache (Gradle home, build cache included); PR runs reuse it without
-        # growing it. The build cache holds no secret: google-services.json values in generated
+        # Only a push to main saves the cache (Gradle home, build cache included); everything else
+        # (PRs, agent and dispatch runs, whose ref can be main too) restores it read-only. In CI
+        # android-test is the only writer. Test the event, not just the ref. The build cache holds no secret: google-services.json values in generated
         # resources are public client keys, the same as in the APK.
-        cache-read-only: ${{ inputs.cache-read-only == 'true' || github.ref != 'refs/heads/main' }}
+        cache-read-only: ${{ inputs.cache-read-only == 'true' || !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 
     - name: Enable KVM
       if: inputs.emulator == 'true'

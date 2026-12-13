@@ -106,6 +106,7 @@ jobs:
         if: env.RUN == 'true'
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
+          cache-read-only: "true"
 
       - name: Build debug APK
         if: env.RUN == 'true'
@@ -147,6 +148,7 @@ jobs:
         if: env.RUN == 'true'
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
+          cache-read-only: "true"
 
       - name: Run unit tests
         if: env.RUN == 'true'
@@ -251,6 +253,7 @@ jobs:
         if: env.RUN == 'true'
         with:
           google-services: ${{ secrets.GOOGLE_SERVICES }}
+          cache-read-only: "true"
 
       - name: Android Lint
         if: env.RUN == 'true'
