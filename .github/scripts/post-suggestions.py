@@ -64,7 +64,7 @@ def fence(lines):
 
 def parse_hunks(diff):
     """Yields (path, old_start, old_len, new_lines, raw_hunk) for every hunk of a -U0 diff."""
-    path, hunk, header = None, None, None
+    path, hunk = None, None
     for line in diff.splitlines():
         if line.startswith("diff --git"):
             if hunk:
@@ -136,7 +136,7 @@ def main():
 
     if fallback:
         parts = ["**Suggested changes that can't be attached to the PR's lines** (new files, or lines "
-                 "outside the PR's diff). Make these edits by hand:\n"]
+                 + "outside the PR's diff). Make these edits by hand:\n"]
         for path, raw in fallback:
             body = "\n".join(raw)
             f = fence(body.splitlines())

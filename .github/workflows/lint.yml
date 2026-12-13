@@ -1,10 +1,11 @@
 name: Lint automation
 
 # Lints the repo automation under .github/: actionlint for workflows and the composite actions
-# (it also runs shellcheck on every `run:` block), zizmor for Actions security (settings and
-# exceptions in .github/zizmor.yml), shellcheck for .github/scripts/ (tests included),
+# (it also runs shellcheck on the workflows' `run:` blocks), zizmor for Actions security (settings and
+# exceptions in .github/zizmor.yml), shellcheck for .github/scripts/ (tests included) and for the
+# composite actions' `run:` blocks (actionlint skips those),
 # every .github/scripts/tests/test-*.sh in one loop (no list to keep), a check that each review-eval
-# patch applies, a syntax check for the Python scripts, and a check of the agents' JSON schemas.
+# patch applies, ruff for the Python scripts, and a check of the agents' JSON schemas.
 # Runs only when .github/ changes. Not a required check: PRs that touch .github/ are High risk and merged by the owner,
 # who sees this result.
 
@@ -32,6 +33,10 @@ jobs:
       # Dependabot doesn't update these: bump both by hand from the release's checksums.txt.
       ACTIONLINT_VERSION: 1.7.12
       ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+      SHELLCHECK_VERSION: 0.12.0
+      SHELLCHECK_SHA256: 11b3672390576d2dc9d7172d52d51a90f917100b07e0f840a1a96bcc6bc9294e
+      RUFF_VERSION: 0.17.7
+      CHECK_JSONSCHEMA_VERSION: 0.40.0
     steps:
       - uses: actions/checkout@v7
         with:
@@ -46,7 +51,19 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" actionlint
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
 
-      # shellcheck comes preinstalled on ubuntu-latest; actionlint uses it for `run:` blocks.
+      # Pinned, not the runner's preinstalled copy, so a runner image update can't change the findings
+      # (actionlint runs it on the workflows' `run:` blocks, and the steps below on the scripts).
+      # Placed first on PATH.
+      - name: Install shellcheck
+        run: |
+          tarball="shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.gz"
+          mkdir "$RUNNER_TEMP/shellcheck"
+          curl -sSfL -o "$RUNNER_TEMP/$tarball" \
+            "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/$tarball"
+          echo "$SHELLCHECK_SHA256  $RUNNER_TEMP/$tarball" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP/shellcheck" --strip-components=1 "shellcheck-v${SHELLCHECK_VERSION}/shellcheck"
+          echo "$RUNNER_TEMP/shellcheck" >> "$GITHUB_PATH"
+
       - name: actionlint
         run: |
           actionlint --version
@@ -58,14 +75,40 @@ jobs:
       # to look up action refs.
       - name: zizmor
         if: ${{ !cancelled() }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ZIZMOR_VERSION: 1.33.1
-        run: pipx run "zizmor==$ZIZMOR_VERSION" --config .github/zizmor.yml --min-severity low --format github .github/
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          version: 1.33.1
+          inputs: .github/
+          config: .github/zizmor.yml
+          min-severity: low
+          # Findings as annotations; the SARIF upload to code scanning needs security-events: write.
+          advanced-security: "false"
+          annotations: "true"
 
       - name: shellcheck scripts
         if: ${{ !cancelled() }}
         run: shellcheck .github/scripts/*.sh .github/scripts/tests/*.sh .github/scripts/tests/gh
+
+      # actionlint reads only workflow files, so the composite actions' `run:` blocks are extracted
+      # (yq, preinstalled on ubuntu runners) and checked here. A `${{ }}` expression isn't shell: it is
+      # replaced by the plain word EXPR first (inside quotes it stays a harmless string).
+      - name: shellcheck composite actions
+        if: ${{ !cancelled() }}
+        run: |
+          rc=0
+          dir=$(mktemp -d)
+          for action in .github/actions/*/action.yml; do
+            name=$(basename "$(dirname "$action")")
+            count=$(yq '.runs.steps | length' "$action")
+            for ((i = 0; i < count; i++)); do
+              script="$dir/$name-$i.sh"
+              yq -r ".runs.steps[$i] | select(has(\"run\")) | .run" "$action" | sed -E 's/\$\{\{[^}]*\}\}/EXPR/g' > "$script"
+              [ -s "$script" ] || continue
+              echo "== $action step $i"
+              shellcheck -s bash "$script" || rc=1
+            done
+          done
+          exit "$rc"
 
       # Every .github/scripts/tests/test-*.sh runs here, so a new test is picked up without editing
       # this file. They run against fixtures (fake gh, no API): the judge merges with the owner's PAT,
@@ -98,13 +141,16 @@ jobs:
           done
           exit "$rc"
 
-      - name: Python syntax
+      - name: Python (ruff)
         if: ${{ !cancelled() }}
-        run: python3 -m py_compile .github/scripts/*.py
+        run: |
+          python3 -m py_compile .github/scripts/*.py
+          pipx run "ruff==$RUFF_VERSION" check .github/scripts/*.py
 
       # The agents' structured-output schemas go inside '…' in claude_args.
       - name: Output schemas
         if: ${{ !cancelled() }}
         run: |
+          pipx run "check-jsonschema==$CHECK_JSONSCHEMA_VERSION" --check-metaschema .github/schemas/*.json
           for f in .github/schemas/*.json; do jq empty "$f"; done
           if grep -l "'" .github/schemas/*.json; then echo "::error::single quote in a schema"; exit 1; fi

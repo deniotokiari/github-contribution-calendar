@@ -110,6 +110,16 @@ pushed_stale; expect "pushed (branch ref moved, PR head stale): replies \"Fixed 
 pushed_stale; expect_not "pushed (branch ref moved, PR head stale): no hand-off" 'Handed off'
 pushed_stale; expect "pushed: waits for CI" 'Pushed 2222222: CI, the review and the judge run on it'
 pushed_stale; expect_not "pushed: not needs-human" 'needs-human'
+# A push is progress even when the run then failed (turn cap): no hand-off, the loop goes on.
+pushed_failed() { pushed_stale; CLAUDE_OUTCOME=failure; }
+pushed_failed; expect "outcome failure but pushed: progress path" 'Pushed 2222222: CI, the review and the judge run on it'
+pushed_failed; expect_not "outcome failure but pushed: no needs-human, no hand-off" 'needs-human|Handed off'
+pushed_failed; STRUCTURED=''
+      expect_not "outcome failure, pushed, no result: no hand-off" 'needs-human|Handed off'
+pushed_failed; STRUCTURED=''
+      expect "outcome failure, pushed, no result: progress path" 'Pushed 2222222'
+base; CLAUDE_OUTCOME=failure
+      expect "outcome failure, nothing pushed: still hands off" 'Handed off: the fix agent failed'
 base; jq '.state = "closed" | .merged = true' "$F/pr.json" > "$F/p" && mv "$F/p" "$F/pr.json"
       expect "PR merged meanwhile: says closed" 'PR #7 is closed \(merged: true\); nothing to do'
 base; jq '.state = "closed" | .merged = true' "$F/pr.json" > "$F/p" && mv "$F/p" "$F/pr.json"

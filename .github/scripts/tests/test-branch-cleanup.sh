@@ -21,9 +21,9 @@ ref() {
     '{name: $n, target: {oid: $o, committedDate: $d},
       associatedPullRequests: {nodes: [$ARGS.positional[] | fromjson]}}' "$@"
 }
-pr() {   # <number> <state> <head oid> [closedAt]
-  jq -nc --argjson n "$1" --arg s "$2" --arg o "$3" --arg c "${4:-}" \
-    '{number: $n, state: $s, headRefOid: $o, closedAt: (if $c == "" then null else $c end)}'
+pr() {   # <number> <state> <head oid> [closedAt] [baseRefName]
+  jq -nc --argjson n "$1" --arg s "$2" --arg o "$3" --arg c "${4:-}" --arg b "${5:-main}" \
+    '{number: $n, state: $s, headRefOid: $o, closedAt: (if $c == "" then null else $c end), baseRefName: $b}'
 }
 
 # Two pages, like gh api graphql --paginate prints them.
@@ -38,7 +38,11 @@ page() { jq -n --argjson nodes "$1" '{data: {repository: {defaultBranchRef: {nam
   page "$(jq -s . <(ref feat/pushed-after-merge a6 "$NEW" "$(pr 4 MERGED old)") \
     <(ref feat/reopened a7 "$OLD" "$(pr 5 CLOSED a7 "$OLD")" "$(pr 6 OPEN a7)") \
     <(ref wip/stale a8 "$OLD") <(ref wip/fresh a9 "$NEW") \
-    <(ref feat/stale-after-merge b1 "$OLD" "$(pr 7 MERGED old)"))"
+    <(ref feat/stale-after-merge b1 "$OLD" "$(pr 7 MERGED old)") \
+    <(ref feat/base-of-pr c1 "$OLD") \
+    <(ref feat/child c2 "$NEW" "$(pr 11 OPEN c2 "" feat/base-of-pr)") \
+    <(ref feat/base-merged-pr c3 "$OLD") \
+    <(ref feat/child-closed c4 "$NEW" "$(pr 12 CLOSED c4 "$OLD" feat/base-merged-pr)"))"
 } >"$tmp/pages.json"
 
 out=$(REPO=o/r NOW=$NOW DRY_RUN=true BRANCHES_JSON="$tmp/pages.json" "$CLEANUP")
@@ -62,11 +66,18 @@ expect "reopened PR kept" "keep    feat/reopened"
 expect "stale branch deleted" "would delete wip/stale"
 expect "fresh branch kept" "keep    wip/fresh"
 expect "push after merge deleted once stale" "would delete feat/stale-after-merge"
-expect "summary" "would delete 5 branch(es), 0 failed"
+expect "keeps the base of an open PR, even when stale" "keep    feat/base-of-pr"
+expect "a branch that is only the base of a closed PR is still stale" "would delete feat/base-merged-pr"
+expect "summary" "would delete 7 branch(es), 0 failed"
 
 # STALE_DAYS above the branch age keeps the stale ones.
 out=$(REPO=o/r NOW=$NOW DRY_RUN=true STALE_DAYS=60 BRANCHES_JSON="$tmp/pages.json" "$CLEANUP")
 expect "STALE_DAYS=60 keeps a 38-day-old branch" "keep    wip/stale"
+
+# STALE_DAYS=0 means 0, not the default 14: a 4-day-old branch with no PR is stale.
+out=$(REPO=o/r NOW=$NOW DRY_RUN=true STALE_DAYS=0 BRANCHES_JSON="$tmp/pages.json" "$CLEANUP")
+expect "STALE_DAYS=0 deletes a 4-day-old branch" "would delete wip/fresh"
+expect "STALE_DAYS=0 still keeps the base of an open PR" "keep    feat/base-of-pr"
 
 if REPO=o/r STALE_DAYS=x BRANCHES_JSON="$tmp/pages.json" "$CLEANUP" >/dev/null 2>&1; then
   fail=$((fail + 1)); echo "FAIL bad STALE_DAYS accepted"

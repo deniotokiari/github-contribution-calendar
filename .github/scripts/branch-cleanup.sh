@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Deletes old branches on the remote (branch-cleanup.yml). Never touches the default branch, `main`,
-# `archive/*`, or a branch that is the head of an open PR. Deletes the rest when either:
+# `archive/*`, a branch that is the head of an open PR, or one that is the base of an open PR (the
+# PR would be closed with it). Deletes the rest when either:
 #   - merged: a merged PR has the branch's current head commit (nothing was pushed after);
 #   - closed: a PR closed without merging has the current head commit and was closed more than
 #             STALE_DAYS ago (a grace period, so abandoned work can be picked up again);
@@ -30,7 +31,7 @@ QUERY='query($owner: String!, $name: String!, $endCursor: String) {
       nodes {
         name
         target { ... on Commit { oid committedDate } }
-        associatedPullRequests(first: 20) { nodes { number state headRefOid closedAt } }
+        associatedPullRequests(first: 20) { nodes { number state headRefOid closedAt baseRefName } }
       }
     }
   }
@@ -45,7 +46,9 @@ fi
 # One line per branch: <action>\t<name>\t<reason>, action is keep or delete.
 plan=$(jq -rs --argjson now "$NOW" --argjson days "$STALE_DAYS" '
   (.[0].data.repository.defaultBranchRef.name) as $default
-  | [.[].data.repository.refs.nodes[]] | sort_by(.name)[]
+  | [.[].data.repository.refs.nodes[]] as $refs
+  | ([$refs[].associatedPullRequests.nodes // [] | .[] | select(.state == "OPEN") | .baseRefName]) as $bases
+  | $refs | sort_by(.name)[]
   | .name as $n
   | (.target.oid // "") as $oid
   | (.associatedPullRequests.nodes // []) as $prs
@@ -57,6 +60,7 @@ plan=$(jq -rs --argjson now "$NOW" --argjson days "$STALE_DAYS" '
   | if $n == $default or $n == "main" then ["keep", $n, "default branch"]
     elif $n | startswith("archive/") then ["keep", $n, "archived"]
     elif $open then ["keep", $n, "open PR #\($open.number)"]
+    elif $bases | index($n) then ["keep", $n, "base of an open PR"]
     elif $merged then ["delete", $n, "PR #\($merged.number) merged"]
     elif $closed and ($closed_days == null or $closed_days >= $days) then ["delete", $n, "PR #\($closed.number) closed \($closed_days // "?") days ago"]
     elif $closed then ["keep", $n, "PR #\($closed.number) closed \($closed_days) days ago, kept for \($days)"]

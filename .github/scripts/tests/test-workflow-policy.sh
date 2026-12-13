@@ -308,5 +308,76 @@ events_merged_checks_default_branch() {
 }
 ok_if "agent-events: the merged job only acts on the default branch" events_merged_checks_default_branch
 
+# Task 13.1: lint tooling is pinned, and ci.yml's concurrency keeps main's pending push runs alive.
+LINT="$GH/workflows/lint.yml"
+lint_pins_shellcheck_with_sha256() {
+  grep -qE '^ +SHELLCHECK_VERSION: [0-9]+\.[0-9]+\.[0-9]+$' "$LINT" &&
+    grep -qE '^ +SHELLCHECK_SHA256: [0-9a-f]{64}$' "$LINT" &&
+    grep -qF 'sha256sum -c -' "$LINT"
+}
+ok_if "lint.yml pins shellcheck with a sha256" lint_pins_shellcheck_with_sha256
+
+lint_zizmor_action_is_sha_pinned() {
+  grep -qE '^ +uses: zizmorcore/zizmor-action@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+$' "$LINT" &&
+    grep -qE '^ +version: [0-9]+\.[0-9]+\.[0-9]+$' "$LINT"
+}
+ok_if "lint.yml: zizmor-action is pinned to a commit SHA, with a zizmor version" lint_zizmor_action_is_sha_pinned
+
+lint_pins_python_tools() {
+  grep -qE '^ +RUFF_VERSION: [0-9]+\.[0-9]+\.[0-9]+$' "$LINT" &&
+    grep -qE '^ +CHECK_JSONSCHEMA_VERSION: [0-9]+\.[0-9]+\.[0-9]+$' "$LINT"
+}
+ok_if "lint.yml pins ruff and check-jsonschema" lint_pins_python_tools
+
+ci_concurrency_is_per_sha_on_push() {
+  local group
+  group=$(awk '/^concurrency:/{on=1;next} on&&/^[a-z]/{exit} on' "$CI" | grep -E '^ +group:')
+  grep -qF "github.event_name == 'push' && github.sha || github.ref" <<<"$group"
+}
+ok_if "ci.yml: a push run gets a per-commit concurrency group" ci_concurrency_is_per_sha_on_push
+
+# `0 || 14` is 14: a stale_days of 0 must reach the script as 0.
+branch_cleanup_keeps_zero_stale_days() {
+  ! grep -qE 'inputs\.stale_days \|\|' "$GH/workflows/branch-cleanup.yml"
+}
+ok_if "branch-cleanup.yml: stale_days 0 isn't turned into the default" branch_cleanup_keeps_zero_stale_days
+
+# The three dangerous triggers are ignored on their own lines, not for the whole file.
+dangerous_triggers_ignored_inline() {
+  local pair f t bad=0
+  for pair in agent-issue.yml:issue_comment agent-judge.yml:workflow_run claude.yml:issue_comment; do
+    f=${pair%:*} t=${pair#*:}
+    grep -qE "^  $t: # zizmor: ignore\[dangerous-triggers\]\$" "$GH/workflows/$f" || { echo "  $f: no inline ignore on $t" >&2; bad=1; }
+  done
+  if grep -qE '^ +ignore:' "$GH/zizmor.yml"; then echo "  zizmor.yml still has a whole-file ignore" >&2; bad=1; fi
+  return $bad
+}
+ok_if "zizmor: dangerous-triggers is ignored inline on the trigger lines" dangerous_triggers_ignored_inline
+
+# agent-pr-fix: a gate crash before go hands the PR off.
+# shellcheck disable=SC2016
+prfix_prepare_hands_off_on_failed_setup() {
+  local f="$GH/workflows/agent-pr-fix.yml" bad=0
+  grep -qF -- "if: failure() && steps.gate.outputs.go != 'true'" "$f" || bad=1
+  grep -qF '[[ $PR =~ ^[0-9]+$ ]] || { echo "::warning::pr input is not a number; nothing to hand off"' "$f" \
+    || { echo "  agent-pr-fix.yml: hand-off step lacks the digit guard" >&2; bad=1; }
+  grep -qF '[[ $PR =~ ^[0-9]+$ ]] || stop "pr input is not a number"' "$f" \
+    || { echo "  agent-pr-fix.yml: gate lacks the digit check" >&2; bad=1; }
+  return $bad
+}
+ok_if "agent-pr-fix: prepare hands off when setup fails before the gate opens" prfix_prepare_hands_off_on_failed_setup
+
+# The Claude jobs run up to 120 turns: the job timeout must leave room.
+claude_jobs_have_60_minutes() {
+  local pair f j bad=0
+  for pair in agent-pr-fix.yml:fix agent-issue.yml:issue; do
+    f=${pair%:*} j=${pair#*:}
+    awk -v j="  $j:" '$0 == j {on=1; next} on && /^  [a-z-]+:$/ {exit} on && /timeout-minutes: 60$/ {found=1} END {exit !found}' "$GH/workflows/$f" \
+      || { echo "  $f: $j job lacks timeout-minutes: 60" >&2; bad=1; }
+  done
+  return $bad
+}
+ok_if "agent-pr-fix, agent-issue: the Claude job times out at 60 minutes" claude_jobs_have_60_minutes
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

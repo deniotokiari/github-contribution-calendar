@@ -13,7 +13,7 @@ name: Agent judge
 # 24 h merge cap, mergeability unknown); see .github/scripts/agent-judge-sweep.sh.
 
 on:
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: [ CI ]
     types: [ completed ]
     # CI on main (pushes, release) never needs a judge; filtering here avoids a skipped run each time.
