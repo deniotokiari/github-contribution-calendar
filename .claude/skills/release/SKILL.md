@@ -42,14 +42,19 @@ reword and re-run.
 
 ## Recovery
 
-- **The upload succeeded but the tag or bump failed**: re-run the workflow. `prepare` sees the tag on the
-  release commit (`already_released`) or, if the tag never got pushed, the build runs again and Play
-  rejects the duplicate versionCode. In that second case, create the tag by hand on the released commit
-  (creating tags is allowed), then re-run: the build and upload are skipped, and the tag and bump
-  jobs run.
-- **A failure before the upload**: nothing was released and no tag exists. Fix the cause and re-run.
+`prepare` pins the current main HEAD on every dispatch and on "Re-run all jobs", so a full re-run is only
+safe while main still is the release commit.
+
+- **A failure after the `release` job succeeded (the tag or the bump failed)**: use GitHub's "Re-run
+  failed jobs" on the same run. It reuses `prepare`'s outputs and the release job's success: no rebuild
+  and no new approval. This also closes the case "upload ok, tag push failed".
+- **A failure before or during the upload**: nothing was released and no tag exists. Fix the cause, then
+  "Re-run all jobs" or dispatch again. This works only while main HEAD is still the release commit. If main
+  has moved, bump `versionName`/`versionCode` on main first and release that.
 - **A tag on the wrong commit**: only the owner can fix it. A tag ruleset blocks deleting, moving and
   force-pushing tags, so the owner lifts it briefly or bumps `versionName` on main instead.
+
+An `already_released` re-run and a dry run both still wait for the `release` environment approval.
 
 ## Store assets
 

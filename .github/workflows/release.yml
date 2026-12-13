@@ -84,7 +84,7 @@ jobs:
           existing=$(awk '$2 ~ /\^\{\}$/ {print $1}' <<<"$refs")
           [ -n "$existing" ] || existing=$(awk '{print $1}' <<<"$refs")
           if [ -n "$existing" ] && [ "$existing" != "$SHA" ]; then
-            echo "::error::Tag $TAG already exists on $existing, not $SHA. Bump versionName on main first."
+            echo "::error::Tag $TAG already exists on $existing, not $SHA. Either main moved since that release (bump versionName/versionCode on main and release that) or the tag is on the wrong commit (owner fix)."
             exit 1
           fi
           if [ -n "$existing" ]; then
@@ -97,6 +97,8 @@ jobs:
 
       # main's push already ran CI on this commit in most cases: reuse that result instead of
       # building and testing the same commit again. Anything but four green checks runs CI.
+      # ci.yml's `lint` job doesn't run under workflow_call, so when release falls back to calling CI,
+      # lint isn't re-run: reuse needs a green lint from the push run.
       - name: Check CI on the release commit
         id: ci_state
         env:
@@ -350,6 +352,8 @@ jobs:
       VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
     steps:
       # Keeps the token in git config on purpose: this job pushes the release tag.
+      # fetch-depth: 0 is required: it fetches the tags, so the "already on SHA, keep it" path below
+      # sees an existing tag instead of trying (and failing) to push it again.
       - uses: actions/checkout@v7 # zizmor: ignore[artipacked]
         with:
           ref: ${{ needs.prepare.outputs.sha }}
@@ -363,7 +367,7 @@ jobs:
           if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
             existing=$(git rev-list -n 1 "$tag")
             if [ "$existing" != "$SHA" ]; then
-              echo "::error::Tag $tag already exists on $existing, not $SHA. Bump versionName on main first."
+              echo "::error::Tag $tag already exists on $existing, not $SHA. Either main moved since that release (bump versionName/versionCode on main and release that) or the tag is on the wrong commit (owner fix)."
               exit 1
             fi
             echo "Tag $tag already on $SHA (re-run), keeping it."
