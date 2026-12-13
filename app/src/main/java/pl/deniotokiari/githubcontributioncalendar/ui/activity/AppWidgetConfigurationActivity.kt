@@ -60,9 +60,7 @@ class AppWidgetConfigurationActivity :
 
     private val launcher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-            viewModel.trackIsIgnoringBatteryOptimizations()
-
-            setContent { MainContent() }
+            showContent()
         }
 
     @SuppressLint("BatteryLife")
@@ -79,9 +77,7 @@ class AppWidgetConfigurationActivity :
 
         if (savedInstanceState != null || viewModel.isIgnoringBatteryOptimizations()) {
             // Recreated (rotation, process death): the prompt was already shown, don't ask again.
-            viewModel.trackIsIgnoringBatteryOptimizations()
-
-            setContent { MainContent() }
+            showContent()
         } else {
             launcher.launch(
                 Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
@@ -89,6 +85,15 @@ class AppWidgetConfigurationActivity :
                 },
             )
         }
+    }
+
+    // The only setContent call site. rememberSaveable keys saved state by the composition's key hash,
+    // which includes the source position of the setContent lambda: content set from two places would
+    // drop the typed username when an instance shown after the prompt is recreated.
+    private fun showContent() {
+        viewModel.trackIsIgnoringBatteryOptimizations()
+
+        setContent { MainContent() }
     }
 
     @Composable
