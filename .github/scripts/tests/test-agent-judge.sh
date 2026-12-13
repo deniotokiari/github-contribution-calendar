@@ -344,7 +344,7 @@ base; main_red; echo '{"behind_by": 2}' > "$F/compare.json"
 base; main_red; echo '{"behind_by": 2}' > "$F/compare.json"
       expect "main red: clean behind PR says why" merge 'decision: waiting: main is red$'
 base; touch "$F/main-runs.fail"
-      expect "main CI lookup errors: waits" merge 'decision: waiting'
+      expect "main CI lookup errors: waits" merge "decision: waiting: can't read main CI$"
 base; touch "$F/main-runs.fail"
       expect_not "main CI lookup errors: no merge" merge 'decision: merged$'
 base; echo '{"workflow_runs": []}' > "$F/main-runs.json"
@@ -390,6 +390,17 @@ base; set_fx pr.json '.labels = [{"name": "hold"}, {"name": "needs-human"}]'; ap
       expect "hold still wins over approve" merge 'labeled hold'
 base; set_fx pr.json '.labels = [{"name": "hold"}]'; approved
       expect_not "hold with approve: no merge" merge 'decision: merged$'
+needs_human_red() { set_fx pr.json '.labels = [{"name": "needs-human"}]'; approved; set_fx jobs.json '.jobs[0].conclusion = "failure"'; }
+base; needs_human_red; expect "approved needs-human PR, red CI: stops" merge 'decision: approved, but not clean$'
+base; needs_human_red; expect_not "approved needs-human PR, red CI: no fix round" merge 'fix round'
+base; needs_human_red; echo "Could not resolve com.android.tools.build:gradle:9.0.0" > "$F/failed.log"
+      expect_not "approved needs-human PR, flaky-looking red CI: no re-run" merge 're-running'
+base; needs_human_red; thread; set_fx pr.json '.labels = [{"name": "needs-human"}, {"name": "fix-round-3"}]'
+      expect_not "approved needs-human PR at the round cap: no new hand-off" merge 'handed off|labels\[\]=needs-human'
+base; echo '{"behind_by": null}' > "$F/compare.json"
+      expect "behind unreadable: waits" merge "decision: waiting: can't read behind$"
+base; echo '{"behind_by": null}' > "$F/compare.json"
+      expect_not "behind unreadable: no merge" merge 'decision: merged$'
 base; expect_not "merge without needs-human: no label removal" merge 'labels/needs-human'
 
 base; expect "mode off: nothing" off "mode 'off': nothing to do"

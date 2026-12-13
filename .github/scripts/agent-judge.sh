@@ -307,6 +307,9 @@ facts=$(
   printf -- '- Mergeable: **%s**, behind `%s` by %s commit(s)\n' "$mergeable" "$base" "$behind"
 )
 
+# Fail closed: an unreadable behind count must not read as "up to date".
+[[ $behind =~ ^[0-9]+$ ]] || { write_state "waiting: can't read behind" "$facts"; exit 0; }
+
 if [ "$mergeable" = null ]; then
   write_state "waiting: mergeability unknown" "$facts"$'\n\n'"GitHub hasn't computed mergeability yet. Run \`gh workflow run agent-judge.yml -f pr=$pr\` to re-check."
   exit 0
@@ -314,6 +317,13 @@ fi
 
 clean=false
 [ "$ci_ok" = true ] && [ "$open" -eq 0 ] && [ "$mergeable" = true ] && clean=true
+
+# The owner's Approve gets a needs-human PR past the label exit only to merge it. Not clean: stop
+# here, before any re-run, fix round or hand-off (a fix push would void the Approve and strand it).
+if grep -qx needs-human <<<"$labels" && [ "$owner_approved" = true ] && [ "$clean" != true ]; then
+  write_state "approved, but not clean" "Approved by @$OWNER, but this PR is labeled \`needs-human\` and isn't clean, so the judge neither merges it nor sends it to the fix agent. Fix it and Approve the new head, or merge it yourself."$'\n\n'"$facts"
+  exit 0
+fi
 
 # ---------------------------------------------------------------- decision
 # 1. Things the fix agent can't do: hand off without spending a round. (A clean Dependabot major
@@ -394,6 +404,7 @@ merge_pr() {
   # Main may have moved since the facts were read (the merge-cap scan takes a while): re-check, and
   # update instead of merging a head that wasn't tested on current main.
   behind=$(gh api "repos/$REPO/compare/$base...$head" --jq .behind_by)
+  [[ $behind =~ ^[0-9]+$ ]] || { write_state "waiting: can't read behind" "$facts"; exit 0; }
   [ "$behind" -gt 0 ] && update_behind
   if [ "$MODE" != merge ]; then write_state "would merge" "$facts"; exit 0; fi
   [ -n "$MERGE_TOKEN" ] || { hand_off "Clean, but \`MERGE_TOKEN\` is not set."$'\n\n'"$facts"; exit 0; }
