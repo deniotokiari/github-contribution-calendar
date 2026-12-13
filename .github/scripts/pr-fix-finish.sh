@@ -30,6 +30,13 @@ SCRIPTS=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=lib.sh
 source "$SCRIPTS/lib.sh"
 
+# findings.json is missing when the inputs never arrived (the prepare job failed): no thread is known.
+findings_file="$FIX_DIR/findings.json"
+if [ ! -f "$findings_file" ]; then
+  findings_file=$(mktemp)
+  echo '[]' > "$findings_file"
+fi
+
 reply_q='mutation($t: ID!, $b: String!) { addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $t, body: $b}) { comment { id } } }'
 reply() {   # <thread id> <body>
   act gh api graphql -f query="$reply_q" -f t="$1" -f b="$2" >/dev/null </dev/null || echo "::warning::reply on $1 failed"
@@ -53,7 +60,7 @@ hand_off() {
 }
 # The agent's replies for threads in findings.json only, one JSON object per line.
 handled_replies() {
-  jq -c --slurpfile t "$FIX_DIR/findings.json" \
+  jq -c --slurpfile t "$findings_file" \
     '.replies[] | select(.thread_id as $id | $t[0] | any(.id == $id))' <<<"$out"
 }
 
@@ -78,6 +85,7 @@ now=""
 # "Pushed" means the agent's own commit is on the branch: the tip moving alone is not enough, since
 # the owner or the judge (update-branch) may have moved it during the run.
 local_head=${LOCAL_HEAD-$(git -C "${GITHUB_WORKSPACE:-.}" rev-parse HEAD 2>/dev/null || true)}
+[[ $local_head =~ ^[0-9a-f]{40}$ ]] || local_head=""   # a value from an artifact or output: a sha or nothing
 echo "local HEAD ${local_head:0:7}, branch tip ${now:0:7}, start ${START:0:7}" >&2
 pushed=false moved=false
 if [ "$now" != "$START" ]; then

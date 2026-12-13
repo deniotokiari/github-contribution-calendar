@@ -49,8 +49,8 @@ def base_lines(base, path):
     """The lines of `path` at the PR head the agent started from."""
     if not DIFF_FILE:
         return run("git", "show", f"{base}:{path}", check=False).stdout.splitlines()
-    if PRINT_ONLY:
-        return []
+    if path.startswith("/") or ".." in path.split("/"):
+        return []   # the diff is data from the agent's job: never turn it into another API path
     res = run("gh", "api", "-H", "Accept: application/vnd.github.raw+json",
               f"repos/{REPO}/contents/{urllib.parse.quote(path)}?ref={base}", check=False)
     return res.stdout.splitlines() if res.returncode == 0 else []

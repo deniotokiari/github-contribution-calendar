@@ -177,5 +177,22 @@ finish_job_on_fresh_runner() {
 }
 ok_if "agent-pr-fix, agent-issue: the finish job needs the Claude job, has no checkout and no model" finish_job_on_fresh_runner
 
+# agent-issue's workflow-level concurrency group repeats the `if` of its first job (runs that job
+# skips must get a group of their own), so the two share their condition terms.
+issue_concurrency_matches_prepare_if() {
+  local f="$GH/workflows/agent-issue.yml" group cond term bad=0
+  group=$(awk '/^concurrency:/{on=1} on&&/^permissions:/{exit} on' "$f" | grep -vE '^ *#')
+  cond=$(job_block "$f" prepare | awk '/^    if:/{on=1;next} on&&/^    [a-z-]+:/{exit} on' | grep -vE '^ *#')
+  [ -n "$group" ] && [ -n "$cond" ] || { echo "  agent-issue.yml: no group or no prepare if" >&2; return 1; }
+  for term in "vars.AGENT_LOOP_MODE" "github.event_name == 'workflow_dispatch'" "github.event.action == 'opened'" \
+              "github.event.label.name == 'auto-fix'" "github.event.issue.pull_request" "contains(github.event.issue.labels.*.name, 'needs-info')" \
+              "!contains(github.event.comment.body, '@claude')" "agent-issue-skip-"; do
+    [ "$term" = "agent-issue-skip-" ] || grep -qF -- "$term" <<<"$cond" || { echo "  prepare if lacks: $term" >&2; bad=1; }
+    grep -qF -- "$term" <<<"$group" || { echo "  concurrency group lacks: $term" >&2; bad=1; }
+  done
+  return $bad
+}
+ok_if "agent-issue: the concurrency group repeats the prepare job's condition" issue_concurrency_matches_prepare_if
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

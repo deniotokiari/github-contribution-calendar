@@ -288,7 +288,9 @@ jobs:
   # fresh runner, after Claude's job is over: nothing the agent ran can have changed it. No checkout.
   finish:
     needs: [prepare, issue]
-    if: always() && needs.prepare.outputs.go == 'true' && needs.issue.result != 'skipped'
+    # Also when the Claude job was skipped because `prepare` failed after the gate opened: the run
+    # must still end in a hand-off, not in silence.
+    if: always() && needs.prepare.outputs.go == 'true' && (needs.issue.result != 'skipped' || needs.prepare.result == 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

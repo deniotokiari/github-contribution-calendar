@@ -327,7 +327,9 @@ jobs:
   # the write permissions and main's scripts, and no checkout.
   finish:
     needs: [prepare, fix]
-    if: always() && needs.prepare.outputs.go == 'true' && needs.fix.result != 'skipped'
+    # Also when the Claude job was skipped because `prepare` failed after the gate opened: the run
+    # must still end in a hand-off, not in silence.
+    if: always() && needs.prepare.outputs.go == 'true' && (needs.fix.result != 'skipped' || needs.prepare.result == 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -351,7 +353,9 @@ jobs:
         with:
           scripts: "true"
 
+      # Missing when `prepare` failed after the gate opened: the script then hands off.
       - name: Download the inputs
+        continue-on-error: true
         uses: actions/download-artifact@v8
         with:
           name: fix-input

@@ -29,6 +29,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --jq|-q) jq_expr=$2; shift 2 ;;
     -X|--method) method=$2; shift 2 ;;
+    -H|--header) shift 2 ;;
     -i|--include) include=true; shift ;;
     -D|--dir) dir=$2; shift 2 ;;
     --state) state=$2; shift 2 ;;
@@ -74,6 +75,7 @@ case "$cmd" in
       repos/*/actions/runs/*/jobs*) out "$(fx jobs.json '{"jobs":[]}')" ;;
       repos/*/actions/runs/*/artifacts*) out "$(fx artifacts.json '{"artifacts":[]}')" ;;
       repos/*/actions/artifacts*) out "$(fx repo-artifacts.json '{"artifacts":[]}')" ;;
+      repos/*/contents/*) fx contents.txt ''; echo ;;   # raw file at the base sha (contents.txt)
       repos/*/compare/*) out "$(fx compare.json '{"behind_by":0}')" ;;
       *) echo "fake gh: no fixture for api $path" >&2; exit 1 ;;
     esac ;;

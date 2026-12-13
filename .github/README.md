@@ -72,8 +72,12 @@ the PR (or from the agent's edits mid-run):
 - those jobs check out with `persist-credentials: false`: `actions/checkout` otherwise keeps the job's
   `GITHUB_TOKEN` in a git credentials file that claude-code-action doesn't remove, so Claude's pushes go
   out as `github-actions[bot]` (their PR runs wait for approval) and the code Claude runs can read the token;
-- workflows triggered by comments or labels put `concurrency` on the job, not the workflow: GitHub keeps
-  one pending run per group, so a run skipped by `if` in a workflow-level group would cancel a queued one;
+- workflows triggered by comments or labels must not share a concurrency group with runs their `if` skips:
+  GitHub keeps one pending run per group, so a skipped run would cancel a queued one. `agent-pr-fix.yml` is
+  started only by dispatch, so its group is on the workflow. `agent-issue.yml` has three jobs that must stay
+  under one lock, so its group is on the workflow too, and the expression repeats `prepare`'s `if`: a run
+  that job would skip gets a group of its own (`agent-issue-skip-<run id>`). `test-workflow-policy.sh`
+  checks the two conditions share their terms;
 - the judge runs from main via `workflow_run`, the fix agent only via `workflow_dispatch` (also for
   owner reviews), and the review reads main's `CLAUDE.md` and `review-guidelines.md`;
 - agent skills live in `.claude/skills/` (local sessions find them there). A job that uses one gets
