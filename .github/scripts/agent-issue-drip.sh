@@ -85,13 +85,16 @@ base=$(dispatch_runs) || { echo "::warning::could not count dispatch runs: not w
 failed=0
 sent=0
 while IFS= read -r n; do
-  act gh issue edit "$n" -R "$REPO" --remove-label queued
+  # in-progress goes on at dispatch, not when the run's gate starts: a drip in between would see
+  # neither label and could hand out an overlapping bundle. The gate never reads in-progress, and
+  # it removes it again when it stops before starting the agent.
+  act gh issue edit "$n" -R "$REPO" --remove-label queued --add-label in-progress
   if act gh workflow run agent-issue.yml -R "$REPO" -f issue="$n"; then
     echo "dispatched #$n"
     sent=$((sent + 1))
   else
     echo "::warning::dispatch of #$n failed: queued again"
-    act gh issue edit "$n" -R "$REPO" --add-label queued || echo "::warning::could not re-add queued to #$n"
+    act gh issue edit "$n" -R "$REPO" --add-label queued --remove-label in-progress || echo "::warning::could not re-add queued to #$n"
     failed=1
   fi
 done <<<"$picks"

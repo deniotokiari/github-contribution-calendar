@@ -69,6 +69,14 @@ jq -s . <(issuef 21 2026-12-02T00:00:00Z $'<!-- files: app/B.kt -->' weekly-revi
         <(issuef 23 2026-12-04T00:00:00Z $'<!-- files: app/E.kt -->' weekly-review queued) > "$D/o3.json"
 check "drip: overlapping candidates in one batch: the older wins, a disjoint one still goes" "21 23" "$(wr_drip_pick 5 "$D/o3.json" | tr '\n' ' ' | sed 's/ $//')"
 
+# the drip marks a dispatched bundle in-progress in the same edit that removes queued, so the next drip
+# (which sees only the labels the first one left) skips an overlapping bundle
+check "drip edit: queued off and in-progress on at dispatch" 1 "$(grep -c 'issue edit "$n" -R "$REPO" --remove-label queued --add-label in-progress' "$TESTS/../agent-issue-drip.sh")"
+check "drip edit: a failed dispatch puts queued back and in-progress off" 1 "$(grep -c -- '--add-label queued --remove-label in-progress' "$TESTS/../agent-issue-drip.sh")"
+jq -s . <(issuef 30 2026-12-01T00:00:00Z $'<!-- files: app/B.kt -->' weekly-review in-progress) \
+        <(issuef 31 2026-12-02T00:00:00Z $'<!-- files: app/B.kt -->' weekly-review queued) > "$D/o4.json"
+check "drip: a just-dispatched bundle (labels the drip leaves) blocks an overlapping candidate" "" "$(wr_drip_pick 5 "$D/o4.json")"
+
 check "rejected: unmerged" 12 "$(wr_rejected_issue claude/issue-12 false)"
 check "rejected: suffix branch" 12 "$(wr_rejected_issue claude/issue-12-retry false)"
 check "rejected: merged" "" "$(wr_rejected_issue claude/issue-12 true)"
@@ -301,6 +309,11 @@ check ".github suggestion goes to the owner section" 1 "$(grep -- '--label weekl
 check "owner section keeps a collected suggestion verbatim" 1 "$(grep -- '--label weekly-review-summary' <<<"$out" | grep -c 'tighten the wording')"
 check ".github-only bundle is not filed, the mixed one is" 1 "$(grep -- '--label queued' <<<"$out" | grep -c -- 'weekly-review-id: mixed')"
 check "owner count in the summary" 1 "$(grep -- '--label weekly-review-summary' <<<"$out" | grep -c 'For the owner: 2.')"
+echo '[{"pr": 9, "merged_at": "2026-12-08T10:00:00Z", "path": "CLAUDE.md", "line": null, "text": "hide <!-- the rest of the summary @claude"}]' > "$D/pub/owner-suggestions.json"
+out=$(pub "$D/ok.json")
+rm "$D/pub/owner-suggestions.json"
+check "owner suggestion: no raw comment opener, no raw mention" 0 "$(grep -- '--label weekly-review-summary' <<<"$out" | grep -c 'hide <!--\|@claude')"
+check "owner suggestion: the rest of the text is kept" 1 "$(grep -- '--label weekly-review-summary' <<<"$out" | grep -c 'hide &lt;!-- the rest of the summary')"
 # collect splits owner-path suggestions out
 echo '[{"pr":1,"path":".github/x.yml","line":1,"text":"a"},{"pr":2,"path":"app/A.kt","line":null,"text":"b"},{"pr":3,"path":"CLAUDE.md","line":null,"text":"c"},{"pr":4,"path":"design/v17/a.md","line":2,"text":"d"},{"pr":5,"path":"app/.github-x.kt","line":2,"text":"e"}]' > "$D/sp.json"
 check "split: owner paths" "1 3 4" "$(wr_split_owner_suggestions "$D/sp.json" | jq -r '[.owner[].pr] | join(" ")')"

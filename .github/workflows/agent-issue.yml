@@ -90,9 +90,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          stop() { echo "Skipping: $*"; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; }
           dispatch=false
           [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && dispatch=true
+          # The drip adds in-progress when it dispatches (so the next drip sees the bundle as busy);
+          # a dispatched run that stops here never starts the agent, so it takes the label off again.
+          stop() {
+            echo "Skipping: $*"; echo "go=false" >> "$GITHUB_OUTPUT"
+            if [ "$dispatch" = true ]; then
+              gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/in-progress" >/dev/null 2>&1 || true
+            fi
+            exit 0
+          }
           # The dispatch input is free text: digits only, before it reaches any API call.
           if [ "$dispatch" = true ] && ! [[ $ISSUE =~ ^[0-9]+$ ]]; then
             echo "::error::dispatch: issue input is not a number"

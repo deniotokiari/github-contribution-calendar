@@ -73,7 +73,7 @@ fi
 wr_filter_triage "$tmp/clean.json" "$known" "$now" > "$tmp/filtered.json"
 
 # Owner-only work is not filed: bundles whose files are all owner paths, plus collect's owner suggestions.
-# Text is shown as written; only "@word" is defused (no mentions).
+# Text is shown as written; only "@word" (no mentions) and "<!--" (no hidden text) are defused.
 if [ -f "$dir/owner-suggestions.json" ] && jq -e 'type == "array"' "$dir/owner-suggestions.json" >/dev/null 2>&1; then
   owner_sugg="$dir/owner-suggestions.json"
 else
@@ -85,7 +85,7 @@ jq -c --slurpfile os "$owner_sugg" "$WR_FILES_DEF $WR_OWNER_DEF"'
               | {where: "\(.title) (\(wr_files | map("`\(.)`") | join(", ")))",
                  text: ([.findings[] | "\(.problem) Fix: \(.suggested_fix)"] | join("\n"))}]
             + [$os[0][] | {where: "`\(.path)\(if .line != null then ":\(.line)" else "" end)` (PR #\(.pr))", text: (.text | tostring)}]
-            | walk(if type == "string" then gsub("@(?<w>[A-Za-z0-9_-])"; "@\u200b\(.w)") else . end))
+            | walk(if type == "string" then gsub("@(?<w>[A-Za-z0-9_-])"; "@\u200b\(.w)") | gsub("<!--"; "&lt;!--") else . end))
   | .bundles |= [.[] | select(owned | not)]' "$tmp/filtered.json" > "$tmp/filtered1.json"
 mv "$tmp/filtered1.json" "$tmp/filtered.json"
 
