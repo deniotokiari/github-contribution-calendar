@@ -272,7 +272,7 @@ ok_if "release.yml: notes brand grep present" release_brand_grep
 build_has_release_smoke() {
   local job
   job=$(job_block "$CI" build)
-  grep -qF 'run: ./gradlew :app:assembleRelease' <<<"$job" &&
+  grep -qF 'run: ./gradlew :app:assembleRelease -x uploadCrashlyticsMappingFileRelease' <<<"$job" &&
     grep -qF "if: env.RUN == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'" <<<"$job"
 }
 ok_if "ci.yml: build runs assembleRelease only on a push to main" build_has_release_smoke
