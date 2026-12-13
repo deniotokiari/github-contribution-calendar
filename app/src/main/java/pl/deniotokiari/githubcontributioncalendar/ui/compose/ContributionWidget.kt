@@ -27,10 +27,10 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import pl.deniotokiari.githubcontributioncalendar.R
+import pl.deniotokiari.githubcontributioncalendar.core.AppDispatchers
 import pl.deniotokiari.githubcontributioncalendar.core.successOrNull
 import pl.deniotokiari.githubcontributioncalendar.data.datasource.AndroidBitmapDataSource
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
@@ -57,6 +57,7 @@ fun ContributionWidget(
     onClicked: ((String) -> Unit)? = null,
     content: (@Composable BoxScope.() -> Unit)? = null,
     bitmapRepository: BitmapRepository = koinInject(),
+    dispatchers: AppDispatchers = koinInject(),
 ) {
     var size: IntSize by remember(user) { mutableStateOf(IntSize.Zero) }
     val dark = isSystemInDarkTheme()
@@ -106,7 +107,7 @@ fun ContributionWidget(
                 themedColors,
                 config,
             ) {
-                value = withContext(Dispatchers.Default) {
+                value = withContext(dispatchers.background) {
                     bitmapRepository
                         .getBitmap(
                             width = width,
@@ -143,6 +144,7 @@ fun ContributionWidgetLoadingPreview() =
         onClicked = {},
         content = {},
         bitmapRepository = AndroidBitmapRepository(AndroidBitmapDataSource()),
+        dispatchers = AppDispatchers(),
     )
 
 @Preview(showBackground = false)
@@ -184,5 +186,6 @@ fun ContributionWidgetColorsPreview() =
             },
             content = {},
             bitmapRepository = AndroidBitmapRepository(AndroidBitmapDataSource()),
+            dispatchers = AppDispatchers(),
         )
     }

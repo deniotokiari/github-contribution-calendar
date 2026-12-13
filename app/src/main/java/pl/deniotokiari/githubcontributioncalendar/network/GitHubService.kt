@@ -22,7 +22,7 @@ class GitHubService(
                     ),
                 ).execute()
 
-        // execute() doesn't throw. Rethrow the real cause so the data source's runCatching turns
+        // execute() doesn't throw. Rethrow the real cause so the data source's catchingData turns
         // it into a DataError with a useful message: the network/parse exception as is, or the
         // GraphQL errors when there is no data. Partial data with errors is still used.
         response.exception?.let { throw it }
