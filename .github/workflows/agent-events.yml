@@ -120,13 +120,18 @@ jobs:
         run: |
           # A fix run still going on a merged PR would push to a merged branch. agent-pr-fix.yml's
           # run-name is "fix PR #<n>".
-          for status in in_progress queued; do
+          # Best effort: a failed list or cancel (a run that just finished) warns, never fails the job.
+          ids=$(mktemp)
+          for status in in_progress queued waiting pending; do
             gh run list -R "$REPO" --workflow agent-pr-fix.yml --status "$status" --json databaseId,displayTitle \
-              --jq ".[] | select(.displayTitle == \"fix PR #$PR\") | .databaseId"
-          done | while read -r id; do
-            [ -n "$id" ] || continue
-            gh run cancel "$id" -R "$REPO" && echo "Cancelled agent-pr-fix run $id (PR #$PR merged)."
+              --jq ".[] | select(.displayTitle == \"fix PR #$PR\") | .databaseId" >>"$ids" \
+              || echo "::warning::could not list $status agent-pr-fix runs"
           done
+          while read -r id; do
+            [ -n "$id" ] || continue
+            gh run cancel "$id" -R "$REPO" && echo "Cancelled agent-pr-fix run $id (PR #$PR merged)." \
+              || echo "::warning::could not cancel run $id"
+          done <"$ids"
 
       - name: Clear the loop's labels
         env:

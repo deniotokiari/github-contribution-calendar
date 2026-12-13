@@ -186,7 +186,7 @@ issue_concurrency_matches_prepare_if() {
   [ -n "$group" ] && [ -n "$cond" ] || { echo "  agent-issue.yml: no group or no prepare if" >&2; return 1; }
   for term in "vars.AGENT_LOOP_MODE" "github.event_name == 'workflow_dispatch'" "github.event.action == 'opened'" \
               "github.event.label.name == 'auto-fix'" "github.event.issue.pull_request" "contains(github.event.issue.labels.*.name, 'needs-info')" \
-              "agent-issue-skip-"; do
+              "!contains(github.event.comment.body, '@claude')" "agent-issue-skip-"; do
     [ "$term" = "agent-issue-skip-" ] || grep -qF -- "$term" <<<"$cond" || { echo "  prepare if lacks: $term" >&2; bad=1; }
     grep -qF -- "$term" <<<"$group" || { echo "  concurrency group lacks: $term" >&2; bad=1; }
   done

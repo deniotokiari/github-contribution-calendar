@@ -360,7 +360,8 @@ a rejected one first, then add `queued`.
 - Ask for suggestions on a workflow PR again (for example after your own push):
   `gh workflow run agent-pr-fix.yml -f pr=<n> -f reason=suggest`.
 - Merge a `ready-to-merge` bot PR: **Approve** it (`agent-events.yml`, job `approve`, runs the judge,
-  which merges a clean PR approved on its current head).
+  which merges a clean PR approved on its current head). An Approve whose text mentions `@claude` goes
+  only to `claude.yml`, so the PR merges on a later Approve or the 2-hourly sweep.
 - Answer a `needs-info` issue: comment on it; the issue agent starts again with your comment.
 - Retry a declined issue: remove `needs-human` and `auto-fix`, then add `auto-fix` again.
 
