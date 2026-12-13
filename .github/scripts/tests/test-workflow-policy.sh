@@ -114,3 +114,6 @@ agents_add_input_dir() {
   return $bad
 }
 ok_if "agent workflows' claude_args have --add-dir for their inputs" agents_add_input_dir
+
+echo "$pass passed, $fail failed"
+[ "$fail" -eq 0 ]
