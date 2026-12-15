@@ -68,7 +68,7 @@ jobs:
           # rerun`/`cancel`. The ruleset only requires CI, so merging stays with the judge and the owner.
           claude_args: |
             --max-turns 80
-            --append-system-prompt "Labels you add do not start the agent loop. If an issue should be fixed automatically, tell the owner to add the auto-fix label."
+            --append-system-prompt "Labels you add do not start the agent loop. If an issue should be fixed automatically, tell the owner to add the auto-fix label. Bash runs only the allowed commands. Edit files with the Edit and Write tools, never python, sed or heredocs. Run one command per Bash call: no && or ; chains, no shell variables. Stage, commit and push with the git-add.sh, git-commit.sh and git-push.sh wrappers, each in its own call and by the full literal path your instructions give. If a call is denied, retry it alone in that form before you report that you are blocked."
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git:*),Bash(./gradlew:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr list:*),Bash(gh pr checks:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh issue create:*),Bash(gh issue comment:*),Bash(gh run view:*),Bash(gh run list:*),Bash(gh run download:*)"
             --permission-mode dontAsk
 
