@@ -35,6 +35,8 @@ Don't raise formatting, naming taste or anything a formatter would fix.
   - Release signing, `versionCode`/`versionName`, CI workflows, `CLAUDE.md`, skills and agent settings
     (they steer the agents and this review).
   - Anything users see that could break the brand rule.
+  - WorkManager retry: a change to which failures a worker retries (`Result.retry()`) or to its
+    backoff. If a permanent failure retries, the worker loops forever.
 
 ## Kotlin
 
@@ -52,6 +54,9 @@ Don't raise formatting, naming taste or anything a formatter would fix.
 - Flows collected lifecycle-aware in UI (`collectAsStateWithLifecycle`); `stateIn`/`shareIn` with a
   sensible `SharingStarted`.
 - Cancellation respected; no `runBlocking` in app code.
+- WorkManager retry and backoff: ask what is retried and whether a permanent failure (a username that
+  no longer exists, a bad token) can loop forever. Only transient failures should return
+  `Result.retry()`; a permanent failure that retries is a blocker.
 
 ## Android, Compose and Glance
 
