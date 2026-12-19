@@ -5,6 +5,8 @@ import org.koin.dsl.module
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetAllContributionsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetAllWidgetsConfigurationsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetSupportEmailUseCase
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetUpdateIntervalUseCase
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetWidgetUserNameUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetWidgetsConfigurationsWithContributionsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.ReconcileWidgetsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RefreshContributionsUseCase
@@ -23,4 +25,6 @@ val domainModule =
         factoryOf(::ReconcileWidgetsUseCase)
         factoryOf(::GetAllWidgetsConfigurationsUseCase)
         factoryOf(::GetAllContributionsUseCase)
+        factoryOf(::GetWidgetUserNameUseCase)
+        factoryOf(::GetUpdateIntervalUseCase)
     }
