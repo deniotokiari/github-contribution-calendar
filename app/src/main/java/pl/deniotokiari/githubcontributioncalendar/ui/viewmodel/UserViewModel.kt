@@ -3,13 +3,16 @@ package pl.deniotokiari.githubcontributioncalendar.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import pl.deniotokiari.githubcontributioncalendar.analytics.AppAnalytics
 import pl.deniotokiari.githubcontributioncalendar.core.AppDispatchers
+import pl.deniotokiari.githubcontributioncalendar.core.ApplicationScope
 import pl.deniotokiari.githubcontributioncalendar.core.fold
 import pl.deniotokiari.githubcontributioncalendar.core.mapFailure
 import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
@@ -34,11 +37,15 @@ class UserViewModel(
     getWidgetsConfigurationsWithContributionsUseCase: GetWidgetsConfigurationsWithContributionsUseCase,
     private val logger: Logger,
     private val dispatchers: AppDispatchers,
+    private val applicationScope: ApplicationScope,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(UiState.default(user = user))
     val uiState: StateFlow<UiState>
         get() = _uiState
     private var updateWidgetConfigurationJob: Job? = null
+
+    @Volatile
+    private var pendingConfiguration: WidgetConfiguration? = null
 
     init {
         appAnalytics.trackUserView(user)
@@ -95,6 +102,7 @@ class UserViewModel(
 
     private fun updateWidgetConfiguration(configuration: WidgetConfiguration) {
         _uiState.value = _uiState.value.copy(config = configuration)
+        pendingConfiguration = configuration
 
         updateWidgetConfigurationJob?.cancel()
 
@@ -102,19 +110,34 @@ class UserViewModel(
             viewModelScope.launch(dispatchers.background) {
                 delay(300L)
 
-                updateWidgetConfigurationUseCase(
-                    UpdateWidgetConfigurationUseCase.Params(
-                        widgetIdentifiers =
-                            WidgetIdentifiers(
-                                userName = UserName(user),
-                                widgetId = WidgetId(widgetId),
-                            ),
-                        widgetConfiguration = _uiState.value.config,
-                    ),
-                ).mapFailure { logger.error(it.throwable) }
-
-                appAnalytics.trackWidgetConfigUpdate(user, _uiState.value.config)
+                // The write must finish even if the screen is left meanwhile.
+                withContext(NonCancellable) { persistPendingConfiguration() }
             }
+    }
+
+    override fun onCleared() {
+        // A change made less than the debounce time before leaving is still stored.
+        if (pendingConfiguration != null) {
+            applicationScope.launch(dispatchers.background) { persistPendingConfiguration() }
+        }
+    }
+
+    private suspend fun persistPendingConfiguration() {
+        val configuration = pendingConfiguration ?: return
+        pendingConfiguration = null
+
+        updateWidgetConfigurationUseCase(
+            UpdateWidgetConfigurationUseCase.Params(
+                widgetIdentifiers =
+                    WidgetIdentifiers(
+                        userName = UserName(user),
+                        widgetId = WidgetId(widgetId),
+                    ),
+                widgetConfiguration = configuration,
+            ),
+        ).mapFailure { logger.error(it.throwable) }
+
+        appAnalytics.trackWidgetConfigUpdate(user, configuration)
     }
 
     data class UiState(
