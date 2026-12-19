@@ -12,12 +12,19 @@ import androidx.work.WorkRequest
 import androidx.work.WorkerParameters
 import com.apollographql.apollo.exception.ApolloHttpException
 import com.apollographql.apollo.exception.ApolloNetworkException
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.suspendCancellableCoroutine
+import org.koin.core.context.GlobalContext
 import pl.deniotokiari.githubcontributioncalendar.analytics.AppAnalytics
 import pl.deniotokiari.githubcontributioncalendar.core.fold
 import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RefreshContributionsUseCase
 import java.io.IOException
+import java.util.concurrent.CancellationException
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlin.time.DurationUnit
 import kotlin.time.toDuration
 
@@ -76,25 +83,49 @@ class UpdateAppWidgetWorker(
 
         // Replacing the work on every widget setup would push back the next refresh of the existing
         // widgets, so it is only replaced when the interval changed.
-        private fun isScheduledWith(
+        // Suspends instead of blocking a pool thread. Cancelling the coroutine cancels the future.
+        private suspend fun <T> ListenableFuture<T>.await(): T =
+            suspendCancellableCoroutine { continuation ->
+                addListener(
+                    {
+                        try {
+                            continuation.resume(get())
+                        } catch (e: ExecutionException) {
+                            continuation.resumeWithException(e.cause ?: e)
+                        } catch (e: CancellationException) {
+                            continuation.cancel(e)
+                        }
+                    },
+                    Runnable::run,
+                )
+                continuation.invokeOnCancellation { cancel(false) }
+            }
+
+        // Cancellation propagates. Any other failed lookup is logged and counts as "not scheduled".
+        private suspend fun isScheduledWith(
             workManager: WorkManager,
             repeatInterval: Long,
+            logger: Logger?,
         ): Boolean =
             try {
                 workManager
                     .getWorkInfosForUniqueWork(WORK_NAME)
-                    .get()
+                    .await()
                     .any { !it.state.isFinished && "$INTERVAL_TAG_PREFIX$repeatInterval" in it.tags }
-            } catch (_: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger?.error(e)
                 false
             }
 
-        fun start(
+        suspend fun start(
             workManager: WorkManager,
             repeatInterval: Long,
+            logger: Logger? = GlobalContext.getOrNull()?.getOrNull<Logger>(),
         ) {
             val policy =
-                if (isScheduledWith(workManager, repeatInterval)) {
+                if (isScheduledWith(workManager, repeatInterval, logger)) {
                     ExistingPeriodicWorkPolicy.KEEP
                 } else {
                     ExistingPeriodicWorkPolicy.UPDATE
