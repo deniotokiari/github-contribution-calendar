@@ -3,7 +3,6 @@
 package pl.deniotokiari.githubcontributioncalendar.ui.viewmodel
 
 import android.os.PowerManager
-import androidx.glance.GlanceId
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.WorkManager
 import io.mockk.coEvery
@@ -25,13 +24,12 @@ import pl.deniotokiari.githubcontributioncalendar.analytics.AppAnalytics
 import pl.deniotokiari.githubcontributioncalendar.core.ApplicationScope
 import pl.deniotokiari.githubcontributioncalendar.core.Failed
 import pl.deniotokiari.githubcontributioncalendar.core.Success
-import pl.deniotokiari.githubcontributioncalendar.data.model.DataError
 import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
-import pl.deniotokiari.githubcontributioncalendar.data.repository.AppConfigurationRepository
-import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetRepository
 import pl.deniotokiari.githubcontributioncalendar.domain.model.DomainError
 import pl.deniotokiari.githubcontributioncalendar.domain.model.WidgetIdentifiers
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetUpdateIntervalUseCase
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetWidgetUserNameUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.SetUpWidgetUseCase
 import pl.deniotokiari.githubcontributioncalendar.testutil.MainDispatcherRule
 
@@ -42,9 +40,9 @@ class AppWidgetConfigurationViewModelTest {
     private val powerManager: PowerManager = mockk()
     private val appAnalytics: AppAnalytics = mockk(relaxed = true)
     private val workManager: WorkManager = mockk(relaxed = true)
-    private val appConfigurationRepository: AppConfigurationRepository = mockk()
+    private val getUpdateIntervalUseCase: GetUpdateIntervalUseCase = mockk()
     private val setUpWidgetUseCase: SetUpWidgetUseCase = mockk()
-    private val widgetRepository: WidgetRepository = mockk()
+    private val getWidgetUserNameUseCase: GetWidgetUserNameUseCase = mockk()
 
     private val packageName = PackageName("pl.deniotokiari.commitgrid")
     private val identifiers = WidgetIdentifiers(UserName("octo"), WidgetId(12))
@@ -56,10 +54,10 @@ class AppWidgetConfigurationViewModelTest {
         packageName = packageName,
         appAnalytics = appAnalytics,
         workManager = workManager,
-        appConfigurationRepository = appConfigurationRepository,
+        getUpdateIntervalUseCase = getUpdateIntervalUseCase,
         setUpWidgetUseCase = setUpWidgetUseCase,
         applicationScope = ApplicationScope(this),
-        widgetRepository = widgetRepository,
+        getWidgetUserNameUseCase = getWidgetUserNameUseCase,
     )
 
     @Test
@@ -93,7 +91,7 @@ class AppWidgetConfigurationViewModelTest {
         runTest(mainDispatcherRule.dispatcher) {
             // Given
             coEvery { setUpWidgetUseCase(identifiers) } returns Success(Unit)
-            every { appConfigurationRepository.getUpdateInterval() } returns Success(6L)
+            coEvery { getUpdateIntervalUseCase(Unit) } returns Success(6L)
             val viewModel = createViewModel()
 
             // When
@@ -117,7 +115,7 @@ class AppWidgetConfigurationViewModelTest {
         runTest(mainDispatcherRule.dispatcher) {
             // Given: current behavior, the setup result is ignored.
             coEvery { setUpWidgetUseCase(identifiers) } returns Failed(DomainError(IllegalStateException("offline")))
-            every { appConfigurationRepository.getUpdateInterval() } returns Success(6L)
+            coEvery { getUpdateIntervalUseCase(Unit) } returns Success(6L)
             val viewModel = createViewModel()
 
             // When
@@ -134,8 +132,8 @@ class AppWidgetConfigurationViewModelTest {
         runTest(mainDispatcherRule.dispatcher) {
             // Given
             coEvery { setUpWidgetUseCase(identifiers) } returns Success(Unit)
-            every { appConfigurationRepository.getUpdateInterval() } returns
-                Failed(DataError(IllegalStateException("no config")))
+            coEvery { getUpdateIntervalUseCase(Unit) } returns
+                Failed(DomainError(IllegalStateException("no config")))
             val viewModel = createViewModel()
 
             // When
@@ -151,9 +149,7 @@ class AppWidgetConfigurationViewModelTest {
     fun `given a placed widget, when the current user is read, then its user name is returned`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
-            val glanceId: GlanceId = mockk()
-            coEvery { widgetRepository.getGlanceId(WidgetId(12)) } returns Success(glanceId)
-            coEvery { widgetRepository.getUserName(glanceId) } returns Success(UserName("octo"))
+            coEvery { getWidgetUserNameUseCase(WidgetId(12)) } returns Success(UserName("octo"))
 
             // Then
             assertEquals("octo", createViewModel().currentUserName(12))
@@ -163,9 +159,8 @@ class AppWidgetConfigurationViewModelTest {
     fun `given a new widget without identity, when the current user is read, then it is empty`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Given
-            val glanceId: GlanceId = mockk()
-            coEvery { widgetRepository.getGlanceId(WidgetId(12)) } returns Success(glanceId)
-            coEvery { widgetRepository.getUserName(glanceId) } returns Failed(DataError(IllegalStateException("none")))
+            coEvery { getWidgetUserNameUseCase(WidgetId(12)) } returns
+                Failed(DomainError(IllegalStateException("none")))
 
             // Then
             assertEquals("", createViewModel().currentUserName(12))
