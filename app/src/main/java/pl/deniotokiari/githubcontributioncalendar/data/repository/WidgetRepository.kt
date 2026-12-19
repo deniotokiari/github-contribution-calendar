@@ -25,6 +25,8 @@ class WidgetRepository(
 
     suspend fun getAllAppWidgetIds(): Result<List<WidgetId>, DataError> = widgetDataSource.getAllAppWidgetIds()
 
+    fun getAppWidgetId(glanceId: GlanceId): Result<WidgetId, DataError> = widgetDataSource.getAppWidgetId(glanceId)
+
     suspend fun getUserName(glanceId: GlanceId): Result<UserName, DataError> = widgetDataSource.getUserName(glanceId)
 
     suspend fun setWidgetIdentity(
