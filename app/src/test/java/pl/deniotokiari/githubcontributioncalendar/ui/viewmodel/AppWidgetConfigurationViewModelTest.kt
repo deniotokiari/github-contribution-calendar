@@ -4,7 +4,9 @@ package pl.deniotokiari.githubcontributioncalendar.ui.viewmodel
 
 import android.os.PowerManager
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.impl.utils.futures.SettableFuture
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -39,7 +41,12 @@ class AppWidgetConfigurationViewModelTest {
 
     private val powerManager: PowerManager = mockk()
     private val appAnalytics: AppAnalytics = mockk(relaxed = true)
-    private val workManager: WorkManager = mockk(relaxed = true)
+    private val workManager: WorkManager =
+        mockk<WorkManager>(relaxed = true).also {
+            // No scheduled work yet: a relaxed mock's future would never complete.
+            every { it.getWorkInfosForUniqueWork(any()) } returns
+                SettableFuture.create<List<WorkInfo>>().also { future -> future.set(emptyList()) }
+        }
     private val getUpdateIntervalUseCase: GetUpdateIntervalUseCase = mockk()
     private val setUpWidgetUseCase: SetUpWidgetUseCase = mockk()
     private val getWidgetUserNameUseCase: GetWidgetUserNameUseCase = mockk()

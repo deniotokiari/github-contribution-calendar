@@ -2,6 +2,7 @@
 
 package pl.deniotokiari.githubcontributioncalendar.ui.viewmodel
 
+import androidx.lifecycle.ViewModelStore
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -9,6 +10,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -19,6 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import pl.deniotokiari.githubcontributioncalendar.analytics.AppAnalytics
+import pl.deniotokiari.githubcontributioncalendar.core.ApplicationScope
 import pl.deniotokiari.githubcontributioncalendar.core.Failed
 import pl.deniotokiari.githubcontributioncalendar.core.Success
 import pl.deniotokiari.githubcontributioncalendar.core.misc.Logger
@@ -73,6 +76,7 @@ class UserViewModelTest {
             getWidgetsConfigurationsWithContributionsUseCase = getWidgetsConfigurationsWithContributionsUseCase,
             logger = logger,
             dispatchers = mainDispatcherRule.dispatchers,
+            applicationScope = ApplicationScope(TestScope(mainDispatcherRule.dispatcher)),
         )
 
     @Test
@@ -222,5 +226,27 @@ class UserViewModelTest {
             // Then
             verify { logger.error(failure) }
             verify { appAnalytics.trackWidgetConfigUpdate("octo", storedConfig.copy(blockSize = BlockSize(50))) }
+        }
+
+    @Test
+    fun `given a slider change under 300 ms ago, when the ViewModel is cleared, then the config is still saved`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // Given
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+            val store = ViewModelStore()
+            store.put("user", viewModel)
+            val expected = storedConfig.copy(opacity = Opacity(200))
+
+            // When
+            viewModel.updateOpacity(200)
+            advanceTimeBy(100)
+            store.clear()
+            advanceUntilIdle()
+
+            // Then
+            coVerify(exactly = 1) {
+                updateWidgetConfigurationUseCase(UpdateWidgetConfigurationUseCase.Params(identifiers, expected))
+            }
         }
 }

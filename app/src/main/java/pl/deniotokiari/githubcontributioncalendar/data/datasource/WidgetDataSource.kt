@@ -65,6 +65,9 @@ class WidgetDataSource(
             glanceIdProvider.getGlanceIds().map { WidgetId(glanceIdProvider.getAppWidgetId(it)) }
         }
 
+    fun getAppWidgetId(glanceId: GlanceId): Result<WidgetId, DataError> =
+        catchingData { WidgetId(glanceIdProvider.getAppWidgetId(glanceId)) }
+
     suspend fun getUserName(glanceId: GlanceId): Result<UserName, DataError> =
         catchingData {
             val preferences = widget.getAppWidgetState<Preferences>(context, glanceId)

@@ -6,6 +6,7 @@ import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetAllContribut
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetAllWidgetsConfigurationsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetSupportEmailUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetUpdateIntervalUseCase
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetWidgetRenderDataUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetWidgetUserNameUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetWidgetsConfigurationsWithContributionsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.ReconcileWidgetsUseCase
@@ -27,4 +28,5 @@ val domainModule =
         factoryOf(::GetAllContributionsUseCase)
         factoryOf(::GetWidgetUserNameUseCase)
         factoryOf(::GetUpdateIntervalUseCase)
+        factoryOf(::GetWidgetRenderDataUseCase)
     }

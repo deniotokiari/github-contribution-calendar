@@ -31,7 +31,6 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.CircularProgressIndicator
 import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
@@ -59,9 +58,9 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
 import pl.deniotokiari.githubcontributioncalendar.data.repository.BitmapRepository
-import pl.deniotokiari.githubcontributioncalendar.data.repository.ContributionsRepository
 import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetRepository
 import pl.deniotokiari.githubcontributioncalendar.domain.model.WidgetIdentifiers
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetWidgetRenderDataUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RefreshContributionsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RemoveWidgetDataUseCase
 import pl.deniotokiari.githubcontributioncalendar.ui.activity.AppWidgetConfigurationActivity
@@ -137,11 +136,13 @@ class AppWidget :
         glanceId: GlanceId,
     ) {
         // Glance copies action parameters into the intent extras by key name.
+        val appWidgetId = remember(glanceId) { get<WidgetRepository>().getAppWidgetId(glanceId).successOrNull() }
         val params =
-            actionParametersOf(
-                ActionParameters.Key<Int>(AppWidgetManager.EXTRA_APPWIDGET_ID) to
-                    GlanceAppWidgetManager(context).getAppWidgetId(glanceId),
-            )
+            if (appWidgetId != null) {
+                actionParametersOf(ActionParameters.Key<Int>(AppWidgetManager.EXTRA_APPWIDGET_ID) to appWidgetId.value)
+            } else {
+                actionParametersOf()
+            }
 
         Box(
             modifier =
@@ -350,28 +351,18 @@ class AppWidget :
         username: String,
         widgetId: Int,
     ) {
-        val widgetRepository: WidgetRepository = get()
-        val contributionsRepository: ContributionsRepository = get()
-        val configFlow =
+        val renderFlow =
             remember(username, widgetId) {
-                widgetRepository
-                    .configuration(UserName(username), WidgetId(widgetId))
+                get<GetWidgetRenderDataUseCase>()(WidgetIdentifiers(UserName(username), WidgetId(widgetId)))
                     .map { Loaded(it.successOrNull()) }
             }
-        val contributionsFlow =
-            remember(username) {
-                contributionsRepository
-                    .contributions(UserName(username))
-                    .map { Loaded(it.successOrNull()) }
-            }
-        // null until the first DataStore read; a Loaded then holds the value or null when it's missing.
-        val loadedConfig by configFlow.collectAsState(initial = null)
-        val loadedContributions by contributionsFlow.collectAsState(initial = null)
-        val config = loadedConfig?.value
-        val contributions = loadedContributions?.value
+        // null until the first DataStore read; a Loaded then holds the data or null when the config is missing.
+        val loadedRender by renderFlow.collectAsState(initial = null)
+        val config = loadedRender?.value?.configuration
+        val contributions = loadedRender?.value?.contributions
         val colors = remember(contributions) { contributions?.asIntColors().orEmpty() }
 
-        if (loadedContributions == null || config == null) {
+        if (config == null) {
             Loading()
         } else if (contributions == null) {
             // The user is known but the last fetch failed, so there are no colors yet.
