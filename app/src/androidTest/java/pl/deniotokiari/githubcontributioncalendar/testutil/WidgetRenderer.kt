@@ -18,11 +18,15 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.ExperimentalGlanceApi
 import androidx.glance.appwidget.AppWidgetId
-import androidx.glance.appwidget.compose
 import androidx.glance.appwidget.runComposition
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import pl.deniotokiari.githubcontributioncalendar.ui.widget.AppWidget
 
 /** A widget rendered through Glance and inflated into real views. */
@@ -68,7 +72,12 @@ class RenderedWidget(
  *
  * [night] is the theme the app renders in; [hostNight] the theme of the host applying the views.
  * They differ when the system theme changes after the last render.
+ *
+ * The widget reads its data from DataStore Flows inside the composition, so the first composition
+ * can still be the loading layout. This waits until no new rendering arrives for [SETTLE_MS] and
+ * uses the last one, instead of racing the first DataStore read.
  */
+@OptIn(ExperimentalGlanceApi::class)
 suspend fun renderWidget(
     widgetId: Int,
     size: DpSize = DpSize(300.dp, 150.dp),
@@ -76,10 +85,32 @@ suspend fun renderWidget(
     hostNight: Boolean = night,
 ): RenderedWidget {
     val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
-    val remoteViews = AppWidget().compose(targetContext.withNightMode(night), AppWidgetId(widgetId), size = size)
+    val remoteViews =
+        coroutineScope {
+            val renders = Channel<RemoteViews>(Channel.UNLIMITED)
+            val session =
+                launch {
+                    AppWidget()
+                        .runComposition(targetContext.withNightMode(night), AppWidgetId(widgetId), sizes = listOf(size))
+                        .collect { renders.send(it) }
+                }
+
+            try {
+                var latest = withTimeout(FIRST_RENDER_TIMEOUT_MS) { renders.receive() }
+                while (true) {
+                    latest = withTimeoutOrNull(SETTLE_MS) { renders.receive() } ?: break
+                }
+                latest
+            } finally {
+                session.cancel()
+            }
+        }
 
     return inflate(targetContext.withNightMode(hostNight), remoteViews)
 }
+
+private const val FIRST_RENDER_TIMEOUT_MS = 10_000L
+private const val SETTLE_MS = 1_000L
 
 /** [renderWidget], drawn into a bitmap at [size] (in px on this device) for golden screenshots. */
 suspend fun renderWidgetBitmap(
