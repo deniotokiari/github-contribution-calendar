@@ -7,7 +7,7 @@
 | `ci.yml` (**CI**) | PRs, push to `main`, called by `release.yml` | `build` (`assembleDebug`, plus an unsigned `assembleRelease` R8 smoke on pushes to `main` only), `unit-tests` (`testDebugUnitTest`), `android-test` (`ciGroupDebugAndroidTest` on a Gradle Managed Device, API 34 emulator with KVM; uploads `android-test-results`) and `lint` (`lintDebug`, uploads `lint-report`, plus `ktlintCheck`) in parallel, all four required; on PRs from this repo, a `review` job runs Claude after them |
 | `agent-issue.yml` | Owner opens an issue, adds `auto-fix`, or comments on a `needs-info` issue; or dispatched (by the drip) | Agent loop: Claude turns the issue into a fix PR, asks a question (`needs-info`), or declines with `needs-human` (instructions: the `issue-fix` skill) |
 | `agent-issue-drip.yml` | Daily 06:17 UTC (best-effort backstop; re-adding `queued` as the owner starts it at once), an agent PR closed, manual, or `workflow_call` | Agent loop: dispatches `agent-issue.yml` for queued weekly-review bundle issues while agent slots are free; closes a bundle as not planned when its agent PR was closed unmerged |
-| `agent-judge.yml` | CI finished on a PR, manual, or every 2 h (job `sweep`) | Agent loop: merges the PR, starts a fix round, marks it `ready-to-merge`, or hands it to the owner (rules, no model). The sweep decides again on PRs waiting for the merge cap or for mergeability |
+| `agent-judge.yml` | CI finished on a PR, manual, or every 2 h (job `sweep`) | Agent loop: merges the PR, starts a fix round, marks it `ready-to-merge`, or hands it to the owner (rules, no model). The sweep decides again on PRs waiting for the merge cap or for mergeability, and restarts runs Claude's usage limit stopped (below) |
 | `agent-pr-fix.yml` | Dispatched by the judge, by `agent-events.yml`, or by hand | Agent loop: Claude fixes open review threads, failed CI and conflicts on the PR branch (instructions: the `pr-fix` skill) |
 | `agent-events.yml` | Owner removes `hold`/`needs-human` from an in-scope PR (job `judge`), submits "Request changes" (job `fix`) or approves (job `approve`); any PR merged into the default branch (job `merged`) | Dispatches `agent-judge.yml` for the PR, or `agent-pr-fix.yml` with `reason=owner-review`, so the jobs with secrets run from main, not the PR's merge ref. `merged` cancels the PR's in-flight `agent-pr-fix.yml` runs (run-name `fix PR #<n>`) and removes labels: `needs-human`/`ready-to-merge` from the PR, `needs-human`/`in-progress` from its issues |
 | `weekly-review.yml` | Saturdays 04:23 UTC, or manual | Weekly project review (instructions: the `weekly-review` skill): six read-only Claude angles and a triage file bundle issues for the agent loop (`weekly-review` + `queued`), held-back issues for the owner and a summary; then runs the drip |
@@ -266,6 +266,10 @@ with its decision and the facts behind it.
 2. No valid review result for the current head → wait. Nothing is merged or fixed without one. Valid
    means: the `review` job succeeded, the artifact is for this head and PR, and its sha256 matches the
    `review-digest` in the review's summary comment.
+   If the review job failed on Claude's usage limit (its log has the transcript action's
+   `claude-usage-limit` line), the judge waits ("waiting: Claude usage limit") and re-runs only the
+   review job once the limit has reset, for up to 3 re-runs (CI run attempt 4); no hand-off, even for
+   a workflow PR. See "Claude usage limit" below.
    A PR that changes `.github/workflows/` gets a review too: the review job passes `github_token`, and
    claude-code-action's "workflow must match main" refusal only applies when it mints a Claude App
    token. If such a PR still has no review result, it's handed off instead of waiting. (Its risk is
@@ -316,6 +320,27 @@ variable, default 40) the automated starts stop: judge fix rounds and suggest ru
 drip dispatches nothing (the bundles stay queued). The
 owner's own requests (opening an issue, `auto-fix`, "Request changes", manual dispatch, `@claude`) always run.
 
+**Claude usage limit.** The Claude jobs run on the owner's subscription (`CLAUDE_CODE_OAUTH_TOKEN`).
+When its usage limit is used up, a Claude step fails within a second, with no model call and only
+"--json-schema was provided but Claude did not return structured_output" in the log. The transcript
+action (`.github/actions/claude-transcript`, after every Claude step) spots it with
+`.github/scripts/claude-limit.py`: it writes an error annotation and a job summary ("Claude usage limit:
+… retry after <time>"), a `claude-usage-limit {"message", "reset"}` line in the log, and the output
+`usage-limit`. The loop then waits instead of handing off:
+
+- review: the summary comment says so, and the judge re-runs the review job after the reset (rule 2);
+- issue agent and fix agent: `finish` parks the issue or PR (`park_on_limit` in `lib.sh`): one marker
+  comment `<!-- claude-usage-limit {reset, job, reason, head, tries} -->` and the label `claude-limit`.
+  No `needs-human`, no fix round or bundle retry used up, `in-progress` removed. The judge's sweep
+  (every 2 h) then dispatches `agent-issue.yml` or `agent-pr-fix.yml` again (same reason, and the head
+  the fix agent started from, so a PR that moved on isn't fixed blind) and removes the label;
+- the third limit in a row on one item (within 24 h) is handed off like any other failure.
+
+Remove `claude-limit` to stop a retry. `reset` is the time in the CLI's message ("resets 5:50pm (UTC)",
+"resets Dec 24, 5pm (Europe/Warsaw)") plus 5 minutes, or 5 hours later when it has none. `@claude`
+(`claude.yml`), the weekly review, the audit, release notes and the review eval get the annotation and
+summary but no automatic retry: run them again after the reset.
+
 **Weekly-review bundles and the drip.** `agent-issue.yml` also runs on dispatch
 (`gh workflow run agent-issue.yml -f issue=<n>`). The gate accepts a dispatched issue only if it is a
 `weekly-review` issue filed by `github-actions[bot]`, the owner's, or labeled `auto-fix`; otherwise
@@ -349,6 +374,7 @@ a rejected one first, then add `queued`.
 | `needs-info` | The issue agent asked a question; the owner's next comment starts it again |
 | `in-progress` | Issue the agent loop is working on: added when the issue agent starts, removed on merge, hand-off or an agent PR closed unmerged. List them with `is:open label:in-progress` |
 | `hold` | Owner's stop switch for one PR |
+| `claude-limit` | Claude's usage limit stopped the issue or fix agent here; the judge's sweep starts it again after the reset (remove it to stop that) |
 
 **Owner controls**
 

@@ -1,0 +1,5 @@
+[
+  {"type": "system", "subtype": "init"},
+  {"type": "assistant", "message": {"model": "<synthetic>", "role": "assistant", "content": [{"type": "text", "text": "You've hit your 5-hour limit · resets 5:50pm (UTC)"}]}},
+  {"type": "result", "subtype": "success", "is_error": true, "duration_ms": 291, "num_turns": 1, "total_cost_usd": 0, "result": "You've hit your 5-hour limit · resets 5:50pm (UTC)", "terminal_reason": "api_error"}
+]

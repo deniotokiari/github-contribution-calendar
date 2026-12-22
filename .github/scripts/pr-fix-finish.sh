@@ -14,7 +14,8 @@
 #
 # Env: REPO, OWNER, GH_TOKEN, PR, REASON (judge | suggest | owner-review | manual), RUN_LINK,
 # START (PR head when the agent started), FIX_DIR (holds findings.json), CLAUDE_OUTCOME (the Claude
-# step's outcome), STRUCTURED (its structured output, may be empty), PRINT_ONLY ("true": change
+# step's outcome), STRUCTURED (its structured output, may be empty), USAGE_LIMIT (the transcript
+# action's usage-limit output: set when the run stopped on Claude's usage limit), PRINT_ONLY ("true": change
 # nothing; also makes post-suggestions.py print only). The job `finish` runs on a fresh runner with no
 # checkout, so what the workspace of the Claude job knew comes in as env, read there after Claude:
 # LOCAL_HEAD (the agent's HEAD; when set, even empty, git is not asked), UNPUSHED (commits in
@@ -107,6 +108,7 @@ jq -e '(.replies | type) == "array"' <<<"$out" >/dev/null 2>&1 && valid=true
 if [ "$REASON" = suggest ]; then
   note() { comment "$(printf '**Fix agent (suggest mode):** %s\n\n[Run](%s)' "$1" "$RUN_LINK")"; }
   if [ "$CLAUDE_OUTCOME" != success ] || [ "$valid" != true ]; then
+    park_on_limit "$PR" fix "$REASON" "$START" && exit 0
     note "the agent failed or returned no result (outcome: $CLAUDE_OUTCOME); no suggestions."
     exit 0
   fi
@@ -174,6 +176,9 @@ lost=""
 # A push is progress even when the run then failed (the turn cap, a late error): CI, the review and
 # the judge take it from there. Only a failure with nothing pushed is a hand-off.
 if [ "$pushed" != true ] && { [ "$CLAUDE_OUTCOME" != success ] || [ "$valid" != true ]; }; then
+  # Claude's usage limit: nothing was tried, so no hand-off; the judge's sweep starts this run again
+  # after the reset (park_on_limit, lib.sh). The 3rd limit in a row hands off as below.
+  if [ "$unpushed" -eq 0 ] && park_on_limit "$PR" fix "$REASON" "$START"; then exit 0; fi
   hand_off "the fix agent failed or returned no result (outcome: $CLAUDE_OUTCOME).$lost"
 elif [ "$pushed" = true ]; then
   if [ "$(jq -r .needs_human <<<"$out")" = true ]; then

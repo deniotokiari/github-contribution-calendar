@@ -56,8 +56,9 @@ state_comment() { marker_comment "$pr" "$MARKER"; }
 write_state() {
   local action=$1 text=$2 state body id
   # `updates`: how many times the judge updated this PR's branch (carried over from the last state).
-  state=$(jq -cn --arg k "$KEY" --arg a "$action" --argjson u "${UPDATES:-0}" \
-    '{key: $k, action: $a} + (if $u > 0 then {updates: $u} else {} end)')
+  # `reset`: when a review stopped by Claude's usage limit can run again (RESET, set for that wait only).
+  state=$(jq -cn --arg k "$KEY" --arg a "$action" --argjson u "${UPDATES:-0}" --argjson r "${RESET:-0}" \
+    '{key: $k, action: $a} + (if $u > 0 then {updates: $u} else {} end) + (if $r > 0 then {reset: $r} else {} end)')
   body=$(printf '%s\n<!-- judge-state %s -->\n### Agent judge\n\n**Decision:** %s\n\n%s\n\n---\n<sub>Head %s · mode `%s`%s</sub>\n' \
     "$MARKER" "$state" "$action" "$text" "${head:0:7}" "$MODE" "${RUN_LINK:+ · [run]($RUN_LINK)}")
   log "decision: $action"
@@ -224,6 +225,31 @@ if [ -n "$artifact" ] && [ "$review_job" = success ] \
   else
     log "the review artifact doesn't match the digest in the review comment (${digest:-none})"
   fi
+fi
+if [ "$review_ok" != true ] && [ "$review_job" = failure ]; then
+  # The review stopped on Claude's usage limit: nothing is wrong with the PR, so no hand-off (not even
+  # for a workflow PR). The transcript action wrote a `claude-usage-limit <json>` line in the review
+  # job's log; only that job writes it, and a forged line could at most start a review re-run.
+  # Wait until the reset, then re-run the review job; the sweep (every 2 h) decides again meanwhile.
+  # After LIMIT_REVIEW_ATTEMPTS attempts of the CI run, the usual rules below apply.
+  review_job_id=$(jq -r 'map(select(.name == "review"))[0].id // empty' <<<"$jobs")
+  limit=""
+  if [ -n "$review_job_id" ]; then
+    limit=$(usage_limit_json "$(gh run view "$run_id" -R "$REPO" --job "$review_job_id" --log 2>/dev/null \
+      | grep -oE 'claude-usage-limit \{.*\}' | tail -n1 | cut -d' ' -f2- || true)")
+  fi
+  if [ -n "$limit" ] && [ "$run_attempt" -lt "${LIMIT_REVIEW_ATTEMPTS:-4}" ]; then
+    reset=$(jq -r .reset <<<"$limit")
+    msg=$(jq -r .message <<<"$limit")
+    if [ "$(date -u +%s)" -ge "$reset" ]; then
+      act gh run rerun "$run_id" -R "$REPO" --job "$review_job_id"
+      write_state "review re-run: Claude usage limit" "The review of \`${head:0:7}\` stopped on Claude's usage limit (\"$msg\"), which has reset: re-ran the review job of CI run [$run_id]($(jq -r .html_url <<<"$run_json")). The judge decides when it finishes."
+    else
+      RESET=$reset write_state "waiting: Claude usage limit" "The review of \`${head:0:7}\` stopped on Claude's usage limit (\"$msg\"). Nothing is wrong with the PR. The judge's sweep re-runs the review after **$(fmt_utc "$reset")**."
+    fi
+    exit 0
+  fi
+  [ -z "$limit" ] || log "usage limit on attempt $run_attempt of CI run $run_id: no more automatic re-runs"
 fi
 if [ "$review_ok" != true ]; then
   # A PR that changes workflow files may have no review: claude-code-action refuses one whose

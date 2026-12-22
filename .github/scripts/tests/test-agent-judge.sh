@@ -442,6 +442,37 @@ base; thread; set_fx threads.json '.data.repository.pullRequest.reviewThreads.pa
 base; thread; set_fx threads.json '.data.repository.pullRequest.reviewThreads.pageInfo = {hasNextPage: true}'
       expect_not "more threads than one page: no merge" merge 'decision: merged$'
 
+# ---------------------------------------------------------------- Claude usage limit on the review
+# The review job failed and its log carries the transcript action's `claude-usage-limit <json>` line.
+limit_review() {   # <reset epoch> [run attempt]
+  rm -f "$F/review.json"
+  set_fx jobs.json '(.jobs[] | select(.name == "review")) |= (.conclusion = "failure" | .id = 55)'
+  set_fx runs.json ".workflow_runs[0].run_attempt = ${2:-1}"
+  printf 'review\tCheck\t2026-12-21T14:23:51Z claude-usage-limit {"message":"You have hit your 5-hour limit · resets 5:50pm (UTC)","reset":%s}\n' "$1" > "$F/failed.log"
+}
+FUTURE=$(( $(date -u +%s) + 3600 )) PAST=$(( $(date -u +%s) - 60 ))
+base; limit_review "$FUTURE"
+      expect "review hit the usage limit: wait" merge 'decision: waiting: Claude usage limit$'
+base; limit_review "$FUTURE"
+      expect "usage-limit wait: reset in the state" merge "judge-state \\{.*\"reset\":$FUTURE\\}"
+base; limit_review "$FUTURE"
+      expect_not "usage-limit wait: no re-run before the reset" merge 'gh run rerun'
+base; limit_review "$PAST"
+      expect "usage limit has reset: re-run only the review job" merge 'would run: gh run rerun 100 -R o/r --job 55'
+base; limit_review "$PAST"
+      expect "usage limit has reset: says so" merge 'decision: review re-run: Claude usage limit$'
+base; limit_review "$FUTURE"; echo '[{"filename": ".github/workflows/ci.yml", "patch": "+x"}]' > "$F/files.json"
+      expect "workflow PR at the usage limit: waits, no hand-off" merge 'decision: waiting: Claude usage limit$'
+base; limit_review "$PAST" 4; echo '[{"filename": ".github/workflows/ci.yml", "patch": "+x"}]' > "$F/files.json"
+      expect "usage limit on the 4th attempt: workflow PR handed off as before" merge 'decision: handed off$'
+base; limit_review "$PAST" 4
+      expect "usage limit on the 4th attempt: plain wait as before" merge 'decision: waiting: review unavailable$'
+base; limit_review "99999999999"
+      expect "implausible reset: not a usage limit" merge 'decision: waiting: review unavailable$'
+base; limit_review "$FUTURE"; set_fx jobs.json '(.jobs[] | select(.name == "review")) |= (.conclusion = "success")'
+      echo '{"ok": false}' > "$F/review.json"
+      expect "review job succeeded: the log isn't read" merge 'decision: waiting: review unavailable$'
+
 base; expect "mode off: nothing" off "mode 'off': nothing to do"
 
 echo "$pass passed, $fail failed"
