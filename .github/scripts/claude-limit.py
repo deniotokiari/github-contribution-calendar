@@ -20,12 +20,8 @@ import json
 import re
 import sys
 import time
-from datetime import datetime, timedelta, timezone
-
-try:
-    from zoneinfo import ZoneInfo
-except ImportError:  # Python < 3.9: only UTC is understood
-    ZoneInfo = None
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 LIMIT = re.compile(r"hit your [\w -]*limit", re.IGNORECASE)
 RESETS = re.compile(r"resets\s+(?P<when>[^()]+?)\s*(?:\((?P<tz>[^)]+)\))?\s*$", re.IGNORECASE)
@@ -53,12 +49,10 @@ def texts(entries):
 def zone(name):
     name = (name or "UTC").strip()
     if name.upper() in ("UTC", "GMT", "Z"):
-        return timezone.utc
-    if ZoneInfo is None:
-        return None
+        return UTC
     try:
         return ZoneInfo(name)
-    except Exception:
+    except (ZoneInfoNotFoundError, ValueError):
         return None
 
 
