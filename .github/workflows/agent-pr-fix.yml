@@ -211,6 +211,9 @@ jobs:
       outcome: ${{ steps.result.outputs.outcome }}
       local_head: ${{ steps.result.outputs.local_head }}
       unpushed: ${{ steps.result.outputs.unpushed }}
+      # {"message", "reset"} when Claude's usage limit stopped the run: pr-fix-finish.sh then parks the
+      # PR for the judge's sweep instead of handing it off. Validated there (usage_limit_json).
+      usage_limit: ${{ steps.transcript.outputs.usage-limit }}
     # GH_TOKEN is set on no step here: the Claude step runs ./gradlew and git on the PR's code, which
     # can run any command, and claude-code-action brings its own push token.
     env:
@@ -290,6 +293,7 @@ jobs:
       # The full Claude transcript, for auditing what the agent did.
       # Remote at main, not ./: the PR or the agent can't change the action or the redact.sh it runs.
       - name: Upload Claude transcript (redacted)
+        id: transcript
         if: always() && steps.claude.outputs.execution_file != ''
         uses: deniotokiari/github-contribution-calendar/.github/actions/claude-transcript@main
         with:
@@ -363,6 +367,7 @@ jobs:
       CLAUDE_OUTCOME: ${{ needs.fix.outputs.outcome }}
       LOCAL_HEAD: ${{ needs.fix.outputs.local_head }}
       UNPUSHED: ${{ needs.fix.outputs.unpushed }}
+      USAGE_LIMIT: ${{ needs.fix.outputs.usage_limit }}
     steps:
       - name: Load main's scripts
         uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main

@@ -16,14 +16,14 @@ base() {
   F=$(mktemp -d)
   jq -n --arg h "$HEAD" '{state: "open", head: {sha: $h, ref: "claude/issue-3"}, body: "Fixes #3"}' > "$F/pr.json"
   echo '[]' > "$F/findings.json"
-  REASON=judge CLAUDE_OUTCOME=success START=$HEAD LOCAL_HEAD=$HEAD
+  REASON=judge CLAUDE_OUTCOME=success START=$HEAD LOCAL_HEAD=$HEAD USAGE_LIMIT=""
   STRUCTURED='{"replies": [], "needs_human": true, "reason": "needs a decision"}'
 }
 
 # run: the script's output (stdout and stderr), plus "(exit N)" on failure
 run() {
   PATH="$TESTS:$PATH" FIXTURES="$F" REPO=o/r OWNER=owner GH_TOKEN=t PR="$PR" REASON="$REASON" \
-    RUN_LINK=link START="$START" LOCAL_HEAD="$LOCAL_HEAD" FIX_DIR="$F" CLAUDE_OUTCOME="$CLAUDE_OUTCOME" STRUCTURED="$STRUCTURED" \
+    RUN_LINK=link START="$START" LOCAL_HEAD="$LOCAL_HEAD" FIX_DIR="$F" CLAUDE_OUTCOME="$CLAUDE_OUTCOME" STRUCTURED="$STRUCTURED" USAGE_LIMIT="$USAGE_LIMIT" \
     PRINT_ONLY=true bash "$FINISH" 2>&1 || echo "(exit $?)"
 }
 
@@ -152,6 +152,24 @@ base; fix_reply; echo "$ref2" > "$F/ref.json"; LOCAL_HEAD=$L3; echo '{"status":"
       expect "diverged: moved path" 'branch moved to 2222222.*not applied'
 base; fix_reply; echo "$ref2" > "$F/ref.json"; LOCAL_HEAD=$L3
       expect_not "compare fails: moved path, no Fixed in" 'Fixed in'
+
+# ---------------------------------------------------------------- Claude usage limit
+limit() {   # the run stopped on the usage limit; [$1]: the earlier marker's tries (reset an hour ago)
+  CLAUDE_OUTCOME=failure STRUCTURED=''
+  USAGE_LIMIT="{\"message\":\"You've hit your 5-hour limit · resets 5:50pm (UTC)\",\"reset\":$(( $(date -u +%s) + 3600 ))}"
+  if [ -n "${1:-}" ]; then
+    jq -n --arg s "{\"reset\":$(( $(date -u +%s) - 3600 )),\"job\":\"fix\",\"reason\":\"judge\",\"head\":\"\",\"tries\":$1}" \
+      '[{id: 9, user: {login: "github-actions[bot]"}, body: "<!-- claude-usage-limit \($s) -->\nx"}]' > "$F/comments.json"
+  fi
+}
+base; limit; expect "usage limit: parked, not handed off" 'Claude usage limit: parked #7 \(fix, judge\)'
+base; limit; expect "usage limit: labels the PR claude-limit" 'issues/7/labels -f labels\[\]=claude-limit'
+base; limit; expect "usage limit: marker comment with reason and start head" "claude-usage-limit \\{.*\"job\":\"fix\",\"reason\":\"judge\",\"head\":\"$HEAD\",\"tries\":1\\}"
+base; limit; expect_not "usage limit: no needs-human" 'labels\[\]=needs-human'
+base; limit 1; expect "usage limit again: next try, comment edited" 'PATCH repos/o/r/issues/comments/9'
+base; limit 3; expect "usage limit a 4th time: hands off as before" 'Handed off: the fix agent failed'
+base; limit; REASON=suggest; expect "suggest mode at the usage limit: parked" 'parked #7 \(fix, suggest\)'
+base; limit; USAGE_LIMIT='{"message":"x","reset":"soon"}'; expect "malformed limit: hands off as before" 'Handed off: the fix agent failed'
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

@@ -218,6 +218,9 @@ jobs:
       id-token: write
     outputs:
       outcome: ${{ steps.result.outputs.outcome }}
+      # {"message", "reset"} when Claude's usage limit stopped the run: `finish` then parks the issue
+      # for the judge's sweep instead of handing it off. Validated there (usage_limit_json).
+      usage_limit: ${{ steps.transcript.outputs.usage-limit }}
     # GH_TOKEN is set on no step here: the Claude step runs ./gradlew and git, which can run any
     # command, and claude-code-action brings its own token for pushing.
     env:
@@ -285,6 +288,7 @@ jobs:
       # The full Claude transcript, for auditing what the agent did.
       # Remote at main, not ./: the PR or the agent can't change the action or the redact.sh it runs.
       - name: Upload Claude transcript (redacted)
+        id: transcript
         if: always() && steps.claude.outputs.execution_file != ''
         uses: deniotokiari/github-contribution-calendar/.github/actions/claude-transcript@main
         with:
@@ -337,7 +341,15 @@ jobs:
       ISSUE: ${{ inputs.issue || github.event.issue.number }}
       RUN_LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       CLAUDE_OUTCOME: ${{ needs.issue.outputs.outcome }}
+      USAGE_LIMIT: ${{ needs.issue.outputs.usage_limit }}
     steps:
+      # lib.sh, for park_on_limit. Without it (a failed download) a limit is handed off like any failure.
+      - name: Load main's scripts
+        continue-on-error: true
+        uses: deniotokiari/github-contribution-calendar/.github/actions/agent-prep@main
+        with:
+          scripts: "true"
+
       # Missing when the Claude job died before it could upload: the hand-off below then applies.
       - name: Download the result
         continue-on-error: true
@@ -371,6 +383,12 @@ jobs:
             echo "Asked the owner (needs-info)."
           elif [ "$action" = decline ]; then
             hand_off "**Agent declined this issue.** $comment"
+          elif [ -n "${USAGE_LIMIT:-}" ] && [ -f "${MAIN_SCRIPTS:-}/lib.sh" ] \
+               && (source "$MAIN_SCRIPTS/lib.sh" && park_on_limit "$ISSUE" issue "$GITHUB_EVENT_NAME"); then
+            # Claude's usage limit: the agent never started, so no hand-off and no use of the bundle's
+            # one retry. The judge's sweep dispatches this issue again after the reset; the 3rd limit
+            # in a row falls through to the branch below.
+            gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/in-progress" >/dev/null 2>&1 || true
           else
             # A failed run (not a decision) on a weekly-review bundle goes back in the drip's queue
             # once; the marker in the comment makes the second failure a hand-off.

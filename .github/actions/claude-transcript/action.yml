@@ -30,9 +30,35 @@ inputs:
     required: false
     default: "7"
 
+outputs:
+  usage-limit:
+    description: >
+      When the run stopped on Claude's usage limit, {"message": ..., "reset": <epoch>} as compact JSON
+      (claude-limit.py); empty otherwise. The step also writes an error annotation, a job summary and
+      a `claude-usage-limit <json>` log line, which agent-judge.sh reads from the review job's log.
+    value: ${{ steps.limit.outputs.json }}
+
 runs:
   using: composite
   steps:
+    # Runs before the redaction, on the original file: the CLI's limit message holds no secret.
+    - name: Check for Claude's usage limit
+      id: limit
+      if: inputs.execution-file != ''
+      shell: bash
+      env:
+        FILE: ${{ inputs.execution-file }}
+      run: |
+        [ -f "$FILE" ] || exit 0
+        json=$(python3 -I "$GITHUB_ACTION_PATH/../../scripts/claude-limit.py" "$FILE") || exit 0
+        msg=$(jq -r .message <<<"$json")
+        at=$(date -u -d "@$(jq -r .reset <<<"$json")" '+%Y-%m-%d %H:%M UTC')
+        echo "claude-usage-limit $json"
+        echo "::error title=Claude usage limit::$msg. Not a bug in this run: retry after $at."
+        printf '### Claude usage limit\n\n%s\n\nThe run made no model call. Retry after **%s** (the agent loop retries by itself: see .github/README.md, "Claude usage limit").\n' \
+          "$msg" "$at" >> "$GITHUB_STEP_SUMMARY"
+        echo "json=$json" >> "$GITHUB_OUTPUT"
+
     - name: Redact transcript
       id: redact
       if: inputs.execution-file != ''

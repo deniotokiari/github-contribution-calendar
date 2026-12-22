@@ -5,7 +5,8 @@
 #   review-summary.sh
 #
 # Env: REPO, GH_TOKEN, PR, MARKER, HEAD_SHA, RUN_URL, OPEN_FINDINGS (may be empty), STRUCTURED (the
-# review's structured output; empty or malformed means "no result"), REVIEW_DIR (holds review.json, as
+# review's structured output; empty or malformed means "no result"), USAGE_LIMIT (the transcript
+# action's usage-limit output, may be empty), REVIEW_DIR (holds review.json, as
 # written by review-record.sh and uploaded as the review-<attempt> artifact), PRINT_ONLY ("true":
 # print the comment, post nothing).
 #
@@ -22,7 +23,14 @@ source "$SCRIPTS/lib.sh"
 # Parsed here, not with fromJSON() in the workflow: malformed output must not fail the step and
 # leave the PR without a summary.
 review=$(jq -r '.review_markdown // empty' <<<"${STRUCTURED:-}" 2>/dev/null || true)
-[ -n "$review" ] || review="Claude review did not produce a result. See [the run]($RUN_URL)."
+if [ -z "$review" ]; then
+  limit=$(usage_limit_json "${USAGE_LIMIT:-}")
+  if [ -n "$limit" ]; then
+    review="Claude review did not run: **Claude usage limit reached** ($(jq -r .message <<<"$limit")). Nothing is wrong with this PR. The agent judge re-runs the review after $(fmt_utc "$(jq -r .reset <<<"$limit")"), or re-run the review job of [the run]($RUN_URL) yourself then."
+  else
+    review="Claude review did not produce a result. See [the run]($RUN_URL)."
+  fi
+fi
 
 digest=""
 if [ -f "${REVIEW_DIR:-}/review.json" ]; then

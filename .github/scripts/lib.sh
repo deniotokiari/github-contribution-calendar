@@ -61,11 +61,11 @@ latest_review_artifact() {
     --jq '[.artifacts[] | select(.name | test("^review-[0-9]+$")) | {name, n: (.name | ltrimstr("review-") | tonumber)}] | max_by(.n) | .name // empty'
 }
 
-# The jobs of a CI run's latest attempt, as [{name, status, conclusion}]. CI status comes from here,
+# The jobs of a CI run's latest attempt, as [{id, name, status, conclusion}]. CI status comes from here,
 # not from check runs by name: any token with `checks: write` can create a check run called "build".
 ci_jobs() {
   gh api "repos/$REPO/actions/runs/$1/jobs?filter=latest&per_page=100" \
-    --jq '[.jobs[] | {name, status, conclusion}]'
+    --jq '[.jobs[] | {id, name, status, conclusion}]'
 }
 
 # sha256 of a file (Linux runners: sha256sum; macOS: shasum).
@@ -130,4 +130,74 @@ looks_flaky() {
 # failed job: on the shared CI emulator they are usually timing, not the code. Exit status 0 = flaky.
 looks_ui_flaky() {
   grep -qE 'ComposeTimeoutException|IdlingResourceTimeoutException|AppNotIdleException|Test run failed to complete|Instrumentation run failed due to'
+}
+
+# ---------------------------------------------------------------- Claude usage limit
+# At the subscription's usage limit a Claude step fails at once, with no model call. The transcript
+# action (claude-limit.py) then outputs {"message", "reset"}. Instead of handing the work off, the
+# loop parks it: the PR or issue gets the `claude-limit` label and one marker comment (below), and the
+# judge's sweep (agent-judge-sweep.sh) starts it again once `reset` has passed. See .github/README.md
+# ("Claude usage limit").
+LIMIT_MARKER='<!-- claude-usage-limit'
+LIMIT_MAX_TRIES=${LIMIT_MAX_TRIES:-3}
+
+# $1: a usage-limit JSON from a step output, a log line or a comment. Prints it again as
+# {"message", "reset"} with the message cut down to plain text (no Markdown, HTML or line breaks), or
+# nothing when it isn't one. The value may come from a job where the agent ran, so nothing is trusted:
+# a reset must be an integer no more than 8 days ahead.
+usage_limit_json() {
+  local now
+  now=$(date -u +%s)
+  jq -c --argjson now "$now" 'select(type == "object" and (.reset | type) == "number"
+      and .reset == (.reset | floor) and .reset <= $now + 8 * 86400 and (.message | type) == "string")
+    | {message: (.message | gsub("[^A-Za-z0-9 .,:;()/+·'\''-]"; "") | .[0:200]), reset}' <<<"${1:-}" 2>/dev/null || true
+}
+
+# $1: epoch seconds. Prints e.g. "2026-12-21 17:55 UTC" (GNU date, or BSD date on macOS).
+fmt_utc() {
+  date -u -d "@$1" '+%Y-%m-%d %H:%M UTC' 2>/dev/null || date -u -r "$1" '+%Y-%m-%d %H:%M UTC'
+}
+
+# The state in an issue's or PR's limit marker comment, as compact JSON
+# ({reset, job, reason, head, tries}), or nothing.
+limit_state() {
+  marker_comment "$1" "$LIMIT_MARKER" | jq -r '.body // ""' \
+    | sed -n 's/^<!-- claude-usage-limit \(.*\) -->$/\1/p' | head -n1 | jq -c 'select(type == "object")' 2>/dev/null || true
+}
+
+# park_on_limit <number> <job: issue|fix> <reason> [head]
+# When USAGE_LIMIT (the transcript action's output) is a valid limit: writes the marker comment,
+# adds `claude-limit`, prints a line for the log and exits 0. Exits 1 when there is no limit, or when
+# this is the LIMIT_MAX_TRIES-th limit in a row (marker from the last 24 h): the caller then hands off
+# as for any failure, so the loop can't wait on a limit forever.
+park_on_limit() {
+  local number=$1 job=$2 reason=$3 head=${4:-} limit prev tries now reset at state body id
+  limit=$(usage_limit_json "${USAGE_LIMIT:-}")
+  [ -n "$limit" ] || return 1
+  now=$(date -u +%s)
+  prev=$(limit_state "$number")
+  [ -n "$prev" ] || prev='{}'
+  tries=$(jq -r --argjson now "$now" 'if (.reset // 0) > $now - 86400 then (.tries // 0) else 0 end' <<<"$prev" 2>/dev/null) || tries=0
+  [[ $tries =~ ^[0-9]+$ ]] || tries=0
+  tries=$((tries + 1))
+  if [ "$tries" -gt "$LIMIT_MAX_TRIES" ]; then
+    echo "usage limit again ($tries times in 24 h): not parking" >&2
+    return 1
+  fi
+  reset=$(jq -r .reset <<<"$limit")
+  at=$(fmt_utc "$reset")
+  state=$(jq -cn --argjson r "$reset" --arg j "$job" --arg why "$reason" --arg h "$head" --argjson t "$tries" \
+    '{reset: $r, job: $j, reason: $why, head: $h, tries: $t}')
+  # shellcheck disable=SC2016 # backticks are Markdown
+  body=$(printf '%s %s -->\n**Claude usage limit reached:** %s\n\nNothing is wrong with this %s: the run made no model call. The agent loop starts it again after **%s** (judge sweep, every 2 h), try %s of %s. To stop that, remove the `claude-limit` label.%s\n' \
+    "$LIMIT_MARKER" "$state" "$(jq -r .message <<<"$limit")" "$([ "$job" = fix ] && echo PR || echo issue)" \
+    "$at" "$tries" "$LIMIT_MAX_TRIES" "${RUN_LINK:+ [Run]($RUN_LINK)}")
+  id=$(marker_comment "$number" "$LIMIT_MARKER" | jq -r '.id // empty')
+  if [ -n "$id" ]; then
+    act gh api -X PATCH "repos/$REPO/issues/comments/$id" -f body="$body" >/dev/null
+  else
+    act gh api "repos/$REPO/issues/$number/comments" -f body="$body" >/dev/null
+  fi
+  act gh api "repos/$REPO/issues/$number/labels" -f 'labels[]=claude-limit' >/dev/null
+  echo "Claude usage limit: parked #$number ($job, $reason) until $at, try $tries of $LIMIT_MAX_TRIES"
 }
