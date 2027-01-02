@@ -58,8 +58,8 @@ import pl.deniotokiari.githubcontributioncalendar.data.model.UserName
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetConfiguration
 import pl.deniotokiari.githubcontributioncalendar.data.model.WidgetId
 import pl.deniotokiari.githubcontributioncalendar.data.repository.BitmapRepository
-import pl.deniotokiari.githubcontributioncalendar.data.repository.WidgetRepository
 import pl.deniotokiari.githubcontributioncalendar.domain.model.WidgetIdentifiers
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetAppWidgetIdUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetWidgetRenderDataUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RefreshContributionsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.RemoveWidgetDataUseCase
@@ -136,7 +136,7 @@ class AppWidget :
         glanceId: GlanceId,
     ) {
         // Glance copies action parameters into the intent extras by key name.
-        val appWidgetId = remember(glanceId) { get<WidgetRepository>().getAppWidgetId(glanceId).successOrNull() }
+        val appWidgetId = remember(glanceId) { get<GetAppWidgetIdUseCase>()(glanceId).successOrNull() }
         val params =
             if (appWidgetId != null) {
                 actionParametersOf(ActionParameters.Key<Int>(AppWidgetManager.EXTRA_APPWIDGET_ID) to appWidgetId.value)

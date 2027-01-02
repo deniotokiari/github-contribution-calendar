@@ -4,6 +4,7 @@ import org.koin.core.module.dsl.factoryOf
 import org.koin.dsl.module
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetAllContributionsUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetAllWidgetsConfigurationsUseCase
+import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetAppWidgetIdUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetSupportEmailUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetUpdateIntervalUseCase
 import pl.deniotokiari.githubcontributioncalendar.domain.usecase.GetWidgetRenderDataUseCase
@@ -29,4 +30,5 @@ val domainModule =
         factoryOf(::GetWidgetUserNameUseCase)
         factoryOf(::GetUpdateIntervalUseCase)
         factoryOf(::GetWidgetRenderDataUseCase)
+        factoryOf(::GetAppWidgetIdUseCase)
     }
